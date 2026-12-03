@@ -52,7 +52,6 @@ KISA's plan to publish a PQC migration guide in 2026 was [reported in January 20
 
 ## Next
 
-- English check lines in the terminal output (`--lang en`), the way `pqproof sarif --lang en` already writes English findings. Today the console prints them in Korean only.
 - KpqC reference KATs: add new versions to `scan/kat-kpqc.json` when a KS standard or a new reference release comes out.
 - A PQC-only profile that does not count a hybrid result as finished (NIST IR 8547, section 3.2).
 - An agility signal: algorithm names fixed in code against names read from configuration (NIST IR 8547, section 1.1).
