@@ -883,13 +883,14 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
             ex_notes += notes
         elif recon is not None:
             app_roots = al.recon_paths(recon)[0]
-    for pat in params.exclude:
-        if pat.startswith("/"):
-            hit = [x for x in sorted(app_roots, key=len, reverse=True) if pat.startswith(x.rstrip("/") + "/")]
+    for given in params.exclude:
+        pat = given
+        if given.startswith("/"):
+            hit = [x for x in sorted(app_roots, key=len, reverse=True) if given.startswith(x.rstrip("/") + "/")]
             if not hit:
-                ex_notes.append(f"EXCLUDE {pat}: 앱 폴더 밖이거나 앱 루트를 몰라 뺄 것 없음(상대 글롭으로 준다)")
+                ex_notes.append(f"EXCLUDE {given}: 앱 폴더 밖이거나 앱 루트를 몰라 뺄 것 없음(상대 글롭으로 준다)")
                 continue
-            pat = pat[len(hit[0].rstrip("/")) + 1:]
+            pat = given[len(hit[0].rstrip("/")) + 1:]
         before = excl.patterns
         if not excl.add(pat, "EXCLUDE"):
             ex_notes.append(f"EXCLUDE {pat}: " + ("recon.json 에서 이미 뺀 글롭" if al.Exclusions.norm(pat) in before
@@ -1238,8 +1239,8 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                          + ("".join(f"\n  제외 메모 {n}" for n in ex_notes)))
     if allow_path or allow.warnings:
         st = {}
-        for e in allow.entries:
-            st[e["status"]] = st.get(e["status"], 0) + 1
+        for ent in allow.entries:
+            st[ent["status"]] = st.get(ent["status"], 0) + 1
         lines.append(T(f"허용 목록: {allow_path or '없음'}{' (자동)' if allow_auto else ''} · 항목 {len(allow.entries)}"
                        f" (허용 {st.get('allowed', 0)} · 검토 필요 {st.get('review', 0)} · 고전 줄 없음 {st.get('unused', 0)}"
                        f" · 무효 {st.get('invalid', 0)} · 제외 파일 {st.get('excluded', 0)} · 트리 밖 {st.get('outside', 0)})"

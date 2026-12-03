@@ -94,9 +94,8 @@ def _python_without_comments(text):
         elif tok.end[0] > tok.start[0] and tok.type not in (tokenize.NEWLINE, tokenize.NL):
             inside.update(range(tok.start[0] + 1, tok.end[0] + 1))  # 여러 줄 문자열의 둘째 줄부터(빈 줄도 문자열의 일부)
     out = []
-    for row, line in enumerate(text.split("\n"), 1):
-        if row in cut:
-            line = line[:cut[row]].rstrip()
+    for row, raw in enumerate(text.split("\n"), 1):
+        line = raw[:cut[row]].rstrip() if row in cut else raw
         if row in inside:
             out.append(line)
         elif line.strip():
