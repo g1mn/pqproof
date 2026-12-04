@@ -10,6 +10,16 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [Unreleased]
+
+Tool unreleased (CI only, so the next release can be PATCH), ruleset 11 (unchanged), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).
+
+**Verdict impact (판정 영향): none.** No rule file changed, so the ruleset hash is the same. The code edits only rename variables and escape invisible characters in a test.
+
+### Changed
+
+- CI static analysis: ruff adds the pylint error and warning rules and bandit (`S`), mypy checks `prove.py`, `pqlite/` and `src/` in its default mode, a new `lint-go` job runs staticcheck and govulncheck on `probe/`, and one test cell writes unit test coverage to the job summary (measured only, no threshold). Findings in rule files stay as exceptions in `pyproject.toml` until the next ruleset change.
+
 ## [0.12.0] - 2026-12-04
 
 Tool 0.12.0 (a new option, so MINOR), ruleset 11 (unchanged), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).

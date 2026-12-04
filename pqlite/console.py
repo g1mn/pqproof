@@ -170,7 +170,7 @@ def _days(m):
     return f": expires {'today' if m[1] == '0' else 'in ' + _pl(m[1], 'day')} ({m[2]})"
 
 
-RULES = [
+_RULE_TABLE: list[tuple] = [  # (패턴, 바꿀 말[, 쓰는 검사]): 칸 수가 줄마다 달라 원소 타입을 묶지 않는다
     # a-input
     (r"단일 트리 점검: 공통 파일·원본 근거·사라진 파일은 보지 않음",
      "one-tree check: common files, evidence in the original and vanished files are not looked at"),
@@ -530,7 +530,7 @@ RULES = [
     (r"\((통과|실패|미판정|해당 없음|검토 필요): ", lambda m: f"({KO_TO_EN[m[1]]}: "),
     (r" 외(?![\w])", " and more"),
 ]
-RULES = [(re.compile(x[0]), x[1], frozenset(x[2]) if len(x) > 2 else frozenset()) for x in RULES]
+RULES = [(re.compile(x[0]), x[1], frozenset(x[2]) if len(x) > 2 else frozenset()) for x in _RULE_TABLE]
 HANGUL_WORD = re.compile("[ᄀ-ᇿ㄰-㆏가-힣]+")
 TOOL_WORDS = frozenset(w for rx, _, _ in RULES for w in HANGUL_WORD.findall(rx.pattern)) | frozenset(
     w for v in STATUS_KO.values() for w in v.split())
