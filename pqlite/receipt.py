@@ -1076,10 +1076,10 @@ def review_record(root, r):
     if len(got) != len(a["entries"]):
         return (False, f"{a['file']} has {len(got)} entries, but allowlist.entries has {len(a['entries'])}")
     bad = []
-    for e, x in zip(a["entries"], got):
-        rec = (e.get("reviewed_by"), e.get("reviewed_at"), e.get("reviewed_via", x["via"]))
+    for ent, x in zip(a["entries"], got):
+        rec = (ent.get("reviewed_by"), ent.get("reviewed_at"), ent.get("reviewed_via", x["via"]))
         if rec != (x["by"], x["at"], x["via"]):
-            bad.append(f"entry {e['n']}: receipt says {rec}, the copied list gives {(x['by'], x['at'], x['via'])}")
+            bad.append(f"entry {ent['n']}: receipt says {rec}, the copied list gives {(x['by'], x['at'], x['via'])}")
     if bad:
         return (False, "allowlist review fields disagree with the copied allow list:\n  " + "\n  ".join(bad[:10]))
     return (True, f"allowlist review fields match {a['file']} ({len(got)} entries)")
