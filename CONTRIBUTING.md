@@ -56,13 +56,13 @@ The weekly `python3 -I tests/code_mutants.py --baseline` checks that the behavio
 | `action.yml`, `.github/`, `.clusterfuzzlite/` | the GitHub Action, CI, Pages, release, Scorecard, CodeQL and ClusterFuzzLite workflows, hash-pinned tool lists, Dependabot |
 | `docs/` | the site, deployed to GitHub Pages |
 
-Code comments are in Korean, and tool output is in Korean by default (English with `--lang en`); documentation is in English, with a Korean summary in DESIGN.md. README.md and CONTRIBUTING.md also have Korean copies, README.ko.md and CONTRIBUTING.ko.md: change both in the same commit, and `tests/test_docs.py` checks that their headings, commands, code spans, tables and links still match.
+Code comments are in Korean, and tool output is in Korean by default (English with `--lang en`); documentation is in English, with a Korean summary in DESIGN.md. README.md and CONTRIBUTING.md also have Korean copies, README.ko.md and CONTRIBUTING.ko.md: change both in the same commit (if you do not read Korean, see Translations below), and `tests/test_docs.py` checks that their headings, commands, code spans, tables and links still match.
 
 ## Translations
 
-This is about adding a language other than Korean and English. Keeping the existing Korean copies in step with the English files is welcome; if you do not read Korean, say so in the pull request and the maintainer will update the Korean copy.
+This section is about translating the documentation, the site or the tool output (console and SARIF text) into a human language other than Korean and English; for programming languages, see "Adding a language" below. Fixes to the existing Korean copies, and keeping them in step with the English files, are welcome. If you do not read Korean, say so in the pull request: the maintainers then add the Korean change to it, and until they do, the docs test (`tests/test_docs.py`) can fail.
 
-New languages are not taken for now, for the documentation, the site or the tool output. Verdict text has to mean the same in every language, and the maintainers can review only Korean and English. If you need another language, open an issue that says who would use it; the maintainer uses those issues to decide whether to add one. A pull request that adds a translation is closed with a link to this section unless a maintainer agreed to it in an issue first. If a language is accepted later, its translation has to be written or reviewed by a person who reads both the source and the target language, named in the pull request: text from a machine translator or a language model alone is not accepted.
+For now new languages are not accepted. Verdict text has to mean the same in every language, and the maintainers can review only Korean and English. If you need another language, open an issue that says who would use it. The lead maintainer decides from those issues, and a yes goes into ROADMAP.md. Until the lead maintainer agrees to a language in an issue, a pull request that adds text in that language is closed with a link to this section. A translation into an accepted language has to be written or reviewed by a person who reads both the source and the target language, and that person confirms it on the pull request from their own GitHub account. Text from a machine translator or a language model without such a review is not accepted.
 
 ## Changing a rule
 
