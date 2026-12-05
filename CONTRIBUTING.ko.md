@@ -77,6 +77,10 @@ zizmor --offline --min-severity medium .github/workflows/ action.yml
 
 탐지는 세 곳에 있습니다: `scan/residue.sh`의 이름 패턴(기존 공개키 줄 세기), `scan/cbom-scan.sh`의 CBOM 행, 구조 스캐너 `pqlite/scan.py`(Java, Go). `residue.sh` 패턴과 그 동작 행부터 시작하고, 그 언어의 시험 파일 이름이 시험 경로 규칙(`scan/test-paths.ere`)에 맞는지, 언어마다 다른 주석 판별이 맞는지 확인합니다. `residue.sh`는 파일 확장자마다 주석을 읽습니다(Python docstring과 줄 끝 `#`, 셸·YAML·TOML·Terraform·`sshd_config`의 `#`, C 계열 블록 주석). `cbom-scan.sh`는 맨 앞의 `#`, `--`, `;`를 그 기호를 쓰는 언어에서만 주석으로 읽고(C의 `#include`는 코드), `pqlite/rules.py`는 Go, JavaScript, Python, Java 행을 `pqlite/verify.py`의 토크나이저로 봅니다. 시험에 작은 전환 전후 짝을 더하세요. 이 하나하나가 모두 규칙 묶음 변경입니다.
 
+## 번역
+
+지금은 문서나 화면의 번역을 받지 않습니다. 판정 문구는 모든 언어에서 같은 뜻이어야 하는데, 메인테이너가 검토할 수 있는 언어는 한국어와 영어뿐입니다. 다른 언어가 필요하면 누가 쓸지 적어 이슈로 알려 주세요. 그 이슈로 수요를 셉니다. 번역은 두 언어를 모두 읽는 사람이 쓰거나 검토해야 하고, 기계 번역기나 언어 모델이 만든 글만으로는 받지 않습니다. 이슈 없이 번역을 더하는 풀 리퀘스트는 이 절을 링크하고 닫습니다.
+
 ## 서비스 전용 규칙
 
 서비스는 `scan/residue.sh`를 복사해 `SITE` 규칙을 더하고 `RESIDUE=`로 넘겨 자기 규칙을 쓸 수 있습니다. 그 규칙의 `LEFT` 줄은 `c-classic`에 들어갑니다. 그 실행은 `<ruleset>+modified`로 적히고, 증적에는 실제로 돈 사본이 남습니다.
