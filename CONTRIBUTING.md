@@ -58,6 +58,12 @@ The weekly `python3 -I tests/code_mutants.py --baseline` checks that the behavio
 
 Code comments are in Korean, and tool output is in Korean by default (English with `--lang en`); documentation is in English, with a Korean summary in DESIGN.md. README.md and CONTRIBUTING.md also have Korean copies, README.ko.md and CONTRIBUTING.ko.md: change both in the same commit, and `tests/test_docs.py` checks that their headings, commands, code spans, tables and links still match.
 
+## Translations
+
+This is about adding a language other than Korean and English. Keeping the existing Korean copies in step with the English files is welcome; if you do not read Korean, say so in the pull request and the maintainer will update the Korean copy.
+
+New languages are not taken for now, for the documentation, the site or the tool output. Verdict text has to mean the same in every language, and the maintainers can review only Korean and English. If you need another language, open an issue that says who would use it; the maintainer uses those issues to decide whether to add one. A pull request that adds a translation is closed with a link to this section unless a maintainer agreed to it in an issue first. If a language is accepted later, its translation has to be written or reviewed by a person who reads both the source and the target language, named in the pull request: text from a machine translator or a language model alone is not accepted.
+
 ## Changing a rule
 
 The ruleset is the files in `RULESET_FILES` of `pqlite/version.py`: `scan/cbom-scan.sh`, `scan/residue.sh`, `scan/test-paths.ere`, `scan/skip-dirs`, `scan/profiles.json`, `pqlite/scan.py`, `pqlite/verify.py`, `pqlite/allowlist.py`, `pqlite/rules.py`, `pqlite/skipdirs.py`, `pqlite/tlsprobe.py`, `pqlite/impl.py`, `scan/kat-kpqc.json` and the excerpts in `scan/kat/` (fourteen files from ruleset 3). A folder to skip goes in `scan/skip-dirs`, nowhere else. A verdict constant or pattern belongs in `pqlite/rules.py`, not in `prove.py`; a test fails when `prove.py` gets a new pattern constant. From ruleset 5, comments do not count toward the ruleset hash: Python comments, full-line comments and blank lines outside quotes and heredocs in the shell scanners, and `#` lines in `scan/test-paths.ere` and `scan/skip-dirs`. Trailing comments in shell files and every other byte still count. After a comment-only edit, run `python3 -I -B pqlite/version.py --alias`, which records the new hash as an alias of the current ruleset and refuses when more than comments changed. Any other change names a run `<current>+modified` until the change has its own ruleset name, so a code lint fix in these files (CI runs shellcheck on `scan/cbom-scan.sh` and `scan/residue.sh`) goes in with a ruleset change.
@@ -76,10 +82,6 @@ You do not need the site generator for a rule change. While the new ruleset's `s
 ## Adding a language
 
 Detection lives in three places: name patterns in `scan/residue.sh` (the classical-line count), CBOM rows in `scan/cbom-scan.sh`, and the structural scanner `pqlite/scan.py` (Java, Go). Start with `residue.sh` patterns and their behaviour rows, then check the test-path rule (`scan/test-paths.ere`) for the language's test file names, and the comment detection, which goes by language: `residue.sh` reads comments per file extension (Python docstrings and trailing `#`, `#` in shell, YAML, TOML, Terraform and `sshd_config`, C-family block comments), `cbom-scan.sh` reads a leading `#`, `--` or `;` as a comment only in the languages that use it (a C `#include` is code), and `pqlite/rules.py` checks Go, JavaScript, Python and Java rows with the tokenizer of `pqlite/verify.py`. Add a small before and after pair to the tests. Each of these is a ruleset change.
-
-## Translations
-
-Translations of the documentation or the screens are not accepted for now. Verdict text has to mean the same in every language, and the maintainers can review only Korean and English. If you need another language, open an issue that says who would use it; those issues are how demand is counted. A translation has to be written or reviewed by a person who reads both languages: text from a machine translator or a language model alone is not accepted. A pull request that adds a translation without an issue first is closed with a link to this section.
 
 ## Site rules
 

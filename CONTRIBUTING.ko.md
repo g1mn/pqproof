@@ -58,6 +58,12 @@ zizmor --offline --min-severity medium .github/workflows/ action.yml
 
 코드 주석은 한국어이고, 도구 출력은 기본이 한국어(`--lang en` 이면 영어)이며, 문서는 영어이고 DESIGN.md에 한국어 요약이 있습니다. README.md와 CONTRIBUTING.md에는 한국어 사본 README.ko.md와 CONTRIBUTING.ko.md가 있습니다. 둘은 같은 커밋에서 함께 고치세요. `tests/test_docs.py`가 두 판의 제목, 명령, 코드 표기, 표, 링크가 서로 맞는지 봅니다.
 
+## 번역
+
+이 절은 한국어와 영어 밖의 언어를 더하는 일에 관한 것입니다. 기존 한국어 사본을 영어판에 맞춰 고치는 것은 환영합니다. 한국어를 읽지 못하면 풀 리퀘스트에 그렇다고 적어 주세요. 한국어 사본은 메인테이너가 고칩니다.
+
+새 언어는 문서, 사이트, 도구 출력 모두 지금은 받지 않습니다. 판정 문구는 모든 언어에서 같은 뜻이어야 하는데, 메인테이너가 검토할 수 있는 언어는 한국어와 영어뿐입니다. 다른 언어가 필요하면 누가 사용할지 적어 이슈로 알려 주세요. 메인테이너는 그 이슈들을 보고 언어를 더할지 정합니다. 번역을 더하는 풀 리퀘스트는 메인테이너가 이슈에서 먼저 동의하지 않았다면 이 절을 링크하고 닫습니다. 나중에 언어를 받더라도 번역은 원문과 번역 언어를 모두 읽는 사람이 쓰거나 검토하고 그 사람을 풀 리퀘스트에 밝혀야 합니다. 기계 번역기나 언어 모델이 만든 글만으로는 받지 않습니다.
+
 ## 규칙 바꾸기
 
 규칙 묶음은 `pqlite/version.py`의 `RULESET_FILES`에 든 파일입니다: `scan/cbom-scan.sh`, `scan/residue.sh`, `scan/test-paths.ere`, `scan/skip-dirs`, `scan/profiles.json`, `pqlite/scan.py`, `pqlite/verify.py`, `pqlite/allowlist.py`, `pqlite/rules.py`, `pqlite/skipdirs.py`, `pqlite/tlsprobe.py`, `pqlite/impl.py`, `scan/kat-kpqc.json`, 그리고 `scan/kat/`의 발췌입니다(규칙 묶음 3부터 14개). 건너뛸 폴더는 `scan/skip-dirs`에만 적습니다. 판정 상수나 패턴은 `prove.py`가 아니라 `pqlite/rules.py`에 둡니다. `prove.py`에 새 패턴 상수가 생기면 시험이 실패합니다. 규칙 묶음 5부터 주석은 규칙 묶음 해시에 들지 않습니다: 파이썬 주석, 셸 스캐너에서 따옴표와 heredoc 밖에 있는 주석 줄과 빈 줄, `scan/test-paths.ere`와 `scan/skip-dirs`의 `#` 줄이 그렇습니다. 셸 파일의 줄 끝 주석과 그 밖의 모든 바이트는 여전히 해시에 듭니다. 주석만 고쳤다면 `python3 -I -B pqlite/version.py --alias`를 돌리세요. 새 해시를 현재 규칙 묶음의 별칭으로 적고, 주석 말고도 바뀐 것이 있으면 거부합니다. 그 밖의 변경으로 돈 실행은 그 변경이 자기 규칙 묶음 이름을 얻기 전까지 `<current>+modified`로 적히므로, 이 파일들의 코드 린트 수정(CI가 `scan/cbom-scan.sh`와 `scan/residue.sh`에 shellcheck를 돌림)도 규칙 묶음 변경과 함께 들어가야 합니다.
@@ -76,10 +82,6 @@ zizmor --offline --min-severity medium .github/workflows/ action.yml
 ## 언어 더하기
 
 탐지는 세 곳에 있습니다: `scan/residue.sh`의 이름 패턴(기존 공개키 줄 세기), `scan/cbom-scan.sh`의 CBOM 행, 구조 스캐너 `pqlite/scan.py`(Java, Go). `residue.sh` 패턴과 그 동작 행부터 시작하고, 그 언어의 시험 파일 이름이 시험 경로 규칙(`scan/test-paths.ere`)에 맞는지, 언어마다 다른 주석 판별이 맞는지 확인합니다. `residue.sh`는 파일 확장자마다 주석을 읽습니다(Python docstring과 줄 끝 `#`, 셸·YAML·TOML·Terraform·`sshd_config`의 `#`, C 계열 블록 주석). `cbom-scan.sh`는 맨 앞의 `#`, `--`, `;`를 그 기호를 쓰는 언어에서만 주석으로 읽고(C의 `#include`는 코드), `pqlite/rules.py`는 Go, JavaScript, Python, Java 행을 `pqlite/verify.py`의 토크나이저로 봅니다. 시험에 작은 전환 전후 짝을 더하세요. 이 하나하나가 모두 규칙 묶음 변경입니다.
-
-## 번역
-
-지금은 문서나 화면의 번역을 받지 않습니다. 판정 문구는 모든 언어에서 같은 뜻이어야 하는데, 메인테이너가 검토할 수 있는 언어는 한국어와 영어뿐입니다. 다른 언어가 필요하면 누가 쓸지 적어 이슈로 알려 주세요. 그 이슈로 수요를 셉니다. 번역은 두 언어를 모두 읽는 사람이 쓰거나 검토해야 하고, 기계 번역기나 언어 모델이 만든 글만으로는 받지 않습니다. 이슈 없이 번역을 더하는 풀 리퀘스트는 이 절을 링크하고 닫습니다.
 
 ## 서비스 전용 규칙
 
