@@ -12,13 +12,14 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 ## [Unreleased]
 
-Tool unreleased (CI only, so the next release can be PATCH), ruleset 11 (unchanged), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).
+Tool unreleased (CI and the action description only, so the next release can be PATCH), ruleset 11 (unchanged), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).
 
 **Verdict impact (판정 영향): none.** No rule file changed, so the ruleset hash is the same. The code edits only rename variables and escape invisible characters in a test.
 
 ### Changed
 
 - CI static analysis: ruff adds the pylint error and warning rules and bandit (`S`), mypy checks `prove.py`, `pqlite/` and `src/` in its default mode, a new `lint-go` job runs staticcheck and govulncheck on `probe/`, and one test cell writes unit test coverage to the job summary (measured only, no threshold). Findings in rule files stay as exceptions in `pyproject.toml` until the next ruleset change.
+- `action.yml`: the description drops "(RFC 8785 + SHA-256)" to fit the GitHub Marketplace limit of 125 characters. Inputs, outputs and steps are unchanged.
 
 ## [0.12.0] - 2026-12-04
 
