@@ -170,7 +170,7 @@ class Assign(unittest.TestCase):
             occ = [{"location": k[0], "line": k[1], "additionalContext": "status=block; system=" + name}] * 300
             doc = {"components": [{"name": "rsa", "evidence": {"occurrences": occ}, "properties": [{"name": "pqproof:system", "value": name}]}]}
             calls = []
-            counting = types.SimpleNamespace(of_loc=lambda d, x: calls.append(x) or S.of_loc(d, x))
+            counting = types.SimpleNamespace(of_loc=lambda d, x, calls=calls: calls.append(x) or S.of_loc(d, x))
             self.assertEqual(rc._cdx_system_problems(counting, defs, "p", doc, orig), [])
             self.assertEqual(len(calls), len(set(orig[k])), "one of_loc per distinct table location")
         # 빈 위치와 파일 'unknown' 은 한 짝('unknown', None)이 된다. 시스템이 다르면 어느 행인지 가를 수 없으니 실패

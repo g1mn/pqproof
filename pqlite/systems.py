@@ -125,8 +125,8 @@ def load(raw):
             raise SystemsError(f"시스템 이름이 두 번 나온다: {name!r}")
         seen.add(key)
         paths = []
-        for j, p in enumerate(_texts(s.get("paths"), f"{where}.paths")):
-            p = al.Exclusions.norm(p)
+        for j, raw in enumerate(_texts(s.get("paths"), f"{where}.paths")):
+            p = al.Exclusions.norm(raw)
             if p.startswith("/") or ".." in p.split("/"):
                 raise SystemsError(f"{where}.paths[{j}] 는 검사 트리 안의 상대 글롭이어야 한다(/ 로 시작하거나 .. 가 있음): {p!r}")
             if any(seg in ("", ".") for seg in p.split("/")):  # 트리 상대 경로에는 빈 구간·'.' 이 없어 아무 데도 맞지 않는다
@@ -140,10 +140,10 @@ def load(raw):
                 raise SystemsError(f"{where}.paths[{j}] 를 글롭으로 읽지 못한다({e}): {p!r}") from None
             paths.append(p)
         tls = []
-        for j, t in enumerate(_texts(s.get("tls"), f"{where}.tls", 300)):
-            if not HOSTPORT.fullmatch(t):
-                raise SystemsError(f"{where}.tls[{j}] 는 host:port 여야 한다: {t!r}")
-            t = t.lower()  # 호스트 이름은 대소문자를 가리지 않는다(TLS_TARGETS 주소도 소문자로 대 본다)
+        for j, raw in enumerate(_texts(s.get("tls"), f"{where}.tls", 300)):
+            if not HOSTPORT.fullmatch(raw):
+                raise SystemsError(f"{where}.tls[{j}] 는 host:port 여야 한다: {raw!r}")
+            t = raw.lower()  # 호스트 이름은 대소문자를 가리지 않는다(TLS_TARGETS 주소도 소문자로 대 본다)
             if t in owner_of:  # 한 대상은 첫 시스템에만 붙으므로 두 번째 기록은 조용히 버려진다
                 raise SystemsError(f"{where}.tls[{j}] {t} 는 {owner_of[t]!r} 에도 적혀 있다")
             owner_of[t] = name
