@@ -29,7 +29,7 @@ ABOUT = {
     4: ("pqproof 0.3.0 and later (format_version 4). A two-tree or one-tree receipt has the fields of format 3. An implementation "
         "check receipt (params.mode impl, pqproof impl judge) has the impl field instead of the tree fields and one check, i-kpqc", R.NOTE),
     5: ("pqproof 0.13.0 and later (format_version 5). Format 5 adds the optional systems field and params.systems, written only "
-        "when SYSTEMS is set, and a third TLS handshake per target (tls.targets[].both). An implementation check receipt has the "
+        "when SYSTEMS is set, and a third TLS handshake per target (tls.targets[].both, and tls.baseline[].both for the original tree's targets). An implementation check receipt has the "
         "same fields as in format 4", R.NOTE),
 }
 DESCRIBE = ("Generated from pqlite/receipt.py SCHEMA by tests/make_schemas.py. Fields named in guide/outputs.md as stable keep their "
