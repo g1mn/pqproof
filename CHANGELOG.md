@@ -12,9 +12,13 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 ## [Unreleased]
 
-Tool unreleased (CI and the action description only, so the next release can be PATCH), ruleset 11 (unchanged), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).
+Tool unreleased (CI, a mapping, docs and the action description only, so the next release can be PATCH), ruleset 11 (unchanged), evidence format 4 (unchanged), `tls_probe` 0.7.0 (unchanged).
 
 **Verdict impact (판정 영향): none.** No rule file changed, so the ruleset hash is the same. The code edits only rename variables and escape invisible characters in a test.
+
+### Added
+
+- `mappings/kisa-pqc-guide.json`: the draft PQC migration guide for the private sector from the Ministry of Science and ICT and KISA (posted 2026-12-09) is mapped item by item: 22 items quoted from the draft with their printed page numbers, 2 covered, 19 partial and 1 gap (crypto agility). The table follows the final version when it comes out.
 
 ### Changed
 
