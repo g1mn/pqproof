@@ -43,12 +43,12 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 
 - The console prints in English with `--lang en` or `PQPROOF_LANG=en`: settings, progress, check lines, summary and next steps. Korean stays the default, and the result folder is the same in both languages.
 
-## When the KISA PQC migration guide is published
+## KISA PQC migration guide (draft)
 
-KISA's plan to publish a PQC migration guide in 2026 was [reported in January 2026](https://byline.network/2026/01/28-578/). It is not out yet, so nothing here assumes what it will say. The draft PQC migration guidebook for national and public institutions from NIS and NSR (posted 2026-11-16) is already mapped, and that table follows its final version. When it is published:
+The Ministry of Science and ICT and KISA posted a draft PQC migration guide for the private sector on [2026-12-09](https://www.kisa.or.kr/2060305/form?postSeq=15). `mappings/kisa-pqc-guide.json` maps 22 of its items, each quoting the draft and marked covered, partial or gap. Next:
 
-1. `mappings/kisa-pqc-guide.json` gets one item per guide item, quoting the published text, each marked covered, partial or gap. `tools/mapping_draft.py` turns the published PDF into reviewable stubs; `mappings/README.md` has the steps.
-2. A release closes the gaps PQ-Proof can close and the site shows the table.
+1. A release closes the gaps PQ-Proof can close and the site shows the table.
+2. The table follows the final version of the guide when it comes out.
 
 ## Next
 
@@ -56,7 +56,7 @@ KISA's plan to publish a PQC migration guide in 2026 was [reported in January 20
 - A PQC-only profile that does not count a hybrid result as finished (NIST IR 8547, section 3.2).
 - An agility signal: algorithm names fixed in code against names read from configuration (NIST IR 8547, section 1.1).
 - LMS and XMSS (NIST SP 800-208) as expected firmware signatures under the cnsa2 profile (CNSA 2.0 FAQ).
-- More mappings as public documents come out, the KISA guide first.
+- More mappings as public documents come out.
 - FIPS 206 (FN-DSA) and FIPS 207 (HQC) once NIST publishes them.
 
 ## Not planned
