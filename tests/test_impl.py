@@ -16,6 +16,7 @@ from unittest import mock
 PROOF = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROOF))
 import prove  # noqa: E402
+from pqlite import version as V  # noqa: E402
 from pqlite import impl  # noqa: E402
 from pqlite import receipt as rc  # noqa: E402
 
@@ -486,7 +487,7 @@ class Evidence(unittest.TestCase):
     def test_receipt(self):
         r = self.r
         self.assertEqual((r["verdict"], self.code, r["checks"][0]["status"]), ("pass", 0, "review"))
-        self.assertEqual((r["format_version"], r["params"]["mode"], r["params"]["profile"]), (4, "impl", "kpqc"))
+        self.assertEqual((r["format_version"], r["params"]["mode"], r["params"]["profile"]), (V.FORMAT_VERSION, "impl", "kpqc"))
         self.assertEqual([x["status"] for x in r["impl"]["results"]], ["pass", "review"])
         self.assertEqual(r["impl"]["accept"], ["smaug-t/modet@1.2.0", "haetae/mode2@1.2.0"])
         self.assertTrue(r["impl"]["control"]["ok"])

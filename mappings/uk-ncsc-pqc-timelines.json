@@ -148,8 +148,8 @@
    "about_en": "Choose crypto-agile solutions and set criteria for ending support for traditional algorithms.",
    "about_ko": "암호 민첩성을 갖춘 방식을 고르고, 기존 알고리즘 지원을 끝낼 기준을 정한다.",
    "status": "partial",
-   "note_en": "Ending traditional support is a checked setting: with CLASSIC=deny, b-tls fails a target that still accepts an old client (X25519, P-256). Classical lines kept on purpose need an allowlist entry with a reason and a person's review.",
-   "note_ko": "기존 방식 지원 종료를 설정으로 확인한다. CLASSIC=deny이면 옛 클라이언트(X25519, P-256)를 아직 받는 대상을 b-tls가 실패로 본다. 일부러 남긴 기존 공개키 줄은 사유와 사람 확인이 있는 허용 목록 항목이 있어야 한다.",
+   "note_en": "Ending traditional support is a checked setting: with CLASSIC=deny, b-tls fails a target that still accepts an old client (X25519, P-256 and from 0.13.0 P-384). Classical lines kept on purpose need an allowlist entry with a reason and a person's review.",
+   "note_ko": "기존 방식 지원 종료를 설정으로 확인한다. CLASSIC=deny이면 옛 클라이언트(X25519, P-256, 0.13.0부터 P-384)를 아직 받는 대상을 b-tls가 실패로 본다. 일부러 남긴 기존 공개키 줄은 사유와 사람 확인이 있는 허용 목록 항목이 있어야 한다.",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",

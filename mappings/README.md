@@ -14,7 +14,7 @@ Each file maps the items of one public document to what PQ-Proof checks. A mappi
 | `nis-pqc-guidebook-draft-2026.json` | NIS and NSR, PQC migration guidebook for national and public institutions (draft, posted 2026-11-16) | 17 |
 | `nis-crypto-criteria-draft-2026.json` | NIS and NSR, cryptographic security guideline for national and public institutions (draft, posted 2026-11-16) | 5 |
 | `nis-pqc-candidates-2026.json` | NIS notice of PQC candidates for cryptographic module validation (2026-09-01) | 2 |
-| `kisa-pqc-guide.json` | MSIT and KISA, PQC migration guide for the private sector (draft, posted 2026-12-09) | 22 |
+| `kisa-pqc-guide.json` | MSIT and KISA, PQC migration guide for the private sector (draft, posted 2026-12-09) | 25 |
 
 The site shows them as tables. `tests/test_mappings.py` checks every file.
 
