@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://github.com/g1mn/pqproof/actions/workflows/ci.yml"><img src="https://github.com/g1mn/pqproof/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/g1mn/pqproof/releases"><img src="https://github.com/g1mn/pqproof/actions/workflows/release.yml/badge.svg" alt="Release"></a>
-  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.12.0-blue" alt="PyPI"></a>
+  <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.13.0-blue" alt="PyPI"></a>
   <a href="https://github.com/g1mn/pqproof/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/g1mn/pqproof"><img src="https://api.scorecard.dev/projects/github.com/g1mn/pqproof/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/projects/16982"><img src="https://www.bestpractices.dev/projects/16982/badge" alt="OpenSSF Best Practices"></a>
@@ -49,7 +49,7 @@ FAIL_ON_REVIEW=1 pqproof impl judge answers.json   # KpqC 구현 검증
 안내 문서(기여 방법 말고는 영어): [빠른 시작](https://github.com/g1mn/pqproof/blob/main/guide/quickstart.md) · [설정](https://github.com/g1mn/pqproof/blob/main/guide/configuration.md) · [허용 목록](https://github.com/g1mn/pqproof/blob/main/guide/allowlist.md) · [시스템](https://github.com/g1mn/pqproof/blob/main/guide/systems.md) · [출력](https://github.com/g1mn/pqproof/blob/main/guide/outputs.md) · [CI](https://github.com/g1mn/pqproof/blob/main/guide/ci.md) · [구현 검증](https://github.com/g1mn/pqproof/blob/main/guide/impl.md) · [설계](https://github.com/g1mn/pqproof/blob/main/DESIGN.md) · [대회 이야기](https://github.com/g1mn/pqproof/blob/main/HISTORY.md) · [변경 기록](https://github.com/g1mn/pqproof/blob/main/CHANGELOG.md) · [기여 방법](https://github.com/g1mn/pqproof/blob/main/CONTRIBUTING.ko.md) · [로드맵](https://github.com/g1mn/pqproof/blob/main/ROADMAP.md) · [기준 대응표](https://github.com/g1mn/pqproof/tree/main/mappings) · [보안 신고](https://github.com/g1mn/pqproof/blob/main/SECURITY.md)
 
 <p align="center"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/demo.ko.svg" alt="pqproof가 내장 예제의 전환 전·후 트리를 판정하고 증적을 다시 확인하는 화면" width="100%"></p>
-<p align="center"><sub>pqproof 0.12.0 실제 출력입니다. 화면은 기본이 한국어이고, <code>--lang en</code>을 주면 영어로 나옵니다(결과 폴더는 같습니다).</sub></p>
+<p align="center"><sub>pqproof 0.13.0 실제 출력입니다. 화면은 기본이 한국어이고, <code>--lang en</code>을 주면 영어로 나옵니다(결과 폴더는 같습니다).</sub></p>
 
 ## 기여
 

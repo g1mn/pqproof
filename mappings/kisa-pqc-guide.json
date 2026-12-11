@@ -371,8 +371,8 @@
    "about_en": "When running classical and PQC side by side or connecting to outside systems, consider negotiation, behaviour with peers that lack PQC, and downgrade.",
    "about_ko": "기존 암호와 PQC를 병행하거나 외부와 연계할 때는 협상 방식, 미지원 환경에서의 동작, 다운그레이드 가능성을 고려한다.",
    "status": "partial",
-   "note_en": "b-tls connects to each TLS target three times: the hybrid group only, an old client offering X25519, P-256 and P-384, and the combined offer, exactly the hybrid group followed by X25519, P-256 and P-384. The server must pick the hybrid group on the combined offer, whatever CLASSIC says. With CLASSIC=deny, a target that still accepts the old client fails; with CLASSIC=allow, that client must still connect.",
-   "note_ko": "b-tls는 TLS 대상마다 세 번 붙는다: 하이브리드 그룹만, X25519·P-256·P-384를 제시하는 옛 클라이언트, 그리고 하이브리드 그룹 뒤에 X25519·P-256·P-384를 붙인 함께 제시. 함께 제시에서는 CLASSIC 값과 상관없이 서버가 하이브리드 그룹을 골라야 한다. CLASSIC=deny이면 옛 클라이언트를 아직 받는 대상을 실패로 보고, CLASSIC=allow이면 그 클라이언트가 여전히 붙어야 한다.",
+   "note_en": "b-tls tests each TLS target with three offers: the hybrid group only, an old client offering X25519, P-256 and P-384, and the combined offer, exactly the hybrid group followed by X25519, P-256 and P-384. The server must pick the hybrid group on the combined offer, whatever CLASSIC says. With CLASSIC=deny, a target that still accepts the old client fails; with CLASSIC=allow, that client must still connect.",
+   "note_ko": "b-tls는 TLS 대상마다 세 가지 제시로 검사한다: 하이브리드 그룹만, X25519·P-256·P-384를 제시하는 옛 클라이언트, 그리고 하이브리드 그룹 뒤에 X25519·P-256·P-384를 붙인 함께 제시. 함께 제시에서는 CLASSIC 값과 상관없이 서버가 하이브리드 그룹을 골라야 한다. CLASSIC=deny이면 옛 클라이언트를 아직 받는 대상을 실패로 보고, CLASSIC=allow이면 그 클라이언트가 여전히 붙어야 한다.",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",
@@ -434,8 +434,8 @@
    "about_en": "Check connections with peers that do and do not support PQC, and the scheme and security level actually negotiated.",
    "about_ko": "실제 연계 환경에서 PQC 지원·미지원 상대방과의 연결, 실제 협상된 방식과 보안 수준을 확인한다.",
    "status": "partial",
-   "note_en": "b-tls connects three times, with a hybrid-only client, an old client (X25519, P-256, P-384) and the two offers combined with the hybrid group first, and records the group each negotiated.",
-   "note_ko": "b-tls는 하이브리드 전용 클라이언트, 옛 클라이언트(X25519, P-256, P-384), 하이브리드를 먼저 둔 함께 제시로 세 번 접속해 각각 협상된 그룹을 남긴다.",
+   "note_en": "b-tls tests each TLS target with three offers, from a hybrid-only client, an old client (X25519, P-256, P-384) and the two offers combined with the hybrid group first, and records the group each negotiated.",
+   "note_ko": "b-tls는 하이브리드 전용 클라이언트, 옛 클라이언트(X25519, P-256, P-384), 하이브리드를 먼저 둔 함께 제시, 이 세 가지로 검사해 각각 협상된 그룹을 남긴다.",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",
@@ -517,7 +517,7 @@
    "about_ko": "전환 뒤 PQC 적용 여부는 협상된 키 설정 방식이나 인증서의 공개키·서명 알고리즘으로 확인한다.",
    "status": "partial",
    "note_en": "b-tls records, per TLS target, the negotiated group and cipher suite, the public-key and signature algorithms and expiry of the leaf certificate, and the algorithms of every certificate in the chain the server sent and in the verified chain up to the anchor. With EXPECT=cert, the leaf's public key and its signature algorithm must each be exactly one of the profile's ML-DSA names, so a leaf from an SLH-DSA or composite-signature CA cannot pass.",
-   "note_ko": "b-tls가 TLS 대상마다 협상된 그룹과 암호 스위트, 첫 인증서(leaf)의 공개키·서명 알고리즘과 만료일, 서버가 보낸 사슬과 앵커까지 검증한 사슬의 인증서별 알고리즘을 남긴다. EXPECT=cert이면 leaf의 공개키와 서명 알고리즘이 각각 프로필의 ML-DSA 이름과 정확히 같아야 하므로, SLH-DSA·복합 서명 CA가 발급한 leaf는 통과할 수 없다.",
+   "note_ko": "b-tls가 TLS 대상마다 협상된 그룹과 암호 스위트, 서버 인증서(leaf)의 공개키·서명 알고리즘과 만료일, 서버가 보낸 사슬과 앵커까지 검증한 사슬의 인증서별 알고리즘을 남긴다. EXPECT=cert이면 leaf의 공개키와 서명 알고리즘이 각각 프로필의 ML-DSA 이름과 정확히 같아야 하므로, SLH-DSA·복합 서명 CA가 발급한 leaf는 통과할 수 없다.",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",
@@ -835,7 +835,7 @@
    "about_ko": "TLS 1.3은 CipherSuite 이름만으로 키 설정 알고리즘을 알 수 없으니, 실제 협상된 그룹과 인증서의 공개키·서명 알고리즘을 따로 확인한다.",
    "status": "covered",
    "note_en": "b-tls records the negotiated group of TLS 1.3 targets and, separately, the public-key and signature algorithms of the leaf certificate the server presents and of each certificate in its chain, using a pinned client (tls_probe).",
-   "note_ko": "b-tls가 TLS 1.3 대상의 실제 협상 그룹과, 서버가 내민 첫 인증서(leaf)와 사슬의 인증서별 공개키·서명 알고리즘을 따로 남긴다. 고정한 클라이언트(tls_probe)를 쓴다.",
+   "note_ko": "b-tls가 TLS 1.3 대상의 실제 협상 그룹과, 서버 인증서(leaf)와 사슬의 인증서별 공개키·서명 알고리즘을 따로 남긴다. 고정한 클라이언트(tls_probe)를 쓴다.",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",
@@ -873,7 +873,7 @@
    "about_ko": "하이브리드 키 설정이 확인돼도 인증서 전자서명까지 PQC라는 뜻은 아니니, 인증서 알고리즘을 따로 확인한다.",
    "status": "covered",
    "note_en": "b-tls keeps the negotiated group apart from the certificate: per TLS target it records the leaf's public-key and signature algorithms and the algorithms of each certificate in the chain. With EXPECT=cert the leaf's public key and its signature algorithm must each be exactly one of the profile's ML-DSA names, so a hybrid handshake with a classical certificate fails.",
-   "note_ko": "b-tls는 협상 그룹과 인증서를 나눠 본다. TLS 대상마다 첫 인증서(leaf)의 공개키·서명 알고리즘과 사슬의 인증서별 알고리즘을 따로 남긴다. EXPECT=cert이면 leaf의 공개키와 서명 알고리즘이 각각 프로필의 ML-DSA 이름과 정확히 같아야 하므로, 하이브리드로 협상해도 인증서가 기존 방식이면 실패한다.",
+   "note_ko": "b-tls는 협상 그룹과 인증서를 나눠 본다. TLS 대상마다 서버 인증서(leaf)의 공개키·서명 알고리즘과 사슬의 인증서별 알고리즘을 따로 남긴다. EXPECT=cert이면 leaf의 공개키와 서명 알고리즘이 각각 프로필의 ML-DSA 이름과 정확히 같아야 하므로, 하이브리드로 협상해도 인증서가 기존 방식이면 실패한다.",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",
@@ -911,7 +911,7 @@
    "about_ko": "PQC를 지원한다는 사실만으로 전환이 끝났다고 보지 말고, 실제 서비스 연결에서 의도한 방식이 협상되는지 확인한다.",
    "status": "covered",
    "note_en": "b-tls judges what the server picks on a real handshake, not what it supports. Each TLS target gets three offers: the profile's hybrid group alone, an old client (X25519,P-256,P-384), and the hybrid group followed by X25519,P-256,P-384. A server that supports the hybrid group but picks a classical group on the third offer fails.",
-   "note_ko": "b-tls는 서버가 지원하는지가 아니라 실제 핸드셰이크에서 무엇을 고르는지로 판정한다. TLS 대상마다 세 번 접속한다: 프로필의 하이브리드 그룹만, 옛 클라이언트(X25519,P-256,P-384), 하이브리드 그룹 뒤에 X25519,P-256,P-384를 함께. 하이브리드를 지원해도 셋째 접속에서 기존 그룹을 고르면 실패한다.",
+   "note_ko": "b-tls는 서버가 지원하는지가 아니라 실제 핸드셰이크에서 무엇을 고르는지로 판정한다. TLS 대상마다 세 가지 제시로 검사한다: 프로필의 하이브리드 그룹만, 옛 클라이언트(X25519,P-256,P-384), 하이브리드 그룹 뒤에 X25519,P-256,P-384를 함께. 하이브리드를 지원해도 셋째 제시에서 기존 그룹을 고르면 실패한다.",
    "evidence": [
     {
      "file": "pqlite/tlsprobe.py",

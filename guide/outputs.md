@@ -37,7 +37,7 @@ The screen output is in Korean by default and in English with `--lang en` or `PQ
 
 ## Machine-readable contract
 
-`schemas/receipt-v5.schema.json` (JSON Schema draft 2020-12) describes evidence format 5 (0.13.0 and later; it adds the optional `systems` field and `params.systems`, written only with `SYSTEMS`, and the third TLS handshake `tls.targets[].both`), `schemas/receipt-v4.schema.json` format 4 (0.3.0 to 0.12.0; two-tree and one-tree receipts keep the fields of format 3, and an implementation check adds `params.mode` `impl` and the `impl` field), `schemas/receipt-v3.schema.json` format 3 (0.2.x), `schemas/receipt-v2.schema.json` format 2 (0.1.x), and `schemas/unconverted.schema.json` the allowlist. Within one `format_version` these fields keep their name, type and meaning:
+`schemas/receipt-v5.schema.json` (JSON Schema draft 2020-12) describes evidence format 5 (0.13.0 and later; it adds the optional `systems` field and `params.systems`, written only with `SYSTEMS`, and the third TLS handshake `tls.targets[].both` and `tls.baseline[].both`), `schemas/receipt-v4.schema.json` format 4 (0.3.0 to 0.12.0; two-tree and one-tree receipts keep the fields of format 3, and an implementation check adds `params.mode` `impl` and the `impl` field), `schemas/receipt-v3.schema.json` format 3 (0.2.x), `schemas/receipt-v2.schema.json` format 2 (0.1.x), and `schemas/unconverted.schema.json` the allowlist. Within one `format_version` these fields keep their name, type and meaning:
 
 - `format_version`, `tool_version`, `ruleset_version`, `ruleset_sha256`, `receipt_id`, `verdict`
 - `checks[].id`, `checks[].status` (the values the schema lists; only `pass` counts as passed)
