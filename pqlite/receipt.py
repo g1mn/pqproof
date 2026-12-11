@@ -1716,6 +1716,9 @@ CHECK_MEANING = (
 )
 
 
+CDX_17_SINCE = (0, 14, 0)  # pqlite/cdx.py 가 CycloneDX 1.7 을 쓰는 첫 판. README.txt 도 --verify 가 바이트까지 다시 맞춘다
+
+
 def render_readme(r):
     """결과 폴더 안내(README.txt, 형식 3). 먼저 볼 파일, 다시 확인하는 법, 폴더를 넘기기 전에 볼 것. receipt.json 에서만 만든다.
     0.7.0 부터 쓴 증적은 스키마 이름(receipt-v<형식>)·안내 문서 주소를 바로잡고 검사 설명을 더한다. 그 전 판이 쓴 폴더는 --verify 가
@@ -1765,7 +1768,8 @@ def _readme_070(r, verify_cmd):
         f"  receipt.json          the verification evidence for programs (기계가 읽을 것, schema: {base}/schemas/receipt-v{fmt}.schema.json)",
         "  tables/report.md      a summary to paste into a document (문서에 붙일 표)",
         "  tables/cbom-fixed.csv every cryptographic location in the fixed tree with its status",
-        "  tables/cbom-*.cdx.json the same CBOM rows as CycloneDX 1.6, for tools that read that format",
+        f"  tables/cbom-*.cdx.json the same CBOM rows as CycloneDX {'1.7' if _tool_at_least(r, CDX_17_SINCE) else '1.6'}, "
+        "for tools that read that format",
     ]
     if r.get("systems"):  # SYSTEMS 를 준 실행만: 옛 증적의 README.txt 는 그대로 다시 그려진다
         lines.append(f"  artifacts/systems.json the SYSTEMS file ({len(r['systems']['systems'])} systems); receipt.html and "

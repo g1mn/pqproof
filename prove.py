@@ -535,7 +535,7 @@ def cbom_csv(items, with_system=False):
 
 
 def write_cdx(art, path, items, meta):
-    """CBOM 항목을 CycloneDX 1.6 JSON 으로도 쓴다(0.7.0, pqlite/cdx.py). 비고 칸은 cbom_csv 와 같이 redact() 를 거친다."""
+    """CBOM 항목을 CycloneDX 1.7 JSON 으로도 쓴다(0.7.0, pqlite/cdx.py). 비고 칸은 cbom_csv 와 같이 redact() 를 거친다."""
     return art.add_json(path, cdx.build([dict(i, note=redact(i["note"])[0]) for i in items], meta))
 
 
