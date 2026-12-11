@@ -429,6 +429,10 @@ class VersionPolicy(unittest.TestCase):
         self.assertIn("needs a '## [Unreleased]'", "\n".join(VP.check_tree("0.2.0.dev0", changelog(("0.1.0", "yes")), one)))
         self.assertIn("drop .dev", "\n".join(VP.check_tree("0.2.0.dev0", changelog(("Unreleased", "none"), ("0.2.0", "none")), one)))
         self.assertIn("is not X.Y.Z", "\n".join(VP.check_tree("0.2.0dev0", log, one)))
+        # [X.Y.Z.devN] 절은 날짜가 있든 없든 거부한다: 날짜 붙은 절이면 release.yml 날짜 확인을 넘어 개발 판이 PyPI 로 나간다
+        dev_log = changelog(("Unreleased", "none"), ("0.2.0.dev0", "none"), ("0.1.0", "yes"))
+        for text in (dev_log, dev_log.replace("## [0.2.0.dev0] - 2026-12-01", "## [0.2.0.dev0]")):
+            self.assertIn("has '## [0.2.0.dev0]'", "\n".join(VP.check_tree("0.2.0.dev0", text, one)))
         # 그 릴리스 판의 묶음은 아직 안 낸 것: [Unreleased] 가 yes 여야 한다
         self.assertIn("[Unreleased] does not say yes",
                       "\n".join(VP.check_tree("0.2.0.dev0", log, ruleset_with(since="0.2.0", verdict_impact="yes"))))
@@ -524,6 +528,25 @@ class VersionPolicy(unittest.TestCase):
         self.assertIn("--base", rel)
         # 사이트만 바뀐 push 는 ci.yml 이 돌지 않으므로(paths-ignore docs/**) Pages 배포 앞에서 사이트 판을 따로 본다
         self.assertIn("python3 -I tests/version_policy.py --site-only", (wf / "pages.yml").read_text(encoding="utf-8"))
+
+    def test_release_refuses_a_development_version(self):
+        # release.yml 의 태그 확인 스크립트를 그대로 꺼내 돌린다: 날짜 붙은 [X.Y.Z.devN] 절이 있어도 .devN 판은 태그로 못 나간다
+        wf = PROOF / ".github" / "workflows" / "release.yml"
+        if not wf.is_file():
+            self.assertEqual(PROOF.name, "_tool")
+            return
+        m = re.search(r"python3 - \"\$TAG\" <<'EOF'\n(.*?)\n\s*EOF\n", wf.read_text(encoding="utf-8"), re.S)
+        self.assertIsNotNone(m, "release.yml 의 태그 확인 스크립트를 찾지 못했다")
+        script = "\n".join(line.strip() for line in m[1].splitlines())
+        for version, ok in (("0.2.0", True), ("0.2.0.dev0", False)):
+            with self.subTest(version), tempfile.TemporaryDirectory() as d:
+                pathlib.Path(d, "src", "pqproof").mkdir(parents=True)
+                pathlib.Path(d, "src", "pqproof", "__init__.py").write_text(f'__version__ = "{version}"\n', encoding="utf-8")
+                pathlib.Path(d, "CHANGELOG.md").write_text(changelog(("Unreleased", "none"), (version, "none"), ("0.1.0", "yes")), encoding="utf-8")
+                run = subprocess.run([sys.executable, "-I", "-c", script, f"v{version}"], cwd=d, capture_output=True, text=True)
+                self.assertEqual(run.returncode == 0, ok, run.stderr)
+                if not ok:
+                    self.assertIn("is not a release X.Y.Z", run.stderr)
 
 
 def site_html(info):

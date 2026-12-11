@@ -1745,6 +1745,8 @@ CHECK_MEANING = (
 
 
 CDX_17_SINCE = (0, 14, 0)  # pqlite/cdx.py 가 CycloneDX 1.7 을 쓰는 첫 판. README.txt 도 --verify 가 바이트까지 다시 맞춘다
+DEV_MAIN_LINK_SINCE = (0, 14, 0)  # README.txt 가 개발 판(X.Y.Z.devN) 증적의 안내 주소를 main 으로 적는 첫 판
+DEV_VERSION = re.compile(r"\.dev[0-9]+$")
 
 
 def render_readme(r):
@@ -1784,6 +1786,9 @@ def render_readme(r):
 def _readme_070(r, verify_cmd):
     ver = r.get("tool_version", "")
     tag = re.match(r"[0-9]+\.[0-9]+\.[0-9]+", str(ver))
+    # 개발 판은 태그가 아직 없어 prove.doc_url 처럼 main 을 가리킨다. 0.14.0 전 판이 쓴 증적은 --verify 가 바이트로 다시 맞추므로 예전 꼴 그대로
+    if tag and DEV_VERSION.search(str(ver)) and _tool_at_least(r, DEV_MAIN_LINK_SINCE):
+        tag = None
     base = f"https://github.com/g1mn/pqproof/blob/{'v' + tag[0] if tag else 'main'}"
     fmt = format_version(r)
     checks = {c["id"]: c["status"] for c in r.get("checks") or []}

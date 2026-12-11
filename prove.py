@@ -801,10 +801,15 @@ def report_md(r, fixed_items, ev):
             seen += f"; 옛 클라이언트({tlsprobe.OFFER_CLASSICAL}) `{c.get('group') or c.get('error')}`"
             if t.get("both"):
                 seen += f"; 함께 제시 `{t['both'].get('group') or t['both'].get('error')}`"
-            src, ch = rc.chain_source(t) if p256 else ("hybrid", h)
-            if ch.get("chain_sig"):
-                by = "" if src == "hybrid" else f"{rc.HANDSHAKE_NAME[src][0]} 접속의 "
-                seen += f"; {by}사슬 서명 `{ch['chain_sig']}` 검증 사슬 공개키 `{ch.get('verified_key') or ''}`"
+            if p256:  # chain_source 가 고르는 조건(세 칸 가운데 하나라도)과 같게, 있는 칸만 적는다
+                src, ch = rc.chain_source(t)
+                bits = [f"{label} `{ch[k]}`" for k, label in (("chain_sig", "사슬 서명"), ("chain_key", "보낸 사슬 공개키"),
+                                                              ("verified_key", "검증 사슬 공개키")) if ch.get(k)]
+                if bits:
+                    by = "" if src == "hybrid" else f"{rc.HANDSHAKE_NAME[src][0]} 접속의 "
+                    seen += f"; {by}{' '.join(bits)}"
+            elif h.get("chain_sig"):  # 0.14.0 전 증적의 꼴 그대로
+                seen += f"; 사슬 서명 `{h['chain_sig']}` 검증 사슬 공개키 `{h.get('verified_key') or ''}`"
             note = rc.ca_p256_note(rc.ca_p256(t)) if p256 else ""  # 판정 칸(기대·통과)은 그대로, 사람이 볼 글만
             if note:
                 seen += f"; {rc.NOTE_WORD[0]}: {note}"

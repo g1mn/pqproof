@@ -30,7 +30,8 @@ from pqlite import version as V  # noqa: E402
 
 SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 # 다음 판을 만드는 동안의 개발 판(PEP 440 X.Y.Z.devN). 증적의 tool_version 이 다음 판 기준(CycloneDX 1.7 안내 등)을 따르게 하려고 둔다.
-# 릴리스는 .devN 을 떼고 [Unreleased] 를 날짜 붙은 절로 바꿀 때다(CONTRIBUTING.md 'Releases'). release.yml 은 날짜 붙은 절을 요구하므로 개발 판을 내지 못한다
+# 릴리스는 .devN 을 떼고 [Unreleased] 를 날짜 붙은 절로 바꿀 때다(CONTRIBUTING.md 'Releases'). release.yml 은 __version__ 이 X.Y.Z 꼴이어야 태그를 받고,
+# check_tree 는 개발 판일 때 [X.Y.Z.devN] 절을 거부한다. 날짜 붙은 [0.14.0.dev0] 절 하나로 release.yml 의 날짜 확인을 넘어 PyPI 까지 가는 길을 막는다
 DEV = re.compile(r"^(.+)\.dev(0|[1-9][0-9]*)$")
 SECTION = re.compile(r"(?m)^## \[([^\]]+)\](?: - (.+))?$")
 IMPACT = re.compile(r"(?m)^\*\*Verdict impact \(판정 영향\): (yes|none)\b")
@@ -60,13 +61,18 @@ def release_of(version):
     return (m[1], True) if m and semver(m[1]) else (version, False)
 
 
+def last_release(version, changelog):
+    """CHANGELOG 의 날짜 붙은 절 가운데 version 의 릴리스 판보다 앞선 가장 새 판(없으면 None)."""
+    rel = semver(release_of(version)[0])
+    done = [n for n, (date, _) in changelog_sections(changelog).items() if date and semver(n) and rel and semver(n) < rel]
+    return max(done, key=semver, default=None)
+
+
 def shown_version(version, changelog):
-    """사이트·README 배지가 보일 판. 개발 판이면 CHANGELOG 의 날짜 붙은 절 가운데 그 릴리스보다 앞선 가장 새 판(없으면 version)."""
-    rel, dev = release_of(version)
-    if not dev:
+    """사이트·README 배지가 보일 판. 개발 판이면 last_release(없으면 version)."""
+    if not release_of(version)[1]:
         return version
-    done = [n for n, (date, _) in changelog_sections(changelog).items() if date and semver(n) and semver(n) < semver(rel)]
-    return max(done, key=semver, default=version)
+    return last_release(version, changelog) or version
 
 
 def verdict_release_ok(v):
@@ -145,6 +151,9 @@ def check_tree(version, changelog, ruleset_doc):
             bad.append(f"CHANGELOG.md already has '## [{rel}]', but the tool version is still {version}: drop .dev from __version__")
         if "Unreleased" not in sections:
             bad.append(f"the development version {version} needs a '## [Unreleased]' entry in CHANGELOG.md")
+        for n in sections:
+            if release_of(n)[1]:
+                bad.append(f"CHANGELOG.md has '## [{n}]': a development version gets no entry of its own, write under [Unreleased]")
     elif version not in sections:
         bad.append(f"CHANGELOG.md has no '## [{version}]' entry")
     for name in [n for n in (version, "Unreleased") if n in sections]:

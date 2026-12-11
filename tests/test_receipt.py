@@ -15,6 +15,7 @@ from unittest import mock
 PROOF = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROOF))
 import prove  # noqa: E402
+import version_policy as VP  # noqa: E402
 from pqlite import receipt as R  # noqa: E402
 from pqlite import tlsprobe as T  # noqa: E402
 from pqlite import version as V  # noqa: E402
@@ -208,14 +209,31 @@ class CaP256(unittest.TestCase):
     def test_since_versions_are_not_after_this_version(self):
         # 출시 판 기준을 실제 판보다 낮게(예: 0.13.1) 잡으면 0.13.x 증적의 receipt.html·README.txt 를 --verify 가 다시 그릴 때
         # 바이트가 달라진다. 반대로 지금 판보다 높으면 이 판이 쓴 증적에 새 글이 빠진다
+        # 하한은 CHANGELOG 의 마지막 날짜 붙은 릴리스(지금 판보다 앞선 것). 다음 판 개발을 시작해 이 목록의 판이 출시 판이 되면 목록에서 뺀다
         rel = re.match(r"([0-9]+)\.([0-9]+)\.([0-9]+)", V.tool_version())
         now = tuple(int(x) for x in rel.groups())
-        for name in ("CA_P256_SINCE", "CDX_17_SINCE"):
+        last = VP.last_release(V.tool_version(), (PROOF / "CHANGELOG.md").read_text(encoding="utf-8"))
+        self.assertIsNotNone(last, "CHANGELOG.md has no dated release before this version")
+        floor = VP.semver(last)
+        for name in ("CA_P256_SINCE", "CDX_17_SINCE", "DEV_MAIN_LINK_SINCE"):
             with self.subTest(name):
                 since = getattr(R, name)
                 self.assertLessEqual(since, now, f"{name} {since} is after __version__ {V.tool_version()}: "
                                                  "evidence this version writes would miss the new text")
-                self.assertGreater(since, (0, 13, 0), f"{name} {since} must be after 0.13.0: --verify redraws 0.13.x evidence byte for byte")
+                self.assertGreater(since, floor, f"{name} {since} must be after {last}: --verify redraws {last} evidence byte for byte "
+                                                 f"(if {name} shipped in an earlier release, drop it from this list)")
+
+    def test_readme_links_follow_the_tag(self):
+        # 개발 판은 태그가 없어 main, 릴리스 판과 0.14.0 전 판(개발 판 꼴 포함)은 예전처럼 태그를 가리킨다
+        r = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
+        old = R.render_readme(r)
+        self.assertIn("/blob/v0.12.0/", old)
+        for ver, ref in (("0.14.0.dev0", "main"), ("0.14.0.dev3", "main"), ("0.14.0", "v0.14.0"), ("0.13.0.dev1", "v0.13.0")):
+            with self.subTest(ver):
+                text = R.render_readme(dict(r, tool_version=ver))
+                self.assertIn(f"/pqproof/blob/{ref}/guide/outputs.md", text)
+                self.assertNotIn("/blob/v0.14.0/" if ref == "main" else "/blob/main/", text)
+        self.assertEqual(R.render_readme(dict(r, tool_version="0.13.0")), old.replace("0.12.0", "0.13.0"))
 
     def golden(self, tool_version, chain_key, verified_key, refused=False):
         r = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
@@ -256,6 +274,15 @@ class CaP256(unittest.TestCase):
         both = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", refused=True)
         both["tls"]["targets"][0]["both"] = dict(both["tls"]["targets"][0]["classical"])
         self.assertEqual(R.chain_source(both["tls"]["targets"][0])[0], "both")
+        # 보낸 사슬(chain_key)만 있는 접속도 고르므로 report.md 는 그 칸을 적는다(없는 칸은 적지 않는다)
+        bare = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "", refused=True)
+        cl = bare["tls"]["targets"][0]["classical"]
+        del cl["chain_sig"], cl["verified_key"]
+        self.assertEqual(R.chain_source(bare["tls"]["targets"][0])[0], "classical")
+        md = prove.report_md(bare, [], None)
+        self.assertIn("; 옛 클라이언트 접속의 보낸 사슬 공개키 `ECDSA-P-256,ECDSA-P-256`;", md)
+        self.assertNotIn("검증 사슬 공개키 ``", md)
+        self.assertNotIn("사슬 서명 `", md)
         # 0.13.0 증적은 예전처럼 하이브리드 칸만 그린다(빈 칸 '-' 그대로, 표시 없음)
         old = R.render_html(self.golden("0.13.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", refused=True))
         self.assertIn("서명 -<br>공개키 -", old)
