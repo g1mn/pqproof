@@ -801,6 +801,9 @@ def report_md(r, fixed_items, ev):
                 seen += f"; 함께 제시 `{t['both'].get('group') or t['both'].get('error')}`"
             if h.get("chain_sig"):
                 seen += f"; 사슬 서명 `{h['chain_sig']}` 검증 사슬 공개키 `{h.get('verified_key') or ''}`"
+            note = rc.ca_p256_note(rc.ca_p256(t))  # 판정 칸(기대·통과)은 그대로, 사람이 볼 표시만
+            if note:
+                seen += f"; 검토: {note}"
             rows.append([str(i), f"`{t['addr']}` ({t['servername']})",
                          f"{hg}(TLS 1.3), 옛 클라이언트 {'고전 그룹 허용' if p['classic'] == 'allow' else '거부'}, 함께 제시도 {hg}", seen])
         out += ["TLS 대상별 실측", "", md_table(["#", "대상", "기대", "실제 협상(출력 원문)"], rows), ""]
@@ -1349,6 +1352,11 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         lines.append(T(f"  경고  SYSTEMS {ko}", f"  warning  SYSTEMS {en}"))
     for c in checks:
         lines.append(con.check_line(c, params.lang, keep))
+    for tg in r["tls"]["targets"]:  # 판정과 무관한 검토 표시(Chrome 의 ECDSA P-256 CA 키 신뢰 중단 계획)
+        where = rc.ca_p256(tg)
+        if where:
+            lines.append(T(f"  검토  {tg['addr']}@{tg['servername']}: {rc.ca_p256_note(where)}",
+                           f"  review  {tg['addr']}@{tg['servername']}: {rc.ca_p256_note(where, en=True)}"))
     for d in deny:
         lines.append(con.line(f"  deny  {d}", None if not E or con.en(d, keep) is None else f"  deny  {con.en(d, keep)}"))
     for x in review:

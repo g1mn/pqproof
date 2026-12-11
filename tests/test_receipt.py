@@ -155,6 +155,72 @@ class Tamper(unittest.TestCase):
         self.assertNotIn("<script", frag)
 
 
+class CaP256(unittest.TestCase):
+    """ECDSA P-256 CA 키 검토 표시(Chrome 이 2027-03-15부터 그런 CA 키를 믿지 않을 계획): 잎을 뺀 자리만 보고, 판정은 건드리지 않는다.
+    값의 꼴은 tls_probe 0.8.0 출력 그대로(tests/test_tlsprobe.py 의 chain_key·verified_key, 쉼표로 잇고 잎이 먼저)."""
+
+    GOLDEN = PROOF / "tests" / "golden" / "evidence" / "f4-v0.12.0-tls" / "receipt.json"
+
+    def target(self, chain_key, verified_key):
+        h = {"ok": True, "group": "X25519MLKEM768", "chain_sig": "ECDSA-SHA256", "chain_key": chain_key, "verified_key": verified_key}
+        return {"target": "127.0.0.1:443@localhost", "ok": True, "why": [], "hybrid": h, "classical": dict(h, group="X25519"),
+                "both": dict(h)}
+
+    def test_which_positions_count(self):
+        cases = [
+            (("ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256,ECDSA-P-256"),
+             [("chain_key", 2), ("verified_key", 2), ("verified_key", 3)]),      # 중간과 앵커가 P-256
+            (("ML-DSA-65", "ML-DSA-65,ECDSA-P-256"), [("verified_key", 2)]),       # 서버가 보내지 않은 루트도 CA 다
+            (("ECDSA-P-256,ECDSA-P-384", "ECDSA-P-256,ECDSA-P-384,ECDSA-P-384"), []),  # P-384 CA
+            (("ECDSA-P-256,RSA-2048", "ECDSA-P-256,RSA-2048,RSA-4096"), []),           # RSA CA
+            (("ECDSA-P-256", "ECDSA-P-256,ML-DSA-65"), []),                           # 잎만 P-256
+            (("ECDSA-P-256", "ECDSA-P-256"), []),                                     # 자기 서명 잎을 앵커로(TOFU)
+            ((None, None), []),                                                       # 0.8.0 전 탐침·실패한 접속
+        ]
+        for (ck, vk), want in cases:
+            with self.subTest(chain_key=ck, verified_key=vk):
+                self.assertEqual(R.ca_p256(self.target(ck, vk)), want)
+        only_both = {"target": "x", "hybrid": {"ok": False}, "classical": {"ok": False},
+                     "both": {"chain_key": "ECDSA-P-384,ECDSA-P-256", "verified_key": None}}
+        self.assertEqual(R.ca_p256(only_both), [("chain_key", 2)], "every handshake is read")
+
+    def test_note_names_the_plan_and_the_source(self):
+        where = R.ca_p256(self.target("ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256"))
+        ko, en = R.ca_p256_note(where), R.ca_p256_note(where, en=True)
+        for text in (ko, en):
+            self.assertIn("2027-03-15", text)
+            self.assertIn(R.CA_P256_URL, text)
+        self.assertIn("보낸 사슬 2번째", ko)
+        self.assertIn("verified chain certificate 2", en)
+        self.assertEqual(R.ca_p256_note([]), "")
+
+    def golden(self, tool_version, chain_key, verified_key):
+        r = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
+        r["tool_version"] = tool_version
+        t = r["tls"]["targets"][0]
+        for k in ("hybrid", "classical"):
+            t[k].update(chain_sig="ECDSA-SHA256", chain_key=chain_key, verified_key=verified_key)
+        t["both"] = dict(t["hybrid"])
+        return r
+
+    def test_html_marks_it_from_0_14_0_and_keeps_the_verdict(self):
+        r = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256")
+        before = (r["verdict"], [c["status"] for c in r["checks"]], R.derive_verdict(r["checks"]))
+        page = R.render_html(r)
+        self.assertIn(R.CA_P256_URL, page)
+        self.assertIn("CA 키 ECDSA P-256(보낸 사슬 2번째, 검증 사슬 2번째)", page)
+        self.assertEqual((r["verdict"], [c["status"] for c in r["checks"]], R.derive_verdict(r["checks"])), before)
+        self.assertTrue(r["tls"]["targets"][0]["ok"])
+        # 옛 판의 receipt.html 은 --verify 가 바이트까지 다시 맞춘다: 0.13.0 증적에는 그리지 않는다
+        self.assertNotIn(R.CA_P256_URL, R.render_html(self.golden("0.13.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256")))
+        self.assertNotIn(R.CA_P256_URL, R.render_html(self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-384", "ECDSA-P-256,ECDSA-P-384")))
+
+    def test_report_md_marks_it(self):
+        r = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256")
+        self.assertIn("검토: CA 키 ECDSA P-256(보낸 사슬 2번째, 검증 사슬 2번째)", prove.report_md(r, [], None))
+        self.assertNotIn(R.CA_P256_URL, prove.report_md(self.golden("0.14.0", "ECDSA-P-256", "ECDSA-P-256,RSA-4096"), [], None))
+
+
 @unittest.skipUnless(os.access(str(T.host_binary()), os.X_OK), "tls_probe 바이너리 없음(bash build-probe.sh 또는 pqproof build-probe)")
 class TamperTls(unittest.TestCase):
     """zip 입력 + TLS 대상·기준선으로 증적을 만들어 TLS 칸이 다 적히고 verify 가 통과하는지 본다(tls_probe 가 있을 때만)."""

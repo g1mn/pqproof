@@ -12,11 +12,14 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 ## [Unreleased]
 
+Ruleset 12 (unchanged), evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged). The version number is raised at release time.
+
 **Verdict impact (판정 영향): yes, for the bundled example trees only.** No rule changed, so any other pair of trees gets the same verdict, check statuses and counts as with 0.13.0. The example trees now hold the Go pair (`examples/classic/tools/seal_key.go` wraps a data key with X25519, `examples/pqc/tools/seal_key.go` with ML-KEM-768, and neither file signs), so their counts move. On the screen: common files 6 → 7, blocking locations 13 → 22, classical public-key code 17 → 28, files read 5 → 6. Against the 0.13.0 golden file, 40 of 42 tree cases moved, counts only: no verdict, check status or exit code changed.
 
 ### Added
 
 - The Go pair in the examples: `examples/classic/tools/seal_key.go` wraps a data key with `crypto/ecdh` X25519, `examples/pqc/tools/seal_key.go` wraps it with `crypto/mlkem` ML-KEM-768. The D1 masking list covers the new files, and the golden tree counts were rewritten for them. The files wrap a key only; they sign nothing.
+- A review note for an ECDSA P-256 key at a CA position of a TLS target's chain: any certificate after the leaf in `chain_key` (the chain the server sent) or `verified_key` (the verified chain, anchor included), in any of the three handshakes. Chrome said on 2026-12-03 that "As of March 15, 2027, Chrome intends to stop trusting Certification Authority (CA) keys using ECDSA P-256 (secp256r1)" ([Keeping HTTPS connections safe in Chrome](https://blog.google/security/keeping-https-connections-safe-in-chrome/)). The post does not separate roots from intermediates, so every position after the leaf counts; the leaf, where the post only gives advice, does not, and a P-384 or RSA CA gets no note. The screen prints a `검토` (`review` with `--lang en`) line per target, `tables/report.md` adds it to the target's row and `receipt.html` adds it under the chain cell, each with the date and the source address. `receipt.json` gets no new field: the note is read again from `chain_key` and `verified_key`, which format 5 already records, and `receipt.html` draws it only for evidence written by 0.14.0 or later, because `--verify` redraws older pages byte for byte. Verdict impact: none (the code is in `pqlite/receipt.py` and `prove.py`, outside the ruleset; `b-tls`, the target's pass or fail and `why` are unchanged).
 
 ## [0.13.0] - 2026-12-11
 
