@@ -41,7 +41,7 @@ inputs:
     required: false
     default: "all"
   classic:
-    description: "Old clients (X25519, P-256): allow or deny (CLASSIC)"
+    description: "Old clients offering X25519, P-256 and P-384: allow or deny (CLASSIC)"
     required: false
     default: "allow"
   exclude:

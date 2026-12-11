@@ -49,7 +49,7 @@ The check lines are in Korean by default (the tool was built for a Korean contes
 The output folder is `proof-out-YYYYMMDD-HHMMSS` (set another with `OUT=`). Open these first:
 
 - `receipt.html`: the whole evidence on one page, for people.
-- `receipt.json`: the same for programs (schema in `schemas/receipt-v4.schema.json`).
+- `receipt.json`: the same for programs (schema in `schemas/receipt-v5.schema.json`).
 - `tables/report.md`: the check table, ready to paste into a document.
 - `README.txt`: what is in the folder and how to re-check it.
 

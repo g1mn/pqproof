@@ -45,7 +45,7 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 
 ## KISA PQC migration guide (draft)
 
-The Ministry of Science and ICT and KISA posted a draft PQC migration guide for the private sector on [2026-12-09](https://www.kisa.or.kr/2060305/form?postSeq=15). `mappings/kisa-pqc-guide.json` maps 22 of its items, each quoting the draft and marked covered, partial or gap. Next:
+The Ministry of Science and ICT and KISA posted a draft PQC migration guide for the private sector on [2026-12-09](https://www.kisa.or.kr/2060305/form?postSeq=15). `mappings/kisa-pqc-guide.json` maps 25 of its items, each quoting the draft and marked covered, partial or gap. Next:
 
 1. A release closes the gaps PQ-Proof can close and the site shows the table.
 2. The table follows the final version of the guide when it comes out.
