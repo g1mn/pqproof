@@ -12,7 +12,7 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 ## [Unreleased]
 
-**Verdict impact (판정 영향): none.** The Go example pair is documentation and fixtures only: `examples/classic/tools/seal_key.go` and `examples/pqc/tools/seal_key.go` show a data key wrapped with X25519 before and ML-KEM-768 after, and neither file signs. The screen counts in the bundled example move (common files 6 → 7, blocking locations 13 → 22, classical public-key code 17 → 28, this file 5 → 6) because the trees now hold two more Go files; the 42 golden tree cases keep every verdict, check status and count (`run_mutations.py --golden`: 0 of 42 moved).
+**Verdict impact (판정 영향): yes, for the bundled example trees only.** No rule changed, so any other pair of trees gets the same verdict, check statuses and counts as with 0.13.0. The example trees now hold the Go pair (`examples/classic/tools/seal_key.go` wraps a data key with X25519, `examples/pqc/tools/seal_key.go` with ML-KEM-768, and neither file signs), so their counts move. On the screen: common files 6 → 7, blocking locations 13 → 22, classical public-key code 17 → 28, files read 5 → 6. Against the 0.13.0 golden file, 40 of 42 tree cases moved, counts only: no verdict, check status or exit code changed.
 
 ### Added
 
