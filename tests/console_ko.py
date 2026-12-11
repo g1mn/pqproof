@@ -25,6 +25,8 @@ def normalize(text, paths, version=None):
     text = RECEIPT.sub("receipt_id=<id>", text)
     if version:
         text = text.replace(version, "<version>")
+        # 개발 판(X.Y.Z.devN)은 태그가 없어 안내 주소가 main 을 가리킨다(prove.doc_url). 고정물은 릴리스 판 꼴로 둔다
+        text = text.replace("/pqproof/blob/main/", "/pqproof/blob/v<version>/")
     return ENTRY.sub("<entry>", text)
 
 

@@ -76,7 +76,7 @@ EXIT_TOOL_ERROR = 4  # 예상 못 한 예외(도구 오류, 교차 리뷰 X62). 
 EXIT_REVIEW = 5  # FAIL_ON_REVIEW=1 이고 판정은 통과인데 검토 필요인 검사가 있다(교차 리뷰 X30)
 OTHER_ENV = ("PYTHON", "STRICT", "SELFTEST_DIR", "KEEP", "ORDERS_EDGE", "TEST_PATHS", "SARIF_SCHEMA", "PQPROOF_HOME",
              "PQPROOF_ENTRY", "PQPROOF_PQV_LIB", "PQPROOF_PQV_BAD_LIB", "CDX_SCHEMA_DIR")  # PQPROOF_PQV_*: tests/test_pqverify.py 실측 시험의 ML-KEM 라이브러리
-DOCS = "https://github.com/g1mn/pqproof/blob/v{v}/{page}"
+DOCS = "https://github.com/g1mn/pqproof/blob/{ref}/{page}"
 
 
 def _distance(a, b):
@@ -123,7 +123,8 @@ def entry_cmd():
 
 
 def doc_url(page):
-    return DOCS.format(v=ver.tool_version(), page=page)
+    v = ver.tool_version()  # 개발 판(X.Y.Z.devN)은 태그가 없으므로 main 을 가리킨다
+    return DOCS.format(ref="main" if ".dev" in v else f"v{v}", page=page)
 
 
 def now():
@@ -789,6 +790,7 @@ def report_md(r, fixed_items, ev):
     if r["tls"]["targets"]:
         rows = []
         hg = rules.PROFILES[p.get("profile") or rules.DEFAULT_PROFILE]["tls_group"]
+        p256 = rc.ca_p256_applies(r)
         for i, t in enumerate(r["tls"]["targets"], 1):
             h, c, o = t["hybrid"], t["classical"], t.get("openssl") or {}
             seen = f"`group: {h.get('group') or h.get('error')}` `protocol: {h.get('protocol') or ''}`"
@@ -799,11 +801,13 @@ def report_md(r, fixed_items, ev):
             seen += f"; 옛 클라이언트({tlsprobe.OFFER_CLASSICAL}) `{c.get('group') or c.get('error')}`"
             if t.get("both"):
                 seen += f"; 함께 제시 `{t['both'].get('group') or t['both'].get('error')}`"
-            if h.get("chain_sig"):
-                seen += f"; 사슬 서명 `{h['chain_sig']}` 검증 사슬 공개키 `{h.get('verified_key') or ''}`"
-            note = rc.ca_p256_note(rc.ca_p256(t))  # 판정 칸(기대·통과)은 그대로, 사람이 볼 표시만
+            src, ch = rc.chain_source(t) if p256 else ("hybrid", h)
+            if ch.get("chain_sig"):
+                by = "" if src == "hybrid" else f"{rc.HANDSHAKE_NAME[src][0]} 접속의 "
+                seen += f"; {by}사슬 서명 `{ch['chain_sig']}` 검증 사슬 공개키 `{ch.get('verified_key') or ''}`"
+            note = rc.ca_p256_note(rc.ca_p256(t)) if p256 else ""  # 판정 칸(기대·통과)은 그대로, 사람이 볼 글만
             if note:
-                seen += f"; 검토: {note}"
+                seen += f"; {rc.NOTE_WORD[0]}: {note}"
             rows.append([str(i), f"`{t['addr']}` ({t['servername']})",
                          f"{hg}(TLS 1.3), 옛 클라이언트 {'고전 그룹 허용' if p['classic'] == 'allow' else '거부'}, 함께 제시도 {hg}", seen])
         out += ["TLS 대상별 실측", "", md_table(["#", "대상", "기대", "실제 협상(출력 원문)"], rows), ""]
@@ -1352,11 +1356,11 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         lines.append(T(f"  경고  SYSTEMS {ko}", f"  warning  SYSTEMS {en}"))
     for c in checks:
         lines.append(con.check_line(c, params.lang, keep))
-    for tg in r["tls"]["targets"]:  # 판정과 무관한 검토 표시(Chrome 의 ECDSA P-256 CA 키 신뢰 중단 계획)
+    for tg in r["tls"]["targets"] if rc.ca_p256_applies(r) else []:  # 판정과 무관한 참고 글(Chrome 의 ECDSA P-256 CA 키 신뢰 중단 계획)
         where = rc.ca_p256(tg)
         if where:
-            lines.append(T(f"  검토  {tg['addr']}@{tg['servername']}: {rc.ca_p256_note(where)}",
-                           f"  review  {tg['addr']}@{tg['servername']}: {rc.ca_p256_note(where, en=True)}"))
+            lines.append(T(f"  {rc.NOTE_WORD[0]}  {tg['addr']}@{tg['servername']}: {rc.ca_p256_note(where)}",
+                           f"  {rc.NOTE_WORD[1]}  {tg['addr']}@{tg['servername']}: {rc.ca_p256_note(where, en=True)}"))
     for d in deny:
         lines.append(con.line(f"  deny  {d}", None if not E or con.en(d, keep) is None else f"  deny  {con.en(d, keep)}"))
     for x in review:

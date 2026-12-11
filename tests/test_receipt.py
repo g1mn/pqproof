@@ -4,6 +4,7 @@
 import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import tempfile
@@ -16,6 +17,7 @@ sys.path.insert(0, str(PROOF))
 import prove  # noqa: E402
 from pqlite import receipt as R  # noqa: E402
 from pqlite import tlsprobe as T  # noqa: E402
+from pqlite import version as V  # noqa: E402
 
 
 class Canonical(unittest.TestCase):
@@ -166,11 +168,15 @@ class CaP256(unittest.TestCase):
         return {"target": "127.0.0.1:443@localhost", "ok": True, "why": [], "hybrid": h, "classical": dict(h, group="X25519"),
                 "both": dict(h)}
 
+    @staticmethod
+    def at(where):
+        return sorted({(f, i) for _, f, i in where})
+
     def test_which_positions_count(self):
         cases = [
             (("ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256,ECDSA-P-256"),
              [("chain_key", 2), ("verified_key", 2), ("verified_key", 3)]),      # 중간과 앵커가 P-256
-            (("ML-DSA-65", "ML-DSA-65,ECDSA-P-256"), [("verified_key", 2)]),       # 서버가 보내지 않은 루트도 CA 다
+            (("ML-DSA-65", "ML-DSA-65,ECDSA-P-256"), [("verified_key", 2)]),       # 서버가 보내지 않은 루트도 CA 자리다
             (("ECDSA-P-256,ECDSA-P-384", "ECDSA-P-256,ECDSA-P-384,ECDSA-P-384"), []),  # P-384 CA
             (("ECDSA-P-256,RSA-2048", "ECDSA-P-256,RSA-2048,RSA-4096"), []),           # RSA CA
             (("ECDSA-P-256", "ECDSA-P-256,ML-DSA-65"), []),                           # 잎만 P-256
@@ -179,28 +185,48 @@ class CaP256(unittest.TestCase):
         ]
         for (ck, vk), want in cases:
             with self.subTest(chain_key=ck, verified_key=vk):
-                self.assertEqual(R.ca_p256(self.target(ck, vk)), want)
+                self.assertEqual(self.at(R.ca_p256(self.target(ck, vk))), want)
         only_both = {"target": "x", "hybrid": {"ok": False}, "classical": {"ok": False},
                      "both": {"chain_key": "ECDSA-P-384,ECDSA-P-256", "verified_key": None}}
-        self.assertEqual(R.ca_p256(only_both), [("chain_key", 2)], "every handshake is read")
+        self.assertEqual(R.ca_p256(only_both), [("both", "chain_key", 2)], "every handshake is read")
 
-    def test_note_names_the_plan_and_the_source(self):
+    def test_note_names_the_plan_the_source_and_the_handshakes(self):
         where = R.ca_p256(self.target("ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256"))
         ko, en = R.ca_p256_note(where), R.ca_p256_note(where, en=True)
         for text in (ko, en):
             self.assertIn("2027-03-15", text)
             self.assertIn(R.CA_P256_URL, text)
-        self.assertIn("보낸 사슬 2번째", ko)
-        self.assertIn("verified chain certificate 2", en)
+        # 같은 자리를 본 접속은 한 번에 적는다. CA 자리는 위치로만 정하므로 '잎 다음 인증서' 라고 쓴다
+        self.assertIn("잎 다음 인증서(CA 자리로 보이는 곳)의 키가 ECDSA P-256(보낸 사슬 2번째, 검증 사슬 2번째"
+                      "(하이브리드 전용 제시·옛 클라이언트·함께 제시))", ko)
+        self.assertIn("after the leaf, where a CA would sit (sent chain certificate 2, verified chain certificate 2 "
+                      "(hybrid-only offer, old client, combined offer))", en)
+        split = [("classical", "verified_key", 3), ("both", "chain_key", 2)]
+        self.assertIn("검증 사슬 3번째(옛 클라이언트); 보낸 사슬 2번째(함께 제시)", R.ca_p256_note(split))
         self.assertEqual(R.ca_p256_note([]), "")
 
-    def golden(self, tool_version, chain_key, verified_key):
+    def test_since_versions_are_not_after_this_version(self):
+        # 출시 판 기준을 실제 판보다 낮게(예: 0.13.1) 잡으면 0.13.x 증적의 receipt.html·README.txt 를 --verify 가 다시 그릴 때
+        # 바이트가 달라진다. 반대로 지금 판보다 높으면 이 판이 쓴 증적에 새 글이 빠진다
+        rel = re.match(r"([0-9]+)\.([0-9]+)\.([0-9]+)", V.tool_version())
+        now = tuple(int(x) for x in rel.groups())
+        for name in ("CA_P256_SINCE", "CDX_17_SINCE"):
+            with self.subTest(name):
+                since = getattr(R, name)
+                self.assertLessEqual(since, now, f"{name} {since} is after __version__ {V.tool_version()}: "
+                                                 "evidence this version writes would miss the new text")
+                self.assertGreater(since, (0, 13, 0), f"{name} {since} must be after 0.13.0: --verify redraws 0.13.x evidence byte for byte")
+
+    def golden(self, tool_version, chain_key, verified_key, refused=False):
         r = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
         r["tool_version"] = tool_version
         t = r["tls"]["targets"][0]
         for k in ("hybrid", "classical"):
             t[k].update(chain_sig="ECDSA-SHA256", chain_key=chain_key, verified_key=verified_key)
         t["both"] = dict(t["hybrid"])
+        if refused:  # 하이브리드 전용·함께 제시가 거부되어 사슬이 없고, 옛 클라이언트에만 사슬이 있다
+            for k in ("hybrid", "both"):
+                t[k] = {"ok": False, "error": "handshake failure", "protocol": None, "group": None}
         return r
 
     def test_html_marks_it_from_0_14_0_and_keeps_the_verdict(self):
@@ -208,17 +234,42 @@ class CaP256(unittest.TestCase):
         before = (r["verdict"], [c["status"] for c in r["checks"]], R.derive_verdict(r["checks"]))
         page = R.render_html(r)
         self.assertIn(R.CA_P256_URL, page)
-        self.assertIn("CA 키 ECDSA P-256(보낸 사슬 2번째, 검증 사슬 2번째)", page)
+        self.assertIn('<span class="muted">참고: 잎 다음 인증서(CA 자리로 보이는 곳)의 키가 ECDSA P-256(보낸 사슬 2번째, 검증 사슬 2번째', page)
+        self.assertNotIn('<span class="s-review nowrap">검토 필요</span> 잎 다음', page)  # 검사 상태 배지가 아니다
         self.assertEqual((r["verdict"], [c["status"] for c in r["checks"]], R.derive_verdict(r["checks"])), before)
         self.assertTrue(r["tls"]["targets"][0]["ok"])
+        self.assertIn(R.CA_P256_URL, R.render_html(self.golden("0.14.0.dev0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256")))
         # 옛 판의 receipt.html 은 --verify 가 바이트까지 다시 맞춘다: 0.13.0 증적에는 그리지 않는다
         self.assertNotIn(R.CA_P256_URL, R.render_html(self.golden("0.13.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256")))
         self.assertNotIn(R.CA_P256_URL, R.render_html(self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-384", "ECDSA-P-256,ECDSA-P-384")))
 
+    def test_chain_cell_falls_back_to_the_handshake_with_a_chain(self):
+        r = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", refused=True)
+        self.assertEqual(R.chain_source(r["tls"]["targets"][0])[0], "classical")
+        page = R.render_html(r)
+        self.assertIn('<span class="muted">옛 클라이언트 접속</span><br>서명 ECDSA-SHA256<br>공개키 ECDSA-P-256,ECDSA-P-256', page)
+        self.assertIn("검증 사슬 2번째(옛 클라이언트))", page)
+        md = prove.report_md(r, [], None)
+        self.assertIn("옛 클라이언트 접속의 사슬 서명 `ECDSA-SHA256`", md)
+        self.assertIn("참고: 잎 다음 인증서", md)
+        # 함께 제시에 사슬이 있으면 그것을 먼저 그린다
+        both = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", refused=True)
+        both["tls"]["targets"][0]["both"] = dict(both["tls"]["targets"][0]["classical"])
+        self.assertEqual(R.chain_source(both["tls"]["targets"][0])[0], "both")
+        # 0.13.0 증적은 예전처럼 하이브리드 칸만 그린다(빈 칸 '-' 그대로, 표시 없음)
+        old = R.render_html(self.golden("0.13.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", refused=True))
+        self.assertIn("서명 -<br>공개키 -", old)
+        self.assertNotIn("<span class=\"muted\">옛 클라이언트 접속</span>", old)
+        self.assertNotIn(R.CA_P256_URL, old)
+
     def test_report_md_marks_it(self):
         r = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256")
-        self.assertIn("검토: CA 키 ECDSA P-256(보낸 사슬 2번째, 검증 사슬 2번째)", prove.report_md(r, [], None))
+        md = prove.report_md(r, [], None)
+        self.assertIn("; 참고: 잎 다음 인증서(CA 자리로 보이는 곳)의 키가 ECDSA P-256(보낸 사슬 2번째, 검증 사슬 2번째", md)
+        self.assertNotIn("검토:", md)
         self.assertNotIn(R.CA_P256_URL, prove.report_md(self.golden("0.14.0", "ECDSA-P-256", "ECDSA-P-256,RSA-4096"), [], None))
+        # 판 기준은 receipt.html 과 같은 한 곳(ca_p256_applies)
+        self.assertNotIn(R.CA_P256_URL, prove.report_md(self.golden("0.13.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256"), [], None))
 
 
 @unittest.skipUnless(os.access(str(T.host_binary()), os.X_OK), "tls_probe 바이너리 없음(bash build-probe.sh 또는 pqproof build-probe)")
