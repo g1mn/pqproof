@@ -1145,7 +1145,8 @@
      "java.fixed.expect.E-MLDSA87": 1
     },
     "eq": {
-     "java.fixed.expect.E-MLKEM768": 0
+     "java.fixed.expect.E-MLKEM768": 0,
+     "java.fixed.expect.E-MLKEM1024": 6
     }
    },
    "sarif": {

@@ -169,14 +169,21 @@ class CaP256(unittest.TestCase):
         return {"target": "127.0.0.1:443@localhost", "trust": trust, "ok": True, "why": [], "hybrid": h,
                 "classical": dict(h, group="X25519"), "both": dict(h)}
 
-    def test_private_pki_gets_no_note(self):
-        # 2026-12-11 고친 원문: 로컬에서 신뢰한 사설 PKI 의 P-256 CA 는 막지 않는다. CA 파일·TOFU 로 믿은 대상은 표시하지 않는다
+    def test_every_trust_mode_gets_the_conditional_note(self):
+        # 루트가 Chrome Root Store 에 있는지는 신뢰 방식으로 가릴 수 없다(CA 파일로 공개 루트를 고정하기도 한다). 그래서 모두 표시하고,
+        # 글이 조건(Root Store 로 이어지면)과 사설 PKI 제외를 말한다(2026-12-11 고친 원문)
+        want = R.ca_p256(self.target("ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256"))
         for trust in ("ca-file", "tofu", None):
             with self.subTest(trust):
-                self.assertEqual(R.ca_p256(self.target("ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", trust)), [])
+                self.assertEqual(R.ca_p256(self.target("ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", trust)), want)
+        ko, en = R.ca_p256_note(want), R.ca_p256_note(want, en=True)
+        self.assertIn("이 사슬이 Chrome Root Store 의 루트로 이어지면", ko)
+        self.assertIn("로컬에서 신뢰한 사설 PKI 는 해당하지 않는다", ko)
+        self.assertIn("If this chain leads to a root in the Chrome Root Store", en)
+        self.assertIn("locally trusted private PKIs are not affected", en)
         r = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", trust="ca-file")
-        self.assertNotIn(R.CA_P256_URL, R.render_html(r))
-        self.assertNotIn(R.CA_P256_URL, prove.report_md(r, [], None))
+        self.assertIn(R.CA_P256_URL, R.render_html(r))
+        self.assertIn(R.CA_P256_URL, prove.report_md(r, [], None))
 
     @staticmethod
     def at(where):
@@ -332,12 +339,24 @@ class TamperTls(unittest.TestCase):
         cls.runner.start(T.serve_args(b, "X25519", cls.runner.path("cert.pem"), cls.runner.path("key.pem")))
         env = {"EXPECT": "tls", "TLS_TARGETS": f"{a}@localhost#{cls.runner.path('ca.pem')}", "TLS_TARGETS_ORIG": b}
         cls.out = os.path.join(t, "out")
-        cls.r, cls.code, _ = prove.run(os.path.join(orig, "app"), z, prove.Params(env), cls.out, quiet=True)
+        cls.r, cls.code, cls.lines = prove.run(os.path.join(orig, "app"), z, prove.Params(env), cls.out, quiet=True)
 
     @classmethod
     def tearDownClass(cls):
         cls.runner.stop()
         cls.tmp.cleanup()
+
+    def test_p256_ca_note_reaches_the_screen_the_report_and_the_page(self):
+        # 시험 CA 는 ECDSA P-256(tls_probe cert 기본 -alg ecdsa)이고 CA 파일로 믿는다. 참고 글은 판정과 무관하게 세 곳에 같은 글로 나온다
+        t0 = self.r["tls"]["targets"][0]
+        where = R.ca_p256(t0)
+        self.assertTrue(where, t0)
+        note = R.ca_p256_note(where)
+        self.assertIn(f"  {R.NOTE_WORD[0]}  {t0['addr']}@{t0['servername']}: {note}", "\n".join(self.lines))
+        with open(os.path.join(self.out, "tables", "report.md"), encoding="utf-8") as f:
+            self.assertIn(note, f.read())
+        with open(os.path.join(self.out, "receipt.html"), encoding="utf-8") as f:
+            self.assertIn(R._e(note), f.read())
 
     def test_tls_run_passes_and_records_everything(self):
         self.assertEqual((self.r["verdict"], self.code), ("pass", 0), self.r["checks"])

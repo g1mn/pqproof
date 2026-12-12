@@ -1154,10 +1154,11 @@ TLS_TABLE_FROM_RECORD = {"협상 그룹(또는 오류)": lambda h: h.get("group"
                          "검증 사슬 공개키(앵커까지)": lambda h: h.get("verified_key") or ""}
 
 
-# Chrome 보안 블로그(2026-12-03, CA_P256_URL): "As of March 15, 2027, Chrome intends to stop trusting Certification Authority (CA) keys
-# using ECDSA P-256 (secp256r1) in certificate chains that lead to a root included in the Chrome Root Store." 2026-12-11 고침이 덧붙인 문장:
+# Chrome 보안 블로그(CA_P256_URL, 2026-12-03 게시·2026-12-11 고침): "As of March 15, 2027, Chrome intends to stop trusting Certification
+# Authority (CA) keys using ECDSA P-256 (secp256r1) in certificate chains that lead to a root included in the Chrome Root Store.",
 # "Chrome will not block P-256 root or intermediate CAs in locally trusted private PKIs as a part of this change."
-# 그래서 시스템 저장소로 검증한 대상만 본다(ca-file·tofu 는 사설 PKI). 시스템 저장소가 Chrome Root Store 와 같은지는 모르므로 글은 조건으로 쓴다.
+# 사슬의 루트가 Chrome Root Store 에 있는지는 신뢰 방식(system·ca-file·tofu)으로 가릴 수 없다(CA 파일로 공개 루트를 고정하기도 한다).
+# 그래서 모든 대상에 표시하고 글을 조건으로 쓴다.
 # 루트와 중간을 가르지 않으므로 잎 다음의 모든 자리를 본다. 잎은 권고뿐이라 보지 않는다.
 # CA 자리는 위치로만 정한다: 서버가 사슬과 무관한 인증서를 덧붙여 보내도 tls_probe 는 받은 순서대로 적기 때문이다.
 # 판정 규칙이 아니라 사람이 볼 표시라서 규칙 묶음 밖(이 파일)에 두고, 형식 5 에 이미 있는 chain_key·verified_key 에서 다시 읽는다
@@ -1177,11 +1178,8 @@ def ca_p256_applies(r):
 
 def ca_p256(target):
     """TLS 대상 기록(tls.targets[] 한 칸)에서 잎 다음 자리에 ECDSA P-256 키가 있는 곳: [(접속, 'chain_key' | 'verified_key', 몇째 인증서)].
-    서버가 보낸 사슬과 검증 사슬(앵커 포함) 모두 둘째 인증서부터, 세 접속을 하이브리드·옛 클라이언트·함께 제시 순으로 본다.
-    시스템 저장소로 검증한 대상만(tlsprobe.TRUST_SYSTEM): CA 파일·TOFU 로 믿은 사슬은 사설 PKI 라 Chrome 계획에 들지 않는다."""
+    서버가 보낸 사슬과 검증 사슬(앵커 포함) 모두 둘째 인증서부터, 세 접속을 하이브리드·옛 클라이언트·함께 제시 순으로 본다."""
     found = []
-    if target.get("trust") != "system":
-        return found
     for name in ("hybrid", "classical", "both"):
         h = target.get(name)
         if not isinstance(h, dict):
