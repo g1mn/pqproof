@@ -85,7 +85,7 @@ A runtime base image whose OpenSSL is too old to offer `X25519MLKEM768` blocks o
 | `G-DH-DSA` | DiffieHellman, diffie-hellman, `"DH"`, `'dh'`, `"DSA"`, `ssh-dss`, ElGamal, ECIES, KCDSA and EC-KCDSA (any spelling such as `ECKCDSA`, `KISA_KCDSA_sign`, `kcdsaWithSHA1`, and their OIDs; an OID written with commas or spaces, as in a Go `asn1.ObjectIdentifier{...}`, is not caught, the same limit as `G-CURVE`) |
 | `G-WEAK-PQC` | ML-KEM-512, ML-DSA-44, Kyber512, Dilithium2 and SLH-DSA 128 (ruleset 4), in any case and with `-`, `_` or nothing between the parts (`ml-kem-512`, `mldsa44`) |
 | `LW-legacy-write` | encryption, signing, key generation or file writes inside `Legacy*.java` |
-| `E-MLKEM768`, `E-MLKEM1024`, `E-MLDSA65`, `E-MLDSA87` | ML-KEM-768, ML-KEM-1024, ML-DSA-65 and ML-DSA-87 in code outside test paths, in any case and separator; for ML-KEM also Go `crypto/mlkem` names (`GenerateKey768`, `EncapsulationKey768`, `DecapsulationKey768` and the 1024 forms, from ruleset 13) |
+| `E-MLKEM768`, `E-MLKEM1024`, `E-MLDSA65`, `E-MLDSA87` | ML-KEM-768, ML-KEM-1024, ML-DSA-65 and ML-DSA-87 in code outside test paths, in any case and separator; for ML-KEM also Go `crypto/mlkem` names written with the package name (`mlkem.GenerateKey768`, `mlkem.EncapsulationKey768`, `mlkem.DecapsulationKey768`, the `New` forms and the 1024 forms, case-sensitive, not followed by a letter, digit or `_`; from ruleset 13). An aliased or dot import of `crypto/mlkem` is not counted |
 | `E-SLHDSA` | an SLH-DSA 192 or 256 parameter set from FIPS 205 (`SLH-DSA-SHA2-192s`, `slh_dsa_shake_256f`): the name needs the hash family, so `SPHINCS+` names and SLH-DSA 128 are not counted (ruleset 4) |
 | `E-KPQC-KEM`, `E-KPQC-SIG` | the Korean KpqC algorithms SMAUG-T and NTRU+, HAETAE and AIMer (counted only under `PROFILE=kpqc`) |
 
@@ -274,7 +274,7 @@ bash scan/cbom-scan.sh --selftest    # scanner assertions
 | `m06-d2-test-file-key` | D2: classical key inside a Go test file (_test.go) is counted apart, the same way by both scanners | verdict pass; `a-cbom` pass; `c-classic` pass; `java.fixed.tests.count` at least 1; `cbom.fixed.tests` at least 1 |
 | `m06b-d2-control` | D2 control: the same Go key code outside a test file must fail both checks | verdict fail; `a-cbom` fail; `c-classic` fail |
 | `m07-evidence-one-byte` | evidence: one byte of tables/summary.csv flipped | `--verify` fails and names `summary.csv` |
-| `m08-evidence-number` | evidence: a count in receipt.json changed (13 blocking positions in the original written as 12) | `--verify` fails and names `receipt_id` |
+| `m08-evidence-number` | evidence: a count in receipt.json changed (the original's blocking positions written as 12) | `--verify` fails and names `receipt_id` |
 | `m08b-evidence-verdict-rehashed` | evidence: failed run rewritten as pass and receipt_id recomputed | `--verify` fails |
 | `m09-review-stamp-forged` | allow-list human review forged (reviewed_by and reviewed_at with a made-up reviewed_digest), REQUIRE_REVIEW=1 | verdict fail; `r-allow` fail; `allowlist.unreviewed` = 1 |
 | `m09c-review-stamp-genuine` | control for m09: the same list with the digest the run printed passes under REQUIRE_REVIEW=1 | verdict pass; `r-allow` pass; `allowlist.unreviewed` = 0 |

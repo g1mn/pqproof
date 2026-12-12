@@ -2953,8 +2953,8 @@
       "E-KPQC-SIG": 0,
       "E-MLDSA65": 0,
       "E-MLDSA87": 2,
-      "E-MLKEM1024": 2,
-      "E-MLKEM768": 4,
+      "E-MLKEM1024": 6,
+      "E-MLKEM768": 0,
       "E-SLHDSA": 0
      },
      "legacy_write": 0,

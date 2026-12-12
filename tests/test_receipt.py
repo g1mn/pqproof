@@ -164,10 +164,19 @@ class CaP256(unittest.TestCase):
 
     GOLDEN = PROOF / "tests" / "golden" / "evidence" / "f4-v0.12.0-tls" / "receipt.json"
 
-    def target(self, chain_key, verified_key):
+    def target(self, chain_key, verified_key, trust="system"):
         h = {"ok": True, "group": "X25519MLKEM768", "chain_sig": "ECDSA-SHA256", "chain_key": chain_key, "verified_key": verified_key}
-        return {"target": "127.0.0.1:443@localhost", "ok": True, "why": [], "hybrid": h, "classical": dict(h, group="X25519"),
-                "both": dict(h)}
+        return {"target": "127.0.0.1:443@localhost", "trust": trust, "ok": True, "why": [], "hybrid": h,
+                "classical": dict(h, group="X25519"), "both": dict(h)}
+
+    def test_private_pki_gets_no_note(self):
+        # 2026-12-11 고친 원문: 로컬에서 신뢰한 사설 PKI 의 P-256 CA 는 막지 않는다. CA 파일·TOFU 로 믿은 대상은 표시하지 않는다
+        for trust in ("ca-file", "tofu", None):
+            with self.subTest(trust):
+                self.assertEqual(R.ca_p256(self.target("ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", trust)), [])
+        r = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256", trust="ca-file")
+        self.assertNotIn(R.CA_P256_URL, R.render_html(r))
+        self.assertNotIn(R.CA_P256_URL, prove.report_md(r, [], None))
 
     @staticmethod
     def at(where):
@@ -187,7 +196,7 @@ class CaP256(unittest.TestCase):
         for (ck, vk), want in cases:
             with self.subTest(chain_key=ck, verified_key=vk):
                 self.assertEqual(self.at(R.ca_p256(self.target(ck, vk))), want)
-        only_both = {"target": "x", "hybrid": {"ok": False}, "classical": {"ok": False},
+        only_both = {"target": "x", "trust": "system", "hybrid": {"ok": False}, "classical": {"ok": False},
                      "both": {"chain_key": "ECDSA-P-384,ECDSA-P-256", "verified_key": None}}
         self.assertEqual(R.ca_p256(only_both), [("both", "chain_key", 2)], "every handshake is read")
 
@@ -197,6 +206,7 @@ class CaP256(unittest.TestCase):
         for text in (ko, en):
             self.assertIn("2027-03-15", text)
             self.assertIn(R.CA_P256_URL, text)
+            self.assertIn("Chrome Root Store", text)
         # 같은 자리를 본 접속은 한 번에 적는다. CA 자리는 위치로만 정하므로 '잎 다음 인증서' 라고 쓴다
         self.assertIn("잎 다음 인증서(CA 자리로 보이는 곳)의 키가 ECDSA P-256(보낸 사슬 2번째, 검증 사슬 2번째"
                       "(하이브리드 전용 제시·옛 클라이언트·함께 제시))", ko)
@@ -235,10 +245,11 @@ class CaP256(unittest.TestCase):
                 self.assertNotIn("/blob/v0.14.0/" if ref == "main" else "/blob/main/", text)
         self.assertEqual(R.render_readme(dict(r, tool_version="0.13.0")), old.replace("0.12.0", "0.13.0"))
 
-    def golden(self, tool_version, chain_key, verified_key, refused=False):
+    def golden(self, tool_version, chain_key, verified_key, refused=False, trust="system"):
         r = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
         r["tool_version"] = tool_version
         t = r["tls"]["targets"][0]
+        t["trust"] = trust  # 고정물은 CA 파일(사설 PKI)이라 표시가 붙는 시스템 저장소로 바꿔 쓴다
         for k in ("hybrid", "classical"):
             t[k].update(chain_sig="ECDSA-SHA256", chain_key=chain_key, verified_key=verified_key)
         t["both"] = dict(t["hybrid"])

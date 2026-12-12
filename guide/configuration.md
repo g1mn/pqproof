@@ -12,7 +12,7 @@ Settings are environment variables, the same for `pqproof` and `bash prove.sh`. 
 | `SCOPE` | `all` | `kex`: judge key exchange only; signatures and encryption are listed as out of scope |
 | `FAIL_ON_REVIEW` | `0` | `1`: a pass with a check that needs review exits 5 instead of 0. The verdict stays pass |
 | `REQUIRE_RESOLVED` | `0` | `1`: key material the scanner could not open (an encrypted PKCS#8 key, a keystore without its password) or a public-key API whose algorithm name it could not read fails `a-cbom` |
-| `EXPECT_FROM` | `names` | `api`: count `c-expect` from post-quantum API calls (Java JCA and BouncyCastle, Node `generateKeyPair`, Go `crypto/mlkem`) instead of lines that name the algorithm |
+| `EXPECT_FROM` | `names` | `api`: count `c-expect` from post-quantum API calls (Java JCA and BouncyCastle, Node `generateKeyPair`) instead of lines that name the algorithm. Go `crypto/mlkem` is not counted here, because its scan row has no parameter-set size, so a tree that uses ML-KEM only through Go fails `c-expect` under `api` |
 | `REVIEW_MAX_AGE_DAYS` | none | a `reviewed_at` older than this many days counts as not reviewed |
 | `MAX_FILE_MIB` | `1` | size limit for `scan.py`, the weakening check and the allowlist check. Code and config files over it are listed and make `a-input` need review |
 | `CLASSIC` | `allow` | `deny`: a TLS target must refuse an old client offering only X25519, P-256 and P-384 (X25519 and P-256 before 0.13.0) |

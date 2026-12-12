@@ -2424,12 +2424,18 @@ def selftest(base=None, keep=False):
         return d
     s10o = com_example(classic, "s10-orig")
     s10f = com_example(classic, "s10-fixed")
-    shutil.copyfile(os.path.join(pqc, "tools", "sign_manifest.py"), os.path.join(s10f, "tools", "sign_manifest.py"))
+    for f in ("sign_manifest.py", "seal_key.go"):
+        shutil.copyfile(os.path.join(pqc, "tools", f), os.path.join(s10f, "tools", f))
     r, code, _ = run(s10o, s10f, P(), os.path.join(tmp, "s10a"), cache, quiet=True)
-    ok("S10a Python 만 전환, com/example 의 Java 는 고전 그대로 → a-cbom·c-classic 실패(시험으로 빼지 않음)",
+    # 실패 원인이 com/example 의 Java 뿐인지: 막는 위치와 사유 없이 남은 줄이 모두 그 아래(예제 파일이 늘어도 다른 파일 탓으로 통과하지 않게)
+    with open(os.path.join(tmp, "s10a", "tables", "cbom-fixed.csv"), encoding="utf-8-sig", newline="") as f:
+        s10_blk = [row["위치"] for row in csv.DictReader(f) if row["판정"] == STATUS_LABEL["block"]]
+    s10_left = [x.split(" ", 1)[1] for x in ((r["java"]["fixed"].get("listed") or {}).get("left") or [])]
+    s10_out = [x for x in s10_blk + s10_left if not x.startswith("src/main/java/com/example/")]
+    ok("S10a Python·Go 만 전환, com/example 의 Java 는 고전 그대로 → a-cbom·c-classic 실패(시험으로 빼지 않음), 막는 곳은 그 Java 뿐",
        (r["verdict"], code, st_of(r)["a-cbom"], st_of(r)["c-classic"]) == ("fail", 1, "fail", "fail")
-       and r["java"]["fixed"]["tests"]["count"] == 0 and r["cbom"]["fixed"]["tests"] == 0,
-       json.dumps([st_of(r), r["java"]["fixed"]["tests"]["count"], r["cbom"]["fixed"]["tests"]], ensure_ascii=False))
+       and r["java"]["fixed"]["tests"]["count"] == 0 and r["cbom"]["fixed"]["tests"] == 0 and s10_blk and s10_left and not s10_out,
+       json.dumps([st_of(r), r["java"]["fixed"]["tests"]["count"], r["cbom"]["fixed"]["tests"], s10_out[:5]], ensure_ascii=False))
     r, code, _ = run(com_example(classic, "s10j-orig", tools=False), com_example(pqc, "s10j-fixed", tools=False), P(),
                      os.path.join(tmp, "s10b"), cache, quiet=True)
     ok("S10b com/example 에 Java 만 있는 전환본 → 통과(a-input·c-expect 가 Java 를 본다)",
