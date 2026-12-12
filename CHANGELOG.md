@@ -10,6 +10,14 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [Unreleased]
+
+**Verdict impact (판정 영향): yes, for the bundled example trees only.** No rule changed, so any other pair of trees gets the same verdict, check statuses and counts as with 0.13.0. The example trees now hold the Go pair (`examples/classic/tools/seal_key.go` wraps a data key with X25519, `examples/pqc/tools/seal_key.go` with ML-KEM-768, and neither file signs), so their counts move. On the screen: common files 6 → 7, blocking locations 13 → 22, classical public-key code 17 → 28, files read 5 → 6. Against the 0.13.0 golden file, 40 of 42 tree cases moved, counts only: no verdict, check status or exit code changed.
+
+### Added
+
+- The Go pair in the examples: `examples/classic/tools/seal_key.go` wraps a data key with `crypto/ecdh` X25519, `examples/pqc/tools/seal_key.go` wraps it with `crypto/mlkem` ML-KEM-768. The D1 masking list covers the new files, and the golden tree counts were rewritten for them. The files wrap a key only; they sign nothing.
+
 ## [0.13.0] - 2026-12-11
 
 Tool 0.13.0 (a rule change and a new option, so MINOR), ruleset 12 (new), evidence format 5 (new; adds the optional `systems` field and `params.systems`, written only with `SYSTEMS`, and `tls.targets[].both` and `tls.baseline[].both`; `--verify` reads formats 1 to 5), `tls_probe` 0.8.0. pqproof 0.12.0 and older cannot read format 5: their `--verify` stops and names the formats they read.
