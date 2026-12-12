@@ -72,7 +72,7 @@ class ResidueAndProve(unittest.TestCase):
                    "SLHDSA_SHA2_192s", "slhdsa.SHA2_192s", "slhdsa.SHAKE_256f", "slhdsa.SHA2_128s",
                    "mlkem.GenerateKey768", "*mlkem.EncapsulationKey768", "mlkem.NewDecapsulationKey1024", "generatekey768", "GenerateKey512",
                    "GenerateKey1024()", "rsaGenerateKey1024", "mlkem.EncapsulationKey768Old", "km.GenerateKey768()",
-                   "stdmlkem.GenerateKey768()", "x.mlkem.GenerateKey768()", "mlkem.NewGenerateKey768()", "(*mlkem.DecapsulationKey768)"]
+                   "stdmlkem.GenerateKey768()", "x.mlkem.GenerateKey768()", "mlkem.NewGenerateKey768()", "(*mlkem.DecapsulationKey768)", "mlkem . GenerateKey768()"]
         self.assertEqual(set(res), set(rules.EXPECT_RE), sync("EXPECT rules", "scan/residue.sh and pqlite/rules.py EXPECT_RE"))
         for rid in res:
             for s in samples:

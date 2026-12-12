@@ -256,7 +256,7 @@ class CaP256(unittest.TestCase):
         r = json.loads(self.GOLDEN.read_text(encoding="utf-8"))
         r["tool_version"] = tool_version
         t = r["tls"]["targets"][0]
-        t["trust"] = trust  # 고정물은 CA 파일(사설 PKI)이라 표시가 붙는 시스템 저장소로 바꿔 쓴다
+        t["trust"] = trust
         for k in ("hybrid", "classical"):
             t[k].update(chain_sig="ECDSA-SHA256", chain_key=chain_key, verified_key=verified_key)
         t["both"] = dict(t["hybrid"])
