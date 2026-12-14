@@ -1,5 +1,6 @@
 """SYSTEMS=<파일>(KISA 가이드 초안 K3·K7·K15·K16): 파일 읽기와 오류, 경로·TLS 대상·허용 목록 항목의 시스템, 시스템별 집계,
 그리고 examples/ 로 돌린 증적의 CBOM·CycloneDX·receipt 칸과 --verify 의 다시 풀기. 판정은 바뀌지 않는다."""
+import ast
 import csv
 import hashlib
 import io
@@ -236,6 +237,16 @@ class Assign(unittest.TestCase):
         for label, code in S.STATUS_FROM_LABEL.items():
             self.assertEqual(rules.STATUS_LABEL[code], label, "pqlite/systems.py STATUS_FROM_LABEL must follow pqlite/rules.py STATUS_LABEL")
         self.assertTrue(rules.STATUS_LABEL and S.ALLOWED_PREFIX == "허용 목록 #")
+
+    def test_every_allowlist_reason_starts_with_the_prefix(self):
+        fn = next(n for n in ast.walk(ast.parse(pathlib.Path(rules.__file__).read_text(encoding="utf-8")))
+                  if isinstance(n, ast.FunctionDef) and n.name == "merge_cbom")
+        heads = [n.value.values[0].value for n in ast.walk(fn) if isinstance(n, ast.Assign) and isinstance(n.value, ast.JoinedStr)
+                 and [getattr(t, "id", None) for t in n.targets] == ["head"]]
+        self.assertGreaterEqual(len(heads), 3, heads)
+        for h in heads:
+            self.assertTrue(h.startswith(S.ALLOWED_PREFIX),
+                            f"pqlite/systems.py ALLOWED_PREFIX must start every allowlist reason pqlite/rules.py merge_cbom writes: {h!r}")
 
 
 @unittest.skipUnless(shutil.which("bash") and prove.default_openssl(), "bash 또는 openssl 없음")

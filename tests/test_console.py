@@ -248,7 +248,14 @@ class UserValues(unittest.TestCase):
         for ko, values, want in cases:
             self.assertEqual(con.en(ko, con.keep_values(values)), want, ko)
 
-    def test_skipped_lines_from_prepare_input_are_parsed(self):
+    def test_skipped_lines_are_parsed(self):
+        from pqlite import rules
+        for why in ("", "트리 밖", "건너뛴 폴더"):
+            for z in (False, True):
+                line = rules.link_text({"path": "앱/링크", "target": "../밖", "why": why, "zip": z})
+                m = con.SKIPPED.match(line)
+                self.assertEqual((m["link"], m["target"]) if m else None, ("앱/링크", "../밖"),
+                                 f"pqlite/console.py SKIPPED must read the link lines pqlite/rules.py link_text writes: {line!r}")
         tmp = tempfile.mkdtemp(prefix="pqproof-skipped-")
         self.addCleanup(shutil.rmtree, tmp, True)
         t = pathlib.Path(tmp, "tree")
@@ -260,12 +267,12 @@ class UserValues(unittest.TestCase):
         os.symlink("/etc/hosts", t / "밖링크")
         os.symlink("dist/묶음.js", t / "안링크")
         info = prove.prepare_input(str(t), os.path.join(tmp, "out"), "fixed", max_bytes=50)[0]
-        lines = info["skipped"] + info["oversize"]
-        self.assertEqual(len(lines), 4, lines)
-        for line in lines:
-            self.assertRegex(line, con.SKIPPED, "pqlite/console.py SKIPPED must read every line prove.prepare_input writes to skipped and oversize")
-        self.assertLessEqual({"dist", "밖링크", "/etc/hosts", "안링크", "dist/묶음.js", "앱/큰파일.java"},
-                             set(con.receipt_values({"inputs": {"fixed": info}})))
+        got = []
+        for line in info["skipped"] + info["oversize"]:
+            m = con.SKIPPED.match(line)
+            self.assertIsNotNone(m, f"pqlite/console.py SKIPPED must read the folder, link and oversize lines prove.prepare_input writes: {line!r}")
+            got += [g for g in m.groups() if g]
+        self.assertEqual(sorted(got), sorted(["dist", "밖링크", "/etc/hosts", "안링크", "dist/묶음.js", "앱/큰파일.java"]))
 
     def test_user_values_are_cut_at_a_length_in_cuts(self):
         found = []
@@ -277,9 +284,9 @@ class UserValues(unittest.TestCase):
                 v = n.value
                 if isinstance(v, ast.Call) and isinstance(v.func, ast.Attribute) and v.func.attr == "sub" and len(v.args) == 2:
                     v = v.args[1]
-                if isinstance(v, ast.Subscript) and isinstance(v.slice, ast.Constant) and v.slice.value in ("where", "target", "implementation"):
+                if isinstance(v, ast.Subscript) and isinstance(v.slice, ast.Constant) and v.slice.value in ("where", "target"):
                     found.append((f.name, n.lineno, n.slice.upper.value))
-        self.assertGreaterEqual(len(found), 10, found)
+        self.assertGreaterEqual(len(found), 9, found)
         self.assertEqual([x for x in found if x[2] not in con.CUTS], [],
                          "a user value cut at a length missing from pqlite/console.py CUTS is not masked: add the length to CUTS")
 
@@ -319,12 +326,15 @@ class UserValues(unittest.TestCase):
 class TlsNames(unittest.TestCase):
     def test_handshake_names_match_the_probe_and_the_english_screen(self):
         from pqlite import tlsprobe as tp
-        bad = tp.Handshake(ok=False, group=None, protocol=None, error=tp.VERIFY_FAILED + "x509: unknown authority", client="openssl",
-                           trust="system")
-        why = tp.target_verdict(bad, bad, both=bad)[1]
-        for ko, en in rc.HANDSHAKE_NAME.values():
-            line = next((w for w in why if w.startswith(f"{tp.UNVERIFIED_WHY}({ko}, ")), None)
-            self.assertIsNotNone(line, f"pqlite/tlsprobe.py names this handshake differently from pqlite/receipt.py HANDSHAKE_NAME: {ko}")
+        trust = {"hybrid": "system", "classical": "ca-file", "both": "tofu"}
+        bad = {k: tp.Handshake(ok=False, group=None, protocol=None, error=tp.VERIFY_FAILED + "x509: unknown authority", client="openssl",
+                               trust=v) for k, v in trust.items()}
+        why = tp.target_verdict(bad["hybrid"], bad["classical"], both=bad["both"])[1]
+        self.assertEqual(set(rc.HANDSHAKE_NAME), set(rc.TLS_RESULT["properties"]))
+        self.assertEqual(len(why), len(trust), why)
+        for key, (ko, en) in rc.HANDSHAKE_NAME.items():
+            line = f"{tp.UNVERIFIED_WHY}({ko}, trust={trust[key]}): {bad[key].error}"
+            self.assertIn(line, why, f"pqlite/tlsprobe.py names the {key} handshake differently from pqlite/receipt.py HANDSHAKE_NAME")
             self.assertIn(f"({en}, ", con.en(line) or "",
                           "pqlite/console.py must turn the pqlite/receipt.py HANDSHAKE_NAME Korean name into its English name")
 

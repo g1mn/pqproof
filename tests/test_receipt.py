@@ -371,6 +371,11 @@ class CaP256(unittest.TestCase):
                 self.assertIn(f"; 옛 클라이언트 접속의 {label} `{cl[field]}`", prove.report_md(r, [], None),
                               "prove.py report_md must list the same three chain fields that pqlite/receipt.py chain_source looks at")
 
+    def test_tls_table_heads_use_the_handshake_names(self):
+        page = R.render_html(self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-384", "ECDSA-P-256,ECDSA-P-384"))
+        for key, (ko, _) in R.HANDSHAKE_NAME.items():
+            self.assertIn(f"<th>{ko}", page, f"the receipt.html TLS table must head the {key} column with pqlite/receipt.py HANDSHAKE_NAME")
+
     def test_report_md_marks_it(self):
         r = self.golden("0.14.0", "ECDSA-P-256,ECDSA-P-256", "ECDSA-P-256,ECDSA-P-256")
         md = prove.report_md(r, [], None)
