@@ -276,7 +276,8 @@ class Run(unittest.TestCase):
         self.assertEqual(sum(x["blocking"] for x in sy["summary"]), len(blocking))
         self.assertGreater(got["봉인 서비스"]["blocking"], 0)
         self.assertEqual({row[-1] for row in table[1:] if row[0].startswith("tools/")}, {"배포 도구"})
-        self.assertEqual(got["배포 도구"]["allowed"], 1)
+        self.assertEqual(got["배포 도구"]["allowed"], 1,
+                         "pqlite/systems.py ALLOWED_PREFIX must be the start of the reason pqlite/rules.py merge_cbom writes for an allowlisted row")
         self.assertEqual(got["봉인 서비스"]["plan"], "2027-06 ML-KEM 전환 완료 목표")
         self.assertEqual(sy["allow_entries"], [{"n": 1, "systems": ["배포 도구"]}])
         csv_text = pathlib.Path(self.out, "tables", "cbom-fixed.csv").read_text(encoding="utf-8-sig")
