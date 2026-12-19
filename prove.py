@@ -638,21 +638,72 @@ def openssl_35(openssl):
     return bool(m) and (int(m[1]), int(m[2])) >= (3, 5)
 
 
-def default_out(orig, prefix="proof"):
+def within(path, root):
+    """path 가 root 폴더이거나 그 아래인가(심볼릭 링크를 푼 실제 경로로 비교)."""
+    path, root = os.path.realpath(path), os.path.realpath(root)
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def outside_trees(base_dir, trees):
+    """base_dir 이 검사할 폴더 트리 안이면 그 트리들 가운데 가장 바깥 것의 부모 폴더, 아니면 base_dir 그대로."""
+    hit = [os.path.realpath(t) for t in trees if t and os.path.isdir(t) and within(base_dir, t)]
+    if not hit:
+        return base_dir
+    top = min(hit, key=len)
+    parent = os.path.dirname(top)
+    if parent == top:
+        raise UsageError(f"검사할 트리가 파일 시스템 맨 위라 결과 폴더를 둘 곳이 없다. OUT 을 준다 (the tree is the file system root; set OUT): {top}")
+    return parent
+
+
+def default_out(orig, prefix="proof", trees=()):
     """원본이 <작업 폴더>/orig 이고 <작업 폴더>/evidence 가 있으면 그 아래 proof-YYYYMMDD-HHMMSS, 아니면 ./proof-out-YYYYMMDD-HHMMSS.
     prefix 는 이름 앞머리만 바꾼다(--inventory 는 inventory). 같은 이름이 이미 있으면(같은 초에 두 번 돌린 경우) 뒤에 -2, -3 을
-    붙인다. OUT 으로 준 이름은 그대로 쓰고 있으면 멈춘다."""
+    붙인다. OUT 으로 준 이름은 그대로 쓰고 있으면 멈춘다. 그 자리가 검사할 트리(trees) 안이면 트리 바깥(가장 바깥 트리의 부모)에 둔다."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
     o = os.path.abspath(orig)
     if os.path.basename(o) == "orig" and os.path.isdir(os.path.join(os.path.dirname(o), "evidence")):
-        base = os.path.join(os.path.dirname(o), "evidence", f"{prefix}-{stamp}")
+        here, name = os.path.join(os.path.dirname(o), "evidence"), f"{prefix}-{stamp}"
     else:
-        base = os.path.abspath(f"{prefix}-out-{stamp}")
+        here, name = os.getcwd(), f"{prefix}-out-{stamp}"
+    # The scanners walk the tree on disk while the run writes its folder, so an output folder inside the tree would be read as code.
+    base = os.path.join(outside_trees(here, trees), name)
     path, n = base, 1
     while os.path.lexists(path):
         n += 1
         path = f"{base}-{n}"
     return path
+
+
+def out_inside_tree(out, trees):
+    """OUT 이 검사할 폴더 트리 안이면 UsageError: 실행 중에 쓰는 결과 파일을 스캐너가 코드로 읽는다."""
+    hit = next((t for t in trees if t and os.path.isdir(t) and within(out, t)), None)
+    if hit is not None:
+        raise UsageError(f"출력 폴더가 검사할 트리 안에 있다. OUT 을 트리 밖으로 준다 "
+                         f"(the output folder is inside a tree being checked; set OUT outside it): {out} (트리 {os.path.abspath(hit)})")
+
+
+EARLIER_OUT = re.compile(r"^(?:(.*)/)?((?:proof|inventory|impl)-out-\d{8}-\d{6}(?:-\d+)?)/(?:receipt|inventory)\.json$")
+
+
+def earlier_outputs(files):
+    """트리 파일 목록에서 이전 PQ-Proof 결과 폴더로 보이는 곳(기본 이름 + receipt.json·inventory.json). 빼지 않고 알리기만 한다:
+    이름만 보고 빼면 그 이름의 폴더에 코드를 숨길 수 있다."""
+    out = set()
+    for rel, _, _ in files:
+        m = EARLIER_OUT.match(rel)
+        if m:
+            out.add(f"{m[1]}/{m[2]}" if m[1] else m[2])
+    return sorted(out)
+
+
+def earlier_out_line(found, en):
+    if not found:
+        return None
+    more = "" if len(found) <= 3 else (f" and {len(found) - 3} more" if en else f" 외 {len(found) - 3}개")
+    shown = ", ".join(found[:3]) + more
+    return (f"warning: earlier PQ-Proof output folders inside the tree are read as code: {shown}. Delete or move them, then run again"
+            if en else f"경고: 트리 안의 이전 PQ-Proof 결과 폴더도 코드로 읽는다: {shown}. 지우거나 트리 밖으로 옮긴 뒤 다시 돌린다")
 
 
 def pqc_names(rows, family):
@@ -834,7 +885,8 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         problem = input_problem(os.path.abspath(p))
         if problem:
             raise UsageError(problem)
-    out = os.path.abspath(out or params.out or default_out(orig))
+    out = os.path.abspath(out or params.out or default_out(orig, trees=(orig, fixed)))
+    out_inside_tree(out, (orig, fixed))
     if os.path.exists(out):
         raise UsageError(f"출력 폴더가 이미 있다(덮어쓰지 않음, the output folder exists and is not overwritten): {out}")
     started = now()
@@ -868,6 +920,9 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     in_o, root_o, files_o, extra_o = prepare_input(orig, out, "orig", skip_rules, params.max_file_bytes)
     in_f, root_f, files_f, extra_f = prepare_input(fixed, out, "fixed", skip_rules, params.max_file_bytes)
     say(T(f"  원본 파일 {len(files_o):,} · 고친 판 파일 {len(files_f):,}", f"  original files {len(files_o):,} · converted files {len(files_f):,}"))
+    early = earlier_out_line(sorted(set(earlier_outputs(files_o)) | set(earlier_outputs(files_f))), E)
+    if early:
+        say(early)
     for side, files in (("원본", files_o), ("고친 판", files_f)):
         if not files:  # an empty tree would find nothing and pass
             raise UsageError(f"{side}에 읽을 파일이 0개다(빈 폴더·빈 zip이거나 .git·node_modules 같은 건너뛰는 폴더뿐, scan/skip-dirs): "
@@ -1355,7 +1410,8 @@ def inventory(tree, params, out=None, quiet=False):
     problem = input_problem(os.path.abspath(tree))
     if problem:
         raise UsageError(problem)
-    out = os.path.abspath(out or params.out or default_out(tree, "inventory"))
+    out = os.path.abspath(out or params.out or default_out(tree, "inventory", trees=(tree,)))
+    out_inside_tree(out, (tree,))
     if os.path.exists(out):
         raise UsageError(f"출력 폴더가 이미 있다(덮어쓰지 않음, the output folder exists and is not overwritten): {out}")
     started = now()
@@ -1365,6 +1421,9 @@ def inventory(tree, params, out=None, quiet=False):
     info, root, files, extra = prepare_input(tree, out, "tree", skipdirs.load(), params.max_file_bytes)
     if not files:
         raise UsageError(f"읽을 파일이 0개다: {info['path']}")
+    early = earlier_out_line(earlier_outputs(files), params.lang == "en")
+    if early and not quiet:
+        print(f"pqproof: {early}", file=sys.stderr, flush=True)
     tp_art, _ = art.add("artifacts/test-paths.ere", slurp(scanmod.TEST_PATHS_FILE))
     sd_art, _ = art.add("artifacts/skip-dirs", slurp(skipdirs.SKIP_FILE))
     tp_file, sd_file = os.path.join(out, *tp_art.split("/")), os.path.join(out, *sd_art.split("/"))

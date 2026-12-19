@@ -149,6 +149,57 @@ class Runs(unittest.TestCase):
             self.assertEqual(prove.main(["--inventory"]), 2)
             self.assertEqual(prove.main(["--check", PQC, PQC]), 2)
 
+    def test_runs_from_inside_the_tree_do_not_read_their_own_output(self):
+        # The scanners walk the tree on disk while the run writes, so a result folder inside it was read as code: check failed on
+        # the pqc example and inventory grew on every run.
+        d = self.tree("selfscan", {})
+        here = os.getcwd()
+        params = {"ALLOW": "none", "RECON": "none"}
+        try:
+            os.chdir(d)
+            before = set(os.listdir(self.tmp))
+            runs = [prove.inventory(".", prove.Params(params), quiet=True)[0] for _ in range(2)]
+            checks = [prove.run(".", ".", prove.Params(params, mode="check"), None, None, quiet=True)[:2] for _ in range(2)]
+        finally:
+            os.chdir(here)
+        made = sorted(set(os.listdir(self.tmp)) - before)
+        self.assertEqual([n.split("-out-")[0] for n in made], ["inventory", "inventory", "proof", "proof"])
+        self.assertEqual(sorted(os.listdir(d)), sorted(os.listdir(PQC)), "nothing may be written inside the tree")
+        self.assertEqual(runs[0]["cbom"], runs[1]["cbom"])
+        self.assertEqual(runs[0]["classic_code_lines"], runs[1]["classic_code_lines"])
+        self.assertEqual([(r["verdict"], code) for r, code in checks], [("pass", 0), ("pass", 0)])
+
+    def test_output_folder_inside_a_checked_tree_is_refused(self):
+        d = self.tree("selfscan-out", {})
+        with self.assertRaises(prove.UsageError):
+            prove.inventory(d, prove.Params({}), os.path.join(d, "out"), quiet=True)
+        with self.assertRaises(prove.UsageError):
+            prove.run(CLASSIC, d, prove.Params({}), os.path.join(d, "sub", "out"), quiet=True)
+        self.assertFalse(os.path.exists(os.path.join(d, "out")) or os.path.exists(os.path.join(d, "sub")))
+        # The <W>/orig convention puts the folder under <W>/evidence, unless <W> itself is the tree being checked.
+        w = os.path.join(self.tmp, "selfscan-w")
+        os.makedirs(os.path.join(w, "evidence"))
+        shutil.copytree(CLASSIC, os.path.join(w, "orig"))
+        o = os.path.join(w, "orig")
+        self.assertEqual(os.path.dirname(prove.default_out(o, trees=(o, PQC))), os.path.join(w, "evidence"))
+        self.assertEqual(os.path.realpath(os.path.dirname(prove.default_out(o, trees=(o, w)))), os.path.realpath(self.tmp))
+
+    def test_earlier_output_folders_are_named_but_still_read(self):
+        # Skipping a folder by its name would let anyone hide code under that name, so earlier results are only named.
+        files = [("proof-out-20261201-101010/receipt.json", "", 0), ("proof-out-20261201-101010/README.txt", "", 0),
+                 ("a/inventory-out-20261201-101010-2/inventory.json", "", 0), ("src/proof-out-x/receipt.json", "", 0)]
+        found = prove.earlier_outputs(files)
+        self.assertEqual(found, ["a/inventory-out-20261201-101010-2", "proof-out-20261201-101010"])
+        self.assertIn("proof-out-20261201-101010", prove.earlier_out_line(found, True))
+        self.assertIsNone(prove.earlier_out_line([], False))
+        old = "proof-out-20261201-101010"
+        d = self.tree("selfscan-old", {f"{old}/receipt.json": "{}\n",
+                                       f"{old}/artifacts/k.py": "from cryptography.hazmat.primitives.asymmetric import rsa\n"
+                                                                "k = rsa.generate_private_key(65537, 2048)\n"})
+        base = prove.inventory(PQC, prove.Params({}), os.path.join(self.tmp, "out-old-base"), quiet=True)[0]
+        got = prove.inventory(d, prove.Params({}), os.path.join(self.tmp, "out-old"), quiet=True)[0]
+        self.assertGreater(got["classic_code_lines"], base["classic_code_lines"])
+
     def failing_scan(self, marker):
         """A CBOM_SCAN that exits 2 on a tree holding `marker` and runs the real scanner on the others."""
         stub = os.path.join(self.tmp, f"cbom-stub-{marker}.sh")

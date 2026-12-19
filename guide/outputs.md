@@ -2,6 +2,8 @@
 
 Each run writes a new folder: `OUT=...`, or `./proof-out-YYYYMMDD-HHMMSS` (with `-2`, `-3` when two runs start in the same second; under `<W>/evidence` when the original is `<W>/orig`). A folder given in `OUT` that already exists stops the run.
 
+The folder never goes inside a tree being checked: the scanners walk the tree on disk while the run writes, so they would read it as code. When the working folder is inside a checked tree (`pqproof inventory .`, `pqproof check .`), the default folder goes next to the tree, in the parent of the outermost checked tree that holds the working folder. An `OUT` inside a checked tree stops the run (exit 2). Result folders left inside a tree by earlier runs are still read as code, since skipping a folder by its name would let anyone hide code under that name; the run names them so you can delete or move them.
+
 ## Open first
 
 | File | For |
