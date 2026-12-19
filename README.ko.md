@@ -54,6 +54,7 @@ GitHub Actions에서는 남은 줄이 code scanning 경고로 뜹니다. 실제 
 permissions:
   contents: read
   security-events: write
+  actions: read
 steps:
   - uses: actions/checkout@v7
   - uses: g1mn/pqproof@v0.14.0

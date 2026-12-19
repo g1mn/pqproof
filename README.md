@@ -54,6 +54,7 @@ In GitHub Actions the lines still left show up as code scanning alerts. Pin comm
 permissions:
   contents: read
   security-events: write
+  actions: read
 steps:
   - uses: actions/checkout@v7
   - uses: g1mn/pqproof@v0.14.0
