@@ -683,17 +683,21 @@ def out_inside_tree(out, trees):
                          f"(the output folder is inside a tree being checked; set OUT outside it): {out} (트리 {os.path.abspath(hit)})")
 
 
-EARLIER_OUT = re.compile(r"^(?:(.*)/)?((?:proof|inventory|impl)-out-\d{8}-\d{6}(?:-\d+)?)/(?:receipt|inventory)\.json$")
-
-
 def earlier_outputs(files):
     """트리 파일 목록에서 이전 PQ-Proof 결과 폴더로 보이는 곳(기본 이름 + receipt.json·inventory.json). 빼지 않고 알리기만 한다:
     이름만 보고 빼면 그 이름의 폴더에 코드를 숨길 수 있다."""
+    def digits(x, n=None):
+        return x.isascii() and x.isdigit() and (n is None or len(x) == n)
     out = set()
     for rel, _, _ in files:
-        m = EARLIER_OUT.match(rel)
-        if m:
-            out.add(f"{m[1]}/{m[2]}" if m[1] else m[2])
+        head, _, name = rel.rpartition("/")
+        if name not in ("receipt.json", "inventory.json"):
+            continue
+        kind, sep, stamp = head.rpartition("/")[2].partition("-out-")
+        day, _, rest = stamp.partition("-")
+        clock, _, n = rest.partition("-")
+        if sep and kind in ("proof", "inventory", "impl") and digits(day, 8) and digits(clock, 6) and (not n or digits(n)):
+            out.add(head)
     return sorted(out)
 
 
