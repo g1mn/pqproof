@@ -35,7 +35,7 @@
 
 ## Quick start
 
-Start inside your repository. Your code is not sent anywhere or run, and the result folder lands next to the repository (in a container where that parent folder is read-only, set `OUT`):
+Start at the top of your repository. Your code is not sent anywhere or run, and the result folder lands next to the folder you check, here the repository (in a container where that parent folder is read-only, set `OUT`):
 
 ```bash
 uvx pqproof inventory .              # with uv, no install: classical public-key lines per family and a CBOM, no verdict
@@ -64,7 +64,7 @@ permissions:
   actions: read
 steps:
   - uses: actions/checkout@v7
-  - uses: g1mn/pqproof@v0.14.0
+  - uses: g1mn/pqproof@v0.15.0
     id: pqproof
     with: { mode: check, converted: ., fail-on: never }
   - uses: github/codeql-action/upload-sarif@v4

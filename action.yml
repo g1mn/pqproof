@@ -13,7 +13,7 @@ inputs:
     required: false
     default: ""
   mode:
-    description: "pair (default): judge original against converted. check: judge the converted tree alone, as it is now (regression guard after the migration). inventory: list the classical public keys in the converted tree, no verdict and no SARIF; findings never fail the job; under the default fail-on a scan that did not finish does (pqproof inventory)"
+    description: "pair (default): judge original against converted. check: judge the converted tree alone, as it is now (regression guard after the migration). inventory: list the classical public keys in the converted tree, no verdict and no SARIF; findings never fail the job; a scan that did not finish fails it unless fail-on is fail or never (pqproof inventory)"
     required: false
     default: "pair"
   profile:
@@ -90,10 +90,10 @@ outputs:
     description: "comma-separated ids of the checks that need review (empty when none)"
     value: ${{ steps.run.outputs.review-checks }}
   output-dir:
-    description: "Evidence folder (receipt.json, receipt.html, tables/, artifacts/); with mode: inventory, inventory.json, tables/ and artifacts/"
+    description: "Evidence folder (receipt.json, receipt.html, tables/, artifacts/); with mode: inventory, inventory.json, tables/ and artifacts/. Empty when this run did not make the folder (an output-dir that already existed, or one it could not create)"
     value: ${{ steps.run.outputs.output-dir }}
   sarif-file:
-    description: "SARIF 2.1.0 file, empty when no evidence was written and with mode: inventory"
+    description: "SARIF 2.1.0 file, empty when this run wrote no evidence and with mode: inventory"
     value: ${{ steps.sarif.outputs.sarif-file }}
 
 runs:
@@ -116,9 +116,13 @@ runs:
         IN_PROBE: ${{ inputs.probe-bin-dir }}
         IN_OUT: ${{ inputs.output-dir }}
         IN_PYTHON: ${{ inputs.python }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
       run: |
         set -uo pipefail
         out="${IN_OUT:-$RUNNER_TEMP/pqproof-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$RANDOM}"
+        # A folder that is there before the run holds someone else's results, so it is refused and nothing in it is read.
+        pre=0
+        if [ -e "$out" ] || [ -L "$out" ]; then pre=1; fi
         export OUT="$out" PYTHON="$IN_PYTHON" EXPECT="$IN_EXPECT" SCOPE="$IN_SCOPE" CLASSIC="$IN_CLASSIC"
         [ -n "$IN_ALLOW" ] && export ALLOW="$IN_ALLOW"
         case "$IN_REQUIRE_REVIEW" in true|1|yes) export REQUIRE_REVIEW=1;; esac
@@ -127,18 +131,24 @@ runs:
         [ -n "$IN_PROBE" ] && export PROBE_BIN_DIR="$IN_PROBE"
         [ -n "$IN_PROFILE" ] && export PROFILE="$IN_PROFILE"
         code=0
-        case "$IN_MODE" in
+        case "$IN_FAIL_ON" in
+          not-pass|review|fail|never) ;;
+          *) echo "::error::fail-on must be not-pass, review, fail or never (got ${IN_FAIL_ON//[$'\r\n']/ })"; code=2;;
+        esac
+        case "$out" in *$'\n'*|*$'\r'*) echo "::error::output-dir must be one line"; code=2;; esac
+        if [ "$pre" = 1 ]; then echo "::error::output-dir already exists; give a new folder: $out"; code=2; fi
+        [ "$code" = 0 ] && case "$IN_MODE" in
           check) bash "$GITHUB_ACTION_PATH/prove.sh" --check "$IN_CONVERTED" || code=$?;;
           inventory) bash "$GITHUB_ACTION_PATH/prove.sh" --inventory "$IN_CONVERTED" || code=$?;;
           pair) if [ -z "$IN_ORIGINAL" ]; then echo "::error::original is required unless mode is check or inventory"; code=2
                 else bash "$GITHUB_ACTION_PATH/prove.sh" "$IN_ORIGINAL" "$IN_CONVERTED" || code=$?; fi;;
-          *) echo "::error::mode must be pair, check or inventory (got $IN_MODE)"; code=2;;
+          *) echo "::error::mode must be pair, check or inventory (got ${IN_MODE//[$'\r\n']/ })"; code=2;;
         esac
         verdict=error rid="" review=""
-        # Read results only from an exit that wrote them: after exit 2 or 4 (an output-dir that already existed, or one inside a
-        # checked tree) any inventory.json or receipt.json in that folder is not from this run.
+        # Read results only from a folder this run made and an exit that writes them: exit 2 is a usage error (an output-dir inside a
+        # checked tree, say) and exit 4 a tool error part way.
         fresh=0
-        case "$IN_MODE:$code" in inventory:0|inventory:3|check:[0135]|pair:[0135]) fresh=1;; esac
+        [ "$pre" = 0 ] && case "$IN_MODE:$code" in inventory:0|inventory:3|check:[0135]|pair:[0135]) fresh=1;; esac
         if [ "$IN_MODE" = inventory ]; then
           if [ "$fresh" = 1 ] && [ -f "$out/inventory.json" ]; then
             # exit 3: a scan did not finish, so the counts are not a complete inventory and must not read as one
@@ -187,29 +197,37 @@ runs:
           review=$("$PYTHON" -I -c 'import json,sys; r=json.load(open(sys.argv[1], encoding="utf-8")); print(",".join(c["id"] for c in r["checks"] if c["status"] == "review"))' "$out/receipt.json")
           if ! bash "$GITHUB_ACTION_PATH/prove.sh" --verify "$out" > "$RUNNER_TEMP/pqproof-verify.txt" 2>&1; then
             echo "::error::PQ-Proof evidence did not re-verify (see $RUNNER_TEMP/pqproof-verify.txt)"
-            verdict=error
+            verdict=error rid="" review="" fresh=0
           fi
-          "$PYTHON" -I - "$out/receipt.json" >> "$GITHUB_STEP_SUMMARY" <<'EOF' || true
-        import json, sys
+          [ "$fresh" = 1 ] && "$PYTHON" -I - "$out/receipt.json" >> "$GITHUB_STEP_SUMMARY" <<'EOF' || true
+        import json, re, sys
         r = json.load(open(sys.argv[1], encoding="utf-8"))
+        def literal(s):
+            # check text quotes paths from the tree; a code span keeps Markdown, HTML and autolinks inert, and an unescaped | would
+            # still split the table cell
+            s = "".join(ch if ch.isprintable() else "?" for ch in str(s))
+            fence = "`" * (max(map(len, re.findall("`+", s)), default=0) + 1)
+            return f"{fence} {s} {fence}".replace("|", chr(92) + "|")
         skipped = [c["id"] for c in r["checks"] if c["status"] in ("na", "undecided")]
         print(f"### PQ-Proof: {r['verdict']}\n\nevidence hash (receipt_id): `{r['receipt_id']}`\n")
         print("| check | status | actual |\n|---|---|---|")
         for c in r["checks"]:
-            actual = str(c.get("actual", "")).replace("|", "/")[:160]
-            print(f"| `{c['id']}` | {c['status']} | {actual} |")
+            print(f"| `{c['id']}` | {c['status']} | {literal(str(c.get('actual', ''))[:160])} |")
         if skipped:
             print(f"\nNot counted as passed (skipped or undecided): {', '.join(skipped)}")
         EOF
         else
           echo "::error::PQ-Proof wrote no evidence (exit $code)"
         fi
+        made=""
+        [ "$pre" = 0 ] && [ -d "$out" ] && made="$out"
         {
           echo "verdict=$verdict"
           echo "evidence-hash=$rid"
           echo "exit-code=$code"
-          echo "output-dir=$out"
+          echo "output-dir=$made"
           echo "review-checks=$review"
+          echo "fresh=$fresh"
         } >> "$GITHUB_OUTPUT"
         echo "PQ-Proof verdict: $verdict  evidence hash: ${rid:-none}  exit: $code"
 
@@ -222,10 +240,12 @@ runs:
         IN_PYTHON: ${{ inputs.python }}
         IN_MODE: ${{ inputs.mode }}
         OUT_DIR: ${{ steps.run.outputs.output-dir }}
+        FRESH: ${{ steps.run.outputs.fresh }}
       run: |
         set -uo pipefail
-        # an inventory folder has no receipt.json to convert (sarif.py refuses it); the empty output skips an upload step
-        if [ "$IN_MODE" = inventory ] || [ ! -f "$OUT_DIR/receipt.json" ]; then echo "sarif-file=" >> "$GITHUB_OUTPUT"; exit 0; fi
+        # an inventory folder has no receipt.json to convert (sarif.py refuses it), and a receipt this run did not write is not
+        # converted; the empty output skips an upload step
+        if [ "$IN_MODE" = inventory ] || [ "$FRESH" != 1 ] || [ ! -f "$OUT_DIR/receipt.json" ]; then echo "sarif-file=" >> "$GITHUB_OUTPUT"; exit 0; fi
         # prefix SARIF locations with the converted folder's workspace path so they are repo-relative
         prefix=$("$IN_PYTHON" -I -c 'import os,sys; c,w=os.path.realpath(sys.argv[1]),os.path.realpath(sys.argv[2]); r=os.path.relpath(c,w); print("" if (not os.path.isdir(c)) or r.startswith("..") or r=="." else r)' "$IN_CONVERTED" "$GITHUB_WORKSPACE")
         [ -n "$IN_SARIF" ] || IN_SARIF="$RUNNER_TEMP/pqproof.sarif"  # in the workspace, the next run there read the SARIF file as code
@@ -255,6 +275,5 @@ runs:
           review:pass) if [ -n "$REVIEW" ]; then echo "::error::PQ-Proof pass with checks that need review: $REVIEW"; exit 1; fi; exit 0;;
           never:*|*:pass|*:inventory) exit 0;;
           fail:undecided) echo "::warning::PQ-Proof undecided (not counted as pass)"; exit 0;;
-          not-pass:*|fail:*|review:*) echo "::error::PQ-Proof verdict: $VERDICT"; exit 1;;
-          *) echo "::error::fail-on must be not-pass, review, fail or never (got $IN_FAIL_ON)"; exit 1;;
+          *) echo "::error::PQ-Proof verdict: $VERDICT"; exit 1;;
         esac

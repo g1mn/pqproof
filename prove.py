@@ -671,8 +671,13 @@ def no_root_tree(trees):
 def outside_trees(base_dir, trees):
     """base_dir 이 검사할 폴더 트리 안이면 그 트리들 가운데 가장 바깥 것의 부모 폴더, 아니면 base_dir 그대로."""
     no_root_tree(trees)
-    hit = [os.path.realpath(t) for t in trees if t and os.path.isdir(t) and within(base_dir, t)]
-    return os.path.dirname(min(hit, key=len)) if hit else base_dir
+    where = base_dir
+    # Climb until no tree holds it; the length of a path string cannot tell which tree is outer when two spellings name one folder.
+    while True:
+        hit = [os.path.realpath(t) for t in trees if t and os.path.isdir(t) and within(where, t)]
+        if not hit:
+            return where
+        where = os.path.dirname(hit[0])
 
 
 def default_out(orig, prefix="proof", trees=()):
@@ -1895,7 +1900,7 @@ def impl_judge(path, names, params, out=None, quiet=False, pq_verify=None):
     if key is not None and not problem:
         control, results = impl.control_problem(key, accept, parsed["kind"]), impl.match_versions(key, parsed, accept)
     t2 = now()
-    os.makedirs(out)
+    make_out(out)
     art = rc.Artifacts(out)
     nist, pqv_tool = pqverify_run(spec, params, out, art) if spec else (None, None)
     t3 = now()

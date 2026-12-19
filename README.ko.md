@@ -35,7 +35,7 @@
 
 ## 빠른 시작
 
-저장소 안에서 시작하세요. 코드를 밖으로 보내거나 실행하지 않고, 결과 폴더는 저장소 옆에 생깁니다(그 부모 폴더에 쓸 수 없는 컨테이너에서는 `OUT`을 줍니다).
+저장소 맨 위에서 시작하세요. 코드를 밖으로 보내거나 실행하지 않고, 결과 폴더는 검사하는 폴더 옆, 여기서는 저장소 옆에 생깁니다(그 부모 폴더에 쓸 수 없는 컨테이너에서는 `OUT`을 줍니다).
 
 ```bash
 uvx pqproof inventory .              # uv가 있으면 설치 없이: 계열별 기존 공개키 줄과 CBOM(판정 없음)
@@ -64,7 +64,7 @@ permissions:
   actions: read
 steps:
   - uses: actions/checkout@v7
-  - uses: g1mn/pqproof@v0.14.0
+  - uses: g1mn/pqproof@v0.15.0
     id: pqproof
     with: { mode: check, converted: ., fail-on: never }
   - uses: github/codeql-action/upload-sarif@v4
