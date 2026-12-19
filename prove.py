@@ -639,27 +639,47 @@ def openssl_35(openssl):
 
 
 def within(path, root):
-    """path 가 root 폴더이거나 그 아래인가(심볼릭 링크를 푼 실제 경로로 비교)."""
-    path, root = os.path.realpath(path), os.path.realpath(root)
-    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+    """path 가 root 폴더이거나 그 아래인가. 링크를 푼 실제 경로의 조상을 올라가며 파일 시스템 항목으로 비교해, 대소문자·유니코드
+    정규화를 가리지 않는 파일 시스템(macOS 기본)의 다른 표기도 같은 폴더로 본다. path 는 아직 없어도 된다."""
+    try:
+        target = os.stat(root)
+    except OSError:
+        return False
+    p = os.path.realpath(path)
+    while True:
+        try:
+            if os.path.samestat(os.stat(p), target):
+                return True
+        except OSError:
+            pass
+        parent = os.path.dirname(p)
+        if parent == p:
+            return False
+        p = parent
+
+
+def no_root_tree(trees):
+    """파일 시스템 맨 위(/)를 트리로 주면 UsageError: 어떤 결과 폴더도 그 밖에 둘 수 없다."""
+    for t in trees:
+        if t and os.path.isdir(t):
+            r = os.path.realpath(t)
+            if os.path.dirname(r) == r:
+                raise UsageError(f"파일 시스템 맨 위는 트리로 검사하지 않는다. 하위 폴더나 zip 을 준다 "
+                                 f"(the file system root cannot be checked as a tree; give a folder below it or a zip): {r}")
 
 
 def outside_trees(base_dir, trees):
     """base_dir 이 검사할 폴더 트리 안이면 그 트리들 가운데 가장 바깥 것의 부모 폴더, 아니면 base_dir 그대로."""
+    no_root_tree(trees)
     hit = [os.path.realpath(t) for t in trees if t and os.path.isdir(t) and within(base_dir, t)]
-    if not hit:
-        return base_dir
-    top = min(hit, key=len)
-    parent = os.path.dirname(top)
-    if parent == top:
-        raise UsageError(f"검사할 트리가 파일 시스템 맨 위라 결과 폴더를 둘 곳이 없다. OUT 을 준다 (the tree is the file system root; set OUT): {top}")
-    return parent
+    return os.path.dirname(min(hit, key=len)) if hit else base_dir
 
 
 def default_out(orig, prefix="proof", trees=()):
     """원본이 <작업 폴더>/orig 이고 <작업 폴더>/evidence 가 있으면 그 아래 proof-YYYYMMDD-HHMMSS, 아니면 ./proof-out-YYYYMMDD-HHMMSS.
     prefix 는 이름 앞머리만 바꾼다(--inventory 는 inventory). 같은 이름이 이미 있으면(같은 초에 두 번 돌린 경우) 뒤에 -2, -3 을
-    붙인다. OUT 으로 준 이름은 그대로 쓰고 있으면 멈춘다. 그 자리가 검사할 트리(trees) 안이면 트리 바깥(가장 바깥 트리의 부모)에 둔다."""
+    붙인다. OUT 으로 준 이름은 그대로 쓰고 있으면 멈춘다. 그 자리가 검사할 트리(trees) 안이면 트리 바깥(가장 바깥 트리의 부모)에
+    <prefix>-out-YYYYMMDD-HHMMSS 로 둔다."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
     o = os.path.abspath(orig)
     if os.path.basename(o) == "orig" and os.path.isdir(os.path.join(os.path.dirname(o), "evidence")):
@@ -667,7 +687,10 @@ def default_out(orig, prefix="proof", trees=()):
     else:
         here, name = os.getcwd(), f"{prefix}-out-{stamp}"
     # The scanners walk the tree on disk while the run writes its folder, so an output folder inside the tree would be read as code.
-    base = os.path.join(outside_trees(here, trees), name)
+    where = outside_trees(here, trees)
+    if where != here:
+        name = f"{prefix}-out-{stamp}"
+    base = os.path.join(where, name)
     path, n = base, 1
     while os.path.lexists(path):
         n += 1
@@ -677,10 +700,22 @@ def default_out(orig, prefix="proof", trees=()):
 
 def out_inside_tree(out, trees):
     """OUT 이 검사할 폴더 트리 안이면 UsageError: 실행 중에 쓰는 결과 파일을 스캐너가 코드로 읽는다."""
+    no_root_tree(trees)
     hit = next((t for t in trees if t and os.path.isdir(t) and within(out, t)), None)
     if hit is not None:
         raise UsageError(f"출력 폴더가 검사할 트리 안에 있다. OUT 을 트리 밖으로 준다 "
                          f"(the output folder is inside a tree being checked; set OUT outside it): {out} (트리 {os.path.abspath(hit)})")
+
+
+def make_out(out):
+    """결과 폴더를 만든다. 권한이 없거나 그새 같은 이름이 생기면 도구 오류(종료 4)가 아니라 사용법 오류(종료 2)로 알린다."""
+    try:
+        os.makedirs(out)
+    except FileExistsError:
+        raise UsageError(f"출력 폴더가 이미 있다(덮어쓰지 않음, the output folder exists and is not overwritten): {out}") from None
+    except OSError as e:
+        raise UsageError(f"출력 폴더를 만들 수 없다({e.strerror}). 쓸 수 있는 자리를 OUT 으로 준다 "
+                         f"(cannot create the output folder; set OUT to a writable place): {out}") from None
 
 
 def earlier_outputs(files):
@@ -693,10 +728,13 @@ def earlier_outputs(files):
         head, _, name = rel.rpartition("/")
         if name not in ("receipt.json", "inventory.json"):
             continue
-        kind, sep, stamp = head.rpartition("/")[2].partition("-out-")
-        day, _, rest = stamp.partition("-")
-        clock, _, n = rest.partition("-")
-        if sep and kind in ("proof", "inventory", "impl") and digits(day, 8) and digits(clock, 6) and (not n or digits(n)):
+        up, _, folder = head.rpartition("/")
+        kind, sep, stamp = folder.partition("-out-")
+        if not sep and up.rpartition("/")[2] == "evidence":  # <W>/evidence/proof-YYYYMMDD-HHMMSS
+            kind, sep, stamp = folder.partition("-")
+        day, s1, rest = stamp.partition("-")
+        clock, s2, n = rest.partition("-")
+        if sep and s1 and kind in ("proof", "inventory", "impl") and digits(day, 8) and digits(clock, 6) and (not s2 or digits(n)):
             out.add(head)
     return sorted(out)
 
@@ -706,8 +744,11 @@ def earlier_out_line(found, en):
         return None
     more = "" if len(found) <= 3 else (f" and {len(found) - 3} more" if en else f" 외 {len(found) - 3}개")
     shown = ", ".join(found[:3]) + more
-    return (f"warning: earlier PQ-Proof output folders inside the tree are read as code: {shown}. Delete or move them, then run again"
-            if en else f"경고: 트리 안의 이전 PQ-Proof 결과 폴더도 코드로 읽는다: {shown}. 지우거나 트리 밖으로 옮긴 뒤 다시 돌린다")
+    # A planted folder can carry the same name, so the line says what was read and asks to check, not to delete.
+    return (f"warning: folders named like earlier PQ-Proof results are inside the tree and are read as code: {shown}. "
+            "If PQ-Proof wrote them, move them out of the tree; if not, they are code like any other"
+            if en else f"경고: 이전 PQ-Proof 결과 폴더와 이름이 같은 폴더가 트리 안에 있고, 코드로 읽는다: {shown}. "
+            "PQ-Proof가 만든 폴더가 맞으면 트리 밖으로 옮기고, 아니면 다른 코드와 똑같이 본다")
 
 
 def pqc_names(rows, family):
@@ -904,7 +945,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         return en if E else ko
 
     say(settings_line(params, out))
-    os.makedirs(out)
+    make_out(out)
     art = rc.Artifacts(out)
     timeline = []
     sysdef = params.systems_defs
@@ -1419,7 +1460,7 @@ def inventory(tree, params, out=None, quiet=False):
     if os.path.exists(out):
         raise UsageError(f"출력 폴더가 이미 있다(덮어쓰지 않음, the output folder exists and is not overwritten): {out}")
     started = now()
-    os.makedirs(out)
+    make_out(out)
     art = rc.Artifacts(out)
     rules.MAX_TEXT = scanmod.MAX_FILE = params.max_file_bytes
     info, root, files, extra = prepare_input(tree, out, "tree", skipdirs.load(), params.max_file_bytes)
