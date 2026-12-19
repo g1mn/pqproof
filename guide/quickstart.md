@@ -1,6 +1,6 @@
 # Quick start
 
-PQ-Proof judges two trees, the code before a post-quantum migration and the code after it, and writes an evidence folder. This page takes about five minutes.
+PQ-Proof lists the classical public-key crypto left in your code, judges one tree, and judges two trees (the code before a post-quantum migration and after it) with an evidence folder. This page takes about five minutes.
 
 ## Install
 
@@ -15,6 +15,16 @@ Judging needs Python 3.9 or later (standard library only), bash 3.2 or later and
 |---|---|---|
 | Linux, macOS | yes | yes |
 | Windows | inside WSL (`wsl --install`, then `pip install pqproof` in Ubuntu) | yes, with Python alone |
+
+## Start with your own code
+
+```bash
+cd your-repository
+pqproof inventory .        # no verdict: classical public-key lines per family and a CBOM
+uvx pqproof inventory .    # the same without installing, if you have uv
+```
+
+The console prints one summary: CBOM locations, blocking locations, public-key lines per family (`G-RSA`, `G-EC` and so on) and PQC name lines. The folder `inventory-out-YYYYMMDD-HHMMSS` lands next to the repository, not in it, and holds `inventory.json`, `tables/cbom.csv` and `tables/cbom.cdx.json` (CycloneDX 1.7). Nothing is sent anywhere and your code is not run. `pqproof check .` judges the tree as it is now, and the next sections judge a before and after pair.
 
 ## Run the bundled example
 
@@ -46,7 +56,7 @@ The check lines are in Korean by default (the tool was built for a Korean contes
 
 ## Look at the result
 
-The output folder is `proof-out-YYYYMMDD-HHMMSS` (set another with `OUT=`). Open these first:
+The output folder is `proof-out-YYYYMMDD-HHMMSS` (set another with `OUT=`). It is never written inside a tree being checked: run from inside your repository and it lands next to it. Open these first:
 
 - `receipt.html`: the whole evidence on one page, for people.
 - `receipt.json`: the same for programs (schema in `schemas/receipt-v5.schema.json`).

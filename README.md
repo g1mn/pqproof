@@ -35,9 +35,16 @@
 
 ## Quick start
 
+Start inside your repository. Nothing is sent anywhere, your code is not run, and the result folder lands next to the repository:
+
 ```bash
-pip install pqproof
-pqproof inventory .                  # where to start: classical public-key lines per family and a CBOM, no verdict
+uvx pqproof inventory .              # with uv, no install: classical public-key lines per family and a CBOM, no verdict
+pip install pqproof && pqproof inventory .   # the same with pip
+```
+
+Then:
+
+```bash
 pqproof check .                      # the tree as it is now, with a verdict (a regression guard once migrated)
 pqproof <original> <converted>       # after the migration: judge both trees by the same rules, write the evidence folder
 pqproof --verify <output folder>     # recompute the evidence hash and every file hash
@@ -69,6 +76,8 @@ Guides: [Quick start](https://github.com/g1mn/pqproof/blob/main/guide/quickstart
 
 <p align="center"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/demo.svg" alt="pqproof judging the bundled before and after trees, then re-checking the evidence" width="100%"></p>
 <p align="center"><sub>Real output of pqproof 0.14.0 with <code>--lang en</code>. Without it the console prints in Korean, the default; the result folder is the same either way.</sub></p>
+
+Tried PQ-Proof on something? If you like, leave a line in [Show and tell](https://github.com/g1mn/pqproof/discussions/categories/show-and-tell) about what you ran it on, for example "inventory on a Go service, two false hits". What did not fit is just as useful. It helps decide what to work on next, and no company name or code is needed.
 
 ## Contributing
 
