@@ -60,6 +60,7 @@ steps:
     id: pqproof
     with: { mode: check, converted: ., fail-on: never }
   - uses: github/codeql-action/upload-sarif@v4
+    if: steps.pqproof.outputs.sarif-file != ''
     with: { sarif_file: "${{ steps.pqproof.outputs.sarif-file }}" }
 ```
 

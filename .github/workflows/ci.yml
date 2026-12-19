@@ -400,6 +400,7 @@ jobs:
           mode: check
           converted: examples/classic
           fail-on: never
+          sarif-file: ${{ runner.temp }}/check.sarif
 
       - name: Check outputs
         env:
