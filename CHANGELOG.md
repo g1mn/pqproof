@@ -14,6 +14,10 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 **Verdict impact (판정 영향): yes, only for runs started inside a tree they check.** Their result folder was read as code (Fixed below). Runs whose output was outside the trees, which includes every golden case and every CI example, give the same verdict, statuses and counts. The other entries change only the screen or add an option, and the result folder of the same run stays byte-identical.
 
+### Added
+
+- `action.yml`: `mode: inventory` runs `pqproof inventory` on `converted`, so a team that has not migrated yet can add the Action to CI without a failed job. Classical keys never fail the job; a scan that did not finish gives `verdict` `undecided` and a usage or tool error gives `error`, and `fail-on` handles both as in the other modes. `sarif-file` stays empty, `output-dir` holds `inventory.json` and the CBOM tables, and the job summary shows the CBOM and blocking location counts and the public-key code lines per family ([guide/ci.md](guide/ci.md#github-action)).
+
 ### Changed
 
 - Without `--lang` or `PQPROOF_LANG`, the judging commands (two trees, `check`, `inventory`, `impl`) take the screen language from the locale, the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set: a `ko` locale, `C`, `C.UTF-8`, `POSIX` or none stays Korean, so GitHub's Ubuntu runners and most containers print what they printed before, and any other locale (`en_US.UTF-8` on GitHub's macOS runners, for one) now prints English. `--lang` and `PQPROOF_LANG` still win and still take only `en` or `ko`; `sarif --lang` is unchanged.
