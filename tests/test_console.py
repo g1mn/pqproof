@@ -80,7 +80,8 @@ class Choose(unittest.TestCase):
     def test_locale(self):
         for name, want in (("ko_KR.UTF-8", "ko"), ("ko", "ko"), ("ko_KR.eucKR", "ko"), ("en_US.UTF-8", "en"), ("ja_JP.UTF-8", "en"),
                            ("de_DE@euro", "en"), ("kok_IN", "en"), ("C.UTF-8", "ko"), ("C", "ko"), ("POSIX", "ko"), ("", "ko"),
-                           (None, "ko")):
+                           (None, "ko"), ("ko-KR", "ko"), ("KO_KR.UTF-8", "ko"), ("c.utf-8", "ko"), (" ko_KR.UTF-8 ", "ko"),
+                           ("en-US", "en")):
             self.assertEqual(con.choose(None, None, name), want, name)
             self.assertEqual(con.choose(None, "", name), want, name)
         self.assertEqual(con.locale_name({"LC_ALL": "en_US.UTF-8", "LC_MESSAGES": "ko_KR.UTF-8", "LANG": "ko_KR.UTF-8"}), "en_US.UTF-8")
@@ -88,6 +89,7 @@ class Choose(unittest.TestCase):
         self.assertEqual(con.locale_name({"LC_ALL": "C.UTF-8", "LANG": "en_US.UTF-8"}), "C.UTF-8")
         self.assertEqual(con.locale_name({"LANG": "ko_KR.UTF-8", "LC_CTYPE": "en_US.UTF-8"}), "ko_KR.UTF-8")
         self.assertEqual(con.locale_name({}), "")
+        self.assertEqual(con.locale_name({"LC_ALL": " ", "LANG": "ko_KR.UTF-8"}), "ko_KR.UTF-8")
 
     def test_flag_and_env_beat_the_locale(self):
         self.assertEqual(con.choose(None, "ko", "en_US.UTF-8"), "ko")

@@ -2,7 +2,7 @@
 # Check row text stays Korean in the evidence (pqlite/rules.py is in the rule set hash). English is made at print time from RULES; a line that cannot be fully translated is printed whole in Korean, so no line mixes the two.
 # Hangul in user values is never translated: known path values are masked first and leftover Hangul is checked outside the masks. Free text fields (why, what, reviewed_by) are not masked: a short value would hide the tool phrase with the same letters.
 # Imports no other pqlite module: tests/mutations/run_mutations.py loads this file alone.
-"""Console language for PQ-Proof judging commands: --lang, then PQPROOF_LANG, then the locale (Korean for ko*, C, POSIX or no locale; English otherwise)."""
+"""Console language for PQ-Proof judging commands: --lang, then PQPROOF_LANG, then the locale (Korean when the language code is ko, C or POSIX, or with no locale; English otherwise)."""
 import re
 
 LANGS = ("ko", "en")
@@ -25,7 +25,7 @@ class LangError(ValueError):
 
 
 def choose(cli=None, env=None, locale=None):
-    """--lang value (cli), PQPROOF_LANG value (env) and locale name (locale_name) -> 'ko' or 'en', in that order of precedence.
+    """--lang value (cli), PQPROOF_LANG value (env) and locale name (locale, from locale_name) -> 'ko' or 'en', in that order of precedence.
     --lang and PQPROOF_LANG take exactly 'en' or 'ko' (case and spaces are errors, as with sarif --lang); an empty variable
     counts as unset. The locale is a hint, never an error."""
     if cli is not None:
@@ -41,14 +41,15 @@ def choose(cli=None, env=None, locale=None):
 
 def locale_name(environ):
     """The locale that names the message language, in POSIX order: the first non-empty LC_ALL, LC_MESSAGES, LANG."""
-    return next((environ.get(k) for k in LOCALE_VARS if environ.get(k)), "")
+    return next((environ[k].strip() for k in LOCALE_VARS if (environ.get(k) or "").strip()), "")
 
 
 def lang_of_locale(name):
     # C, POSIX and no locale stay Korean: GitHub's Ubuntu runners and most containers run with C.UTF-8, and their logs
     # were Korean before the locale was read. Only the language code counts, so kok_IN (Konkani) is not Korean.
-    code = re.split("[_.@]", name or "", maxsplit=1)[0]
-    return DEFAULT if code in ("", "ko", "C", "POSIX") else "en"
+    # The code is compared without case, and '-' separates it too (ko-KR, KO_KR.UTF-8).
+    code = re.split("[-_.@]", (name or "").strip(), maxsplit=1)[0].lower()
+    return DEFAULT if code in ("", "ko", "c", "posix") else "en"
 
 
 def split_arg(argv):
