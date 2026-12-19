@@ -35,14 +35,14 @@
 
 ## Quick start
 
-Start inside your repository. Nothing is sent anywhere, your code is not run, and the result folder lands next to the repository:
+Start inside your repository. Your code is not sent anywhere or run, and the result folder lands next to the repository (in a container where that parent folder is read-only, set `OUT`):
 
 ```bash
 uvx pqproof inventory .              # with uv, no install: classical public-key lines per family and a CBOM, no verdict
 pip install pqproof && pqproof inventory .   # the same with pip
 ```
 
-Then:
+Then (after `pip install pqproof`, or with `uvx` in front):
 
 ```bash
 pqproof check .                      # the tree as it is now, with a verdict (a regression guard once migrated)

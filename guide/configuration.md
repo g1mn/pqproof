@@ -4,7 +4,7 @@ Settings are environment variables, the same for `pqproof` and `bash prove.sh`. 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `OUT` | `./proof-out-YYYYMMDD-HHMMSS` | output folder; an existing one stops the run |
+| `OUT` | `./proof-out-YYYYMMDD-HHMMSS` | output folder; an existing one stops the run, and so does one inside a tree being checked. When the default would be inside a checked tree it goes to the parent of the outermost one ([outputs.md](outputs.md)) |
 | `ALLOW` | `<W>/notes/unconverted.json` when the original is `<W>/orig` | allowlist file, or `none` ([allowlist.md](allowlist.md)) |
 | `REQUIRE_REVIEW` | `0` | `1`: an allowlist entry without a person's review, or an unused entry, fails the run. Recommended for real reviews |
 | `EXPECT` | `kem,sig` | what the fixed tree must use: `kem` (ML-KEM), `sig` (ML-DSA), `tls` (hybrid TLS), `cert` (ML-DSA certificate), or `none`. `PROFILE` says which sizes count |

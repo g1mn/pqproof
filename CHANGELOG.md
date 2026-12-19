@@ -12,7 +12,7 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 ## [Unreleased]
 
-**Verdict impact (판정 영향): yes, only for runs started inside a tree they check.** Their result folder was read as code (Fixed below). Runs whose output was outside the trees, which includes every golden case and every CI example, give the same verdict, statuses and counts. The other entries change only the screen or add an option, and the result folder of the same run stays byte-identical.
+**Verdict impact (판정 영향): yes, only for runs whose result folder was inside a tree they check** (started inside it without `OUT`, or with an `OUT` inside it). Their result folder was read as code; now the folder goes next to the tree, or the run stops with exit 2 when `OUT` is inside (Fixed below). Runs whose output was outside the trees, which includes every golden case and every CI example, give the same verdict, statuses and counts. The other entries change only the screen or add an option, and the result folder of the same run stays byte-identical.
 
 ### Added
 
@@ -20,10 +20,11 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 ### Changed
 
-- Without `--lang` or `PQPROOF_LANG`, the judging commands (two trees, `check`, `inventory`, `impl`) take the screen language from the locale, the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set: a `ko` locale, `C`, `C.UTF-8`, `POSIX` or none stays Korean, so GitHub's Ubuntu runners and most containers print what they printed before, and any other locale (`en_US.UTF-8` on GitHub's macOS runners, for one) now prints English. `--lang` and `PQPROOF_LANG` still win and still take only `en` or `ko`; `sarif --lang` is unchanged.
+- Without `--lang` or `PQPROOF_LANG`, the judging commands (two trees, `check`, `inventory`, `impl`) take the screen language from the locale, the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set: a `ko` locale, `C`, `C.UTF-8`, `POSIX` or none stays Korean, so GitHub's Ubuntu runners and most containers print what they printed before, and any other locale (`en_US.UTF-8`, for one) now prints English. `--lang` and `PQPROOF_LANG` still win and still take only `en` or `ko`; `sarif --lang` is unchanged.
 
 ### Fixed
 
+- `action.yml`: pair and check read `receipt.json` in `output-dir` after any exit, so after exit 2 (an `output-dir` that already existed) a folder left from another run gave the verdict. Results are now read only after exits that write them (0, 1, 3 or 5; 0 or 3 for inventory), and `fail-on` is checked before the verdict.
 - A run started inside the tree it checks (`pqproof inventory .`, `pqproof check .`, or `pqproof ../original .`) wrote its result folder into that tree, and the scanners, which walk the tree on disk while the run writes, read the folder as code. `check .` failed on the bundled pqc example, a second run blocked on the first run's files, and `inventory .` counted more on every run. The default result folder now goes next to the tree (in the parent of the outermost checked tree that holds the working folder), and an `OUT` inside a checked tree stops the run with exit 2. Result folders that earlier runs left inside a tree are still read as code, because skipping a folder by its name would let anyone hide code under that name; the run names them and asks you to delete or move them.
 
 ## [0.14.0] - 2026-12-19

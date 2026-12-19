@@ -35,14 +35,14 @@
 
 ## 빠른 시작
 
-저장소 안에서 시작하세요. 밖으로 보내는 것이 없고 코드를 실행하지 않으며, 결과 폴더는 저장소 옆에 생깁니다.
+저장소 안에서 시작하세요. 코드를 밖으로 보내거나 실행하지 않고, 결과 폴더는 저장소 옆에 생깁니다(그 부모 폴더에 쓸 수 없는 컨테이너에서는 `OUT`을 줍니다).
 
 ```bash
 uvx pqproof inventory .              # uv가 있으면 설치 없이: 계열별 기존 공개키 줄과 CBOM(판정 없음)
 pip install pqproof && pqproof inventory .   # pip로 같은 일
 ```
 
-그다음:
+그다음(`pip install pqproof` 뒤에, 또는 앞에 `uvx`를 붙여서):
 
 ```bash
 pqproof check .                      # 지금 트리 하나를 판정(전환 뒤에는 회귀 방지)
