@@ -168,7 +168,7 @@ class Params:
         env = os.environ if env is None else env
         self.mode = mode
         try:
-            self.lang = con.choose(lang, env.get("PQPROOF_LANG"))
+            self.lang = con.choose(lang, env.get("PQPROOF_LANG"), con.locale_name(env))
         except con.LangError as e:
             raise UsageError(str(e)) from None
         self.out = env.get("OUT") or None
@@ -2020,7 +2020,7 @@ def impl_main(argv, lang=None):
     cmd, path, names, out, pqv = impl_args(argv)
     try:
         if cmd == "prompt":
-            return impl_prompt(names, out, lang=con.choose(lang, os.environ.get("PQPROOF_LANG")))[1]
+            return impl_prompt(names, out, lang=con.choose(lang, os.environ.get("PQPROOF_LANG"), con.locale_name(os.environ)))[1]
         return impl_judge(path, names, Params(mode="impl", lang=lang), pq_verify=pqv)[1]
     except ToolDataError as e:
         print(f"pqproof: {e} (도구 오류, 종료 {EXIT_TOOL_ERROR})", file=sys.stderr)
@@ -2470,7 +2470,7 @@ def main(argv):
         cli_lang, argv = con.split_arg(argv)
         if argv[:1] == ["--selftest"]:
             return selftest(base=os.environ.get("SELFTEST_DIR") or None, keep=os.environ.get("KEEP") == "1")
-        lang = con.choose(cli_lang, os.environ.get("PQPROOF_LANG"))
+        lang = con.choose(cli_lang, os.environ.get("PQPROOF_LANG"), con.locale_name(os.environ))
     except con.LangError as e:
         print(f"{entry_name()}: {e}", file=sys.stderr)
         return 2

@@ -38,7 +38,7 @@ pqproof "$ex/classic" "$ex/classic"    # nothing migrated: fail, exit 1
 
 From a clone, `bash prove.sh examples/classic examples/pqc` runs the same files.
 
-While it runs, stderr shows the applied settings and one line per step. The console then prints one line per check, in Korean by default, and the verdict:
+While it runs, stderr shows the applied settings and one line per step. The console then prints one line per check and the verdict, here in Korean:
 
 ```
 [a-input] 통과  공통 파일 7/7 · 원본 막는 위치 22 · 원본 공개키 code 28 · TLS 실측 대상 0
@@ -52,7 +52,7 @@ While it runs, stderr shows the applied settings and one line per step. The cons
 VERDICT=PASS  receipt_id=cf9e14079051…
 ```
 
-The check lines are in Korean by default (the tool was built for a Korean contest). From 0.12.0, `--lang en` or `PQPROOF_LANG=en` prints the settings, progress, check, summary and next-step lines in English, with the same result folder. The verdict line, `--verify` and SARIF (`--lang en`) are in English either way. 통과 is pass, 실패 fail, 해당 없음 not applicable, 검토 필요 needs review, 미판정 undecided. What each check means: a-input (the two trees are the same service before and after), a-cbom (no blocking classical location left in the converted tree's CBOM), b-weakening (no TLS setting weakened by the change), b-tls (a live server negotiates the hybrid group, only with `TLS_TARGETS`), c-classic (no classical public-key code left without a reason), c-expect (the expected ML-KEM and ML-DSA use is there), r-review (no verification call removed), r-allow (allowlist entries reviewed by a person). Only pass counts as passed: a check that could not run stays visible as not applicable or undecided.
+From 0.12.0, `--lang en` or `PQPROOF_LANG=en` prints the settings, progress, check, summary and next-step lines in English, and `--lang ko` or `PQPROOF_LANG=ko` in Korean, with the same result folder. Without either, the locale picks: the first of `LC_ALL`, `LC_MESSAGES` and `LANG` that is set. A `ko` locale, `C`, `C.UTF-8`, `POSIX` or no locale gives Korean (the tool was built for a Korean contest, and GitHub's Ubuntu runners and most containers run with `C.UTF-8`); any other locale, such as `en_US.UTF-8`, gives English. The verdict line, `--verify` and SARIF (`--lang en`) are in English either way. 통과 is pass, 실패 fail, 해당 없음 not applicable, 검토 필요 needs review, 미판정 undecided. What each check means: a-input (the two trees are the same service before and after), a-cbom (no blocking classical location left in the converted tree's CBOM), b-weakening (no TLS setting weakened by the change), b-tls (a live server negotiates the hybrid group, only with `TLS_TARGETS`), c-classic (no classical public-key code left without a reason), c-expect (the expected ML-KEM and ML-DSA use is there), r-review (no verification call removed), r-allow (allowlist entries reviewed by a person). Only pass counts as passed: a check that could not run stays visible as not applicable or undecided.
 
 ## Look at the result
 
