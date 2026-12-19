@@ -10,7 +10,9 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
-## [Unreleased]
+## [0.15.0] - 2026-12-19
+
+Tool 0.15.0 (a verdict change for runs whose result folder was inside a checked tree, a new Action mode and a new default for the screen language, so MINOR), ruleset 14 (unchanged), evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged).
 
 **Verdict impact (판정 영향): yes, only for runs whose result folder was inside a tree they check** (started inside it without `OUT`, or with an `OUT` inside it). Their result folder was read as code; now the folder goes next to the tree, or the run stops with exit 2 when `OUT` is inside (Fixed below). Runs whose output was outside the trees, which includes every golden case and every CI example, give the same verdict, statuses and counts. The other entries change only the screen or add an option, and the result folder of the same run stays byte-identical.
 
