@@ -17,7 +17,7 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 ### Changed
 
 - The package summary on PyPI (`pyproject.toml`), the Action description (`action.yml`) and the release notes start with finding the classical public-key crypto that is left, as the README does, and then the migration check.
-- PyPI keywords add `post-quantum-cryptography`, `cyclonedx`, `cryptographic-inventory`, `crypto-agility` and `static-analysis`, and the classifiers add system administrators and the two languages of the screens and guides.
+- PyPI keywords add `post-quantum-cryptography`, `cyclonedx`, `cryptographic-inventory` and `static-analysis`, and the classifiers add system administrators and the two languages of the screens and guides.
 
 ## [0.15.0] - 2026-12-19
 
