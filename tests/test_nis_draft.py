@@ -54,6 +54,7 @@ class Merge(unittest.TestCase):
     def test_pq_pq_lines_are_marked_and_still_info(self):
         items = self.merge([row("src/Kem.py:1", "ML-KEM-768", threat="안전(PQC)", note="일반 패턴"),
                             row("src/Kem.py:2", "ML-DSA-65", threat="안전(PQC)", note="일반 패턴")])
+        items = [it for it in items if it["loc"].startswith("src/Kem.py")]  # the name table adds the RSA of LegacyKeys.java
         self.assertEqual([it["status"] for it in items], ["info", "info"])
         self.assertTrue(items[0]["reason"].startswith(rules.PQPQ_REASON))
         self.assertIn("SMAUG-T", items[0]["reason"])

@@ -16,6 +16,36 @@ umask 077
 set -f
 HERE=$(cd "$(dirname "$0")" && pwd)
 TAB=$(printf '\t')
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/cbom.XXXXXX") || exit 2
+trap 'set +f; rm -f "$TMP"/* 2>/dev/null; rmdir "$TMP" 2>/dev/null' EXIT
+ROWS=$TMP/rows; SEEN=$TMP/seen; : > "$ROWS" && : > "$SEEN" || exit 2
+# add() runs in pipeline subshells, so a failed write reaches the main shell as a signal
+WERR=0; trap 'WERR=1' USR1; TMPID=$(ls -di "$TMP"); ROWSID=$(ls -i "$ROWS"); SEENID=$(ls -i "$SEEN")
+# an open file keeps its inode number from being handed to a recreated rows file (ext4 reuses numbers)
+exec 9<"$ROWS" 8<"$SEEN" || exit 2
+lost() { : > "$TMP/werr"; kill -USR1 "$$"; }  # a name or a row is missing, so the table must not count as complete
+# a vanished or replaced folder or row file means rows were lost even if every later write worked
+tmp_ok() { [ "$WERR" = 0 ] && [ ! -e "$TMP/werr" ] && [ -n "$TMPID" ] && [ -n "$ROWSID" ] && [ -n "$SEENID" ] && [ -r "$ROWS" ] && [ -r "$SEEN" ] \
+  && [ "$(ls -di "$TMP" 2>/dev/null)" = "$TMPID" ] && [ "$(ls -i "$ROWS" 2>/dev/null)" = "$ROWSID" ] && [ "$(ls -i "$SEEN" 2>/dev/null)" = "$SEENID" ]; }
+# --- tools start
+# A tool that crashed must not read as "nothing found": every call below goes through here, and lost() leaves the run undecided.
+# 141 is no crash: a later head or grep -q closed the pipe. An unreadable name is no crash either: prove.py refuses such a tree itself.
+denied() {
+  local e l; e=$(LC_ALL=C command "$@" 2>&1 >/dev/null </dev/null); [ -n "$e" ] || return 1
+  while IFS= read -r l; do case "$l" in *"Permission denied"|*"Operation not permitted") ;; *) return 1;; esac; done <<< "$e"
+}
+ended() { case "$1" in 0|141) ;; *) lost;; esac; return "$1"; }
+grep() { command grep "$@"; local s=$?; case $s in 0|1|141) ;; 2) denied grep "$@" || lost;; *) lost;; esac; return $s; }
+find() { command find "$@"; local s=$?; case $s in 0) ;; 1) denied find "$@" || lost;; *) lost;; esac; return $s; }
+awk() { command awk "$@"; ended $?; }
+sed() { command sed "$@"; ended $?; }
+sort() { command sort "$@"; ended $?; }
+tr() { command tr "$@"; ended $?; }
+cut() { command cut "$@"; ended $?; }
+head() { command head "$@"; ended $?; }
+tail() { command tail "$@"; ended $?; }
+wc() { command wc "$@"; ended $?; }
+# --- tools end
 
 runs() { [ -n "$1" ] && [ -x "$1" ] && "$@" >/dev/null 2>&1; }
 TESTRE_FILE=${TEST_PATHS:-$HERE/test-paths.ere}
@@ -85,16 +115,6 @@ O=${OPENSSL:-}; KT=${KEYTOOL:-}
 [ -n "$O" ] || { echo "openssl 없음" >&2; exit 2; }
 SK=$(command -v ssh-keygen); TO=$(command -v timeout || command -v gtimeout)
 MLKEM=0; "$O" list -kem-algorithms 2>/dev/null | grep -qi 'ml-kem' && MLKEM=1
-TMP=$(mktemp -d "${TMPDIR:-/tmp}/cbom.XXXXXX") || exit 2
-trap 'set +f; rm -f "$TMP"/* 2>/dev/null; rmdir "$TMP" 2>/dev/null' EXIT
-ROWS=$TMP/rows; SEEN=$TMP/seen; : > "$ROWS" && : > "$SEEN" || exit 2
-# add() runs in pipeline subshells, so a failed write reaches the main shell as a signal
-WERR=0; trap 'WERR=1' USR1; TMPID=$(ls -di "$TMP"); ROWSID=$(ls -i "$ROWS"); SEENID=$(ls -i "$SEEN")
-# an open file keeps its inode number from being handed to a recreated rows file (ext4 reuses numbers)
-exec 9<"$ROWS" 8<"$SEEN" || exit 2
-# a vanished or replaced folder or row file means rows were lost even if every later write worked
-tmp_ok() { [ "$WERR" = 0 ] && [ ! -e "$TMP/werr" ] && [ -n "$TMPID" ] && [ -n "$ROWSID" ] && [ -n "$SEENID" ] && [ -r "$ROWS" ] && [ -r "$SEEN" ] \
-  && [ "$(ls -di "$TMP" 2>/dev/null)" = "$TMPID" ] && [ "$(ls -i "$ROWS" 2>/dev/null)" = "$ROWSID" ] && [ "$(ls -i "$SEEN" 2>/dev/null)" = "$SEENID" ]; }
 
 PRUNE=""; GX=""
 CODE='--include=*.java --include=*.kt --include=*.scala --include=*.groovy --include=*.py --include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx --include=*.go --include=*.rb --include=*.php --include=*.cs --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs --include=*.swift'
@@ -173,7 +193,7 @@ seen() { grep -Fxq -- "$1" "$SEEN"; }
 add() {
   local k; case "$5" in P1) k=1;; P2) k=2;; P3) k=3;; 확인) k=4;; *) k=5;; esac
   case "$7" in 주석|"주석 · "*|테스트·예제|"테스트·예제 · "*) k=$((k+10));; esac  # prefix only: pqlite/rules.py cbom_flags reads the note head, not the excerpt
-  { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$1" "$2" "$3" "$4" "$5" "$6" "$7" >> "$ROWS" && printf '%s\n' "$1" >> "$SEEN"; } || { : > "$TMP/werr"; kill -USR1 "$$"; }
+  { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$1" "$2" "$3" "$4" "$5" "$6" "$7" >> "$ROWS" && printf '%s\n' "$1" >> "$SEEN"; } || lost
 }
 flag_of() {
   local t=${2#"${2%%[![:space:]]*}"} b=${1##*/}; FL=""
@@ -199,7 +219,7 @@ autouse() { case "$(lc "$1")" in
   tls*|ssl*) echo 프로토콜;;
   *) echo 암호화;; esac; }
 
-WEAKPQ='ml[-_]?kem[-_]?512|ml[-_]?dsa[-_]?44|kyber[-_]?512|dilithium[-_]?2([^0-9]|$)|slh[-_]?dsa[-_]?(sha2|shake)[-_]?128|(^|[^a-z0-9])(falcon[-_]?(padded[-_]?)?|fn[-_]?dsa[-_]?)512([^0-9]|$)'
+WEAKPQ='ml[-_]?kem[-_]?512|ml[-_]?dsa[-_]?44|kyber[-_]?512|dilithium[-_]?2([^0-9]|$)|slh[-_]?dsa(parameters)?[-_.]?(pure[-_]?|(sha2[-_]?(224|256|384|512([-_/]?(224|256))?)|sha3[-_]?(224|256|384|512)|shake[-_]?(128|256))[-_]?prehash[-_.]?)?(sha2|shake)[-_]?128|(^|[^a-z0-9])(falcon[-_]?(padded[-_]?)?|fn[-_]?dsa[-_]?)512([^0-9]|$)'
 COMPRE='ml[-_]?dsa[-_]?(44|65|87)[-_](rsa|ecdsa|ed25519|ed448)'
 COMPTH="복합 서명(PQC+고전)"; COMPRP="복합 서명은 허용 여부를 정책으로 정하고 사람이 확인(목표는 ML-DSA-65 단독)"
 verdict() {
@@ -773,8 +793,10 @@ scan_keys() {
   while IFS= read -r f; do flag_of "${f#"$ROOT"/}" ""; scan_store "$f" "${f#"$ROOT"/}" "$FL"; done
 }
 passhint() {
-  local h; h=$( { find "${1%/*}" -maxdepth 1 -type f \( -name '*.pass' -o -name '*.passfile' -o -name '*.password' -o -name '*.pwd' -o -name '*pass*.txt' \) 2>/dev/null
-    find "${1%/*}" -maxdepth 1 -type f \( -name '*.properties' -o -name '*.conf' -o -name '*.yml' -o -name '*.yaml' -o -name '*.env' -o -name '*.ini' -o -name '*.cfg' \) \
+  local h
+  # shellcheck disable=SC2033
+  h=$( { find "${1%/*}" -maxdepth 1 -type f \( -name '*.pass' -o -name '*.passfile' -o -name '*.password' -o -name '*.pwd' -o -name '*pass*.txt' \) 2>/dev/null
+    command find "${1%/*}" -maxdepth 1 -type f \( -name '*.properties' -o -name '*.conf' -o -name '*.yml' -o -name '*.yaml' -o -name '*.env' -o -name '*.ini' -o -name '*.cfg' \) \
       -exec grep -n -i -H -E "^[[:space:]]*[\"']?[A-Za-z0-9_.-]*pass[A-Za-z0-9_.-]*[\"']?[[:space:]]*[:=]" {} + 2>/dev/null |
       sed -n -E "s/^([^:]*:[0-9]+):[[:space:]]*[\"']?([A-Za-z0-9_.-]+).*/\\1 \\2/p"; } |
     awk -v r="$ROOT/" 'index($0, r) == 1 {$0 = substr($0, length(r) + 1)} {printf "%s%s", (NR > 1 ? " · " : ""), $0}')
@@ -815,7 +837,7 @@ scan_store() {  # passwords go in env vars, not argv, so ps cannot show them
 scan_embedded() {
   G $CODE $CFG $NOLOCK -e '[^[:space:]].*-----BEGIN [A-Z0-9 ]+-----' | while IFS= read -r h; do
     local f=${h%%:*} rest=${h#*:} ln r; ln=${rest%%:*}; r=${f#"$ROOT"/}; seen "$r:$ln" && continue
-    printf '%s\n' "$r:$ln" >> "$SEEN" || { : > "$TMP/werr"; kill -USR1 "$$"; }; flag_of "$r" "${rest#*:}"
+    printf '%s\n' "$r:$ln" >> "$SEEN" || lost; flag_of "$r" "${rest#*:}"
     printf '%s\n' "${rest#*:}" | awk '{gsub(/\\r/,""); gsub(/\\n/,"\n"); gsub(/-----BEGIN /,"\n-----BEGIN "); gsub(/-----END [A-Z0-9 ]+-----/,"&\n"); print}' > "$TMP/emb.pem"
     pem_blocks "$TMP/emb.pem" "$r" "$(note "$FL" "문자열 속 PEM")" "$r:$ln"; rm -f "$TMP/emb.pem"
   done
@@ -937,11 +959,11 @@ skip() { SKIP=$((SKIP + ${1:-1})); }
 # ck location algorithm threat priority [note], all substring matches. The algorithm ignores case: root reads the fixture
 # host keys as RSA-3072 and ED25519-256, other users read the .pub files as ssh-rsa.
 ck() {
-  if awk -F'\t' -v l="$1" -v a="$2" -v t="$3" -v p="$4" -v n="${5:-}" 'index($2,l)&&(a==""||index(tolower($4),tolower(a)))&&(t==""||index($5,t))&&(p==""||index($6,p))&&(n==""||index($7" "$8,n)){f=1} END{exit !f}' "$ROWS"
+  if command awk -F'\t' -v l="$1" -v a="$2" -v t="$3" -v p="$4" -v n="${5:-}" 'index($2,l)&&(a==""||index(tolower($4),tolower(a)))&&(t==""||index($5,t))&&(p==""||index($6,p))&&(n==""||index($7" "$8,n)){f=1} END{exit !f}' "$ROWS"
   then PASS=$((PASS+1)); else FAIL=$((FAIL+1)); echo "  FAIL: $*"; fi; }
-none() { if awk -F'\t' -v l="$1" 'index($2,l){f=1} END{exit !f}' "$ROWS"; then FAIL=$((FAIL+1)); echo "  FAIL(오탐): $1"; else PASS=$((PASS+1)); fi; }
+none() { if command awk -F'\t' -v l="$1" 'index($2,l){f=1} END{exit !f}' "$ROWS"; then FAIL=$((FAIL+1)); echo "  FAIL(오탐): $1"; else PASS=$((PASS+1)); fi; }
 nck() {
-  if awk -F'\t' -v l="$1" -v s="$2" 'index($2,l) && index($3" "$4" "$5" "$6" "$7" "$8, s){f=1} END{exit !f}' "$ROWS"; then FAIL=$((FAIL+1)); echo "  FAIL(오판): $1 에 '$2'"; else PASS=$((PASS+1)); fi; }
+  if command awk -F'\t' -v l="$1" -v s="$2" 'index($2,l) && index($3" "$4" "$5" "$6" "$7" "$8, s){f=1} END{exit !f}' "$ROWS"; then FAIL=$((FAIL+1)); echo "  FAIL(오판): $1 에 '$2'"; else PASS=$((PASS+1)); fi; }
 selftest() {
   FIX=$HERE/fixtures; gen_fixtures; local g=$FIX/gen s1 s2="" lo=127.0.0.1: i=0 P1=$((10000 + $$ % 10000 * 2)); local P2=$((P1 + 1)) eps="127.0.0.1:$P1"  # per-PID port pair below the Linux ephemeral range, so parallel runs differ
   [ -s "$g/ca-bundle.pem" ] || while [ $i -lt 12 ]; do cat "$g/rsa-server.crt" >> "$g/ca-bundle.pem"; i=$((i+1)); done
@@ -1081,10 +1103,10 @@ selftest() {
 
 CMD="$0 $*"; TS=$(date +%Y%m%d-%H%M%S); OUT=${OUT:-$HERE/evidence}; mkdir -p "$OUT"
 case "${1:-}" in
-  --selftest) selftest; render "$OUT/cbom-selftest.md" "$OUT/cbom-selftest.csv" "$CMD"; echo "→ $OUT/cbom-selftest.md"; [ $FAIL = 0 ];;
+  --selftest) selftest; render "$OUT/cbom-selftest.md" "$OUT/cbom-selftest.csv" "$CMD"; echo "→ $OUT/cbom-selftest.md"; tmp_ok && [ $FAIL = 0 ];;
   ""|-h|--help) sed -n '2,10p' "$0"; exit 2;;
   *) scan "$@"
-     tmp_ok || { echo "cbom-scan: $TMP changed or a row write failed during the scan; no table written" >&2; exit 2; }
+     tmp_ok || { echo "cbom-scan: $TMP changed or a tool or a row write failed during the scan; no table written" >&2; exit 2; }
      render "$OUT/cbom-$TS.md" "$OUT/cbom-$TS.csv" "$CMD"
      # render ends with a pipeline, so its status says nothing about the sort or the two writes
      n=$(awk '!s[$0]++' "$ROWS" | wc -l | tr -d ' ')

@@ -7,7 +7,9 @@ import stat
 
 from . import allowlist as al
 from . import impl
+from . import names as nametab
 from . import scan as scanmod
+from . import skipdirs
 from . import tlsprobe
 from . import verify
 from .receipt import STATUS_KO
@@ -165,7 +167,7 @@ SCOPE_REASON = "범위 밖(SCOPE=kex, 키 교환만 본다)"
 def in_scope(scope, tool, use):
     if scope == "all":
         return True
-    return bool(KEX_USE.search(use or "")) if tool == "cbom-scan" else use in KEX_KINDS
+    return use in KEX_KINDS if tool == "scan.py" else bool(KEX_USE.search(use or ""))
 
 
 DOCSTRING = re.compile(r"(?m)^([ \t]*)[rRuUbB]?(\"\"\"|\'\'\')[\s\S]*?(?:\2|\Z)")
@@ -173,14 +175,14 @@ CODE_KINDS = (verify.GO, verify.JS, verify.PY, verify.JAVA)
 PQC_TOKEN = re.compile(r"(?i)ml-?kem|ml-?dsa|kyber|dilithium|slh-?dsa|sphincs|falcon|fn[-_]?dsa")
 # A name below category 3 blocks, so it stays a token to look for in the code part.
 WEAK_TOKEN = re.compile(r"(?i)ml[-_]?kem[-_]?512(?![0-9])|ml[-_]?dsa[-_]?44(?![0-9])|kyber[-_]?512(?![0-9])|dilithium[-_]?2(?![0-9])|"
-                        r"slh[-_]?dsa[-_.]?(?:sha2|shake)[-_]?128|(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)512(?![0-9])")
+                        r"slh[-_]?dsa(?:parameters)?[-_.]?(?:pure[-_]?|(?:sha2[-_]?(?:224|256|384|512(?:[-_/]?(?:224|256))?)|sha3[-_]?(?:224|256|384|512)|shake[-_]?(?:128|256))[-_]?prehash[-_.]?)?(?:sha2|shake)[-_]?128|(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)512(?![0-9])")
 
 
 class Lines:
     """트리 파일의 줄(허용 규칙용). 파일마다 한 번만 읽는다."""
 
     def __init__(self, root):
-        self.root, self.cache, self.views = root, {}, {}
+        self.root, self.cache, self.views, self.names = root, {}, {}, None
 
     def code(self, path, line):
         """그 줄의 코드 부분: 언어 토크나이저(pqlite/verify.py)로 주석을 지우고 파이썬 독스트링도 지운 글. Go·JS·TS·Python·Java·Kotlin
@@ -208,6 +210,27 @@ class Lines:
         if lines is None or not (1 <= line <= len(lines)):
             return None
         return lines[line - 1]
+
+    def named(self):
+        """[(path, line, strings)] of the lines on which pqlite/names.py finds something. Comments and test paths are left out."""
+        if self.names is None:
+            self.names = []
+            for path, _, kind in skipdirs.walk(self.root, scanmod.SKIP_RULES)[0]:
+                if kind != "file" or nametab.file_kind(path) is None or scanmod.is_test(path):
+                    continue
+                c_like, new = path.rsplit(".", 1)[-1] in nametab.C_LIKE, path not in self.cache
+                before = len(self.names)
+                for no, text in enumerate(self.all(path) or [], 1):
+                    code = self.code(path, no)
+                    if code is None:
+                        code = nametab.C_COMMENT.sub(" ", text) if c_like else code_part(text)
+                    parts = nametab.texts(path, code)
+                    if parts and nametab.finding(parts):
+                        self.names.append((path, no, parts))
+                if new and len(self.names) == before:  # a large tree does not fit in memory
+                    self.cache.pop(path, None)
+                    self.views.pop(path, None)
+        return self.names
 
 
 # '//', '#' and '<!--' start a comment only at line start or after whitespace or ';', so https:// is not cut.
@@ -490,6 +513,71 @@ def split_loc(loc):
     return (m[1], int(m[2])) if m else (loc, None)
 
 
+NAMES = "names.py"
+HALF_NOTE = "이름표(하이브리드의 고전 성분일 수 있는 이름)"
+
+
+def name_rows(lines, scope, skip=frozenset()):
+    """merge_cbom items for the names on every line (pqlite/names.py) but those in skip. The allow rules of merge_cbom still apply to them."""
+    items = []
+    for path, line, parts in lines.named():
+        got = None if f"{path}:{line}" in skip else nametab.finding(parts, scope == "kex")
+        if got is None:
+            continue
+        found, level, kex, alone = got
+        alg, text, status, reason = ",".join(found), lines.get(path, line), "block", None
+        if level != "weak" and below_floor(alg):
+            reason = FLOOR_REASON
+        elif level != "weak":
+            reason = allow_reason(path, text, alg, lines, line, "서명" if alone else "키교환")
+            reason = reason if reason in LEGACY_REASONS or not alone else None
+            status = "allow" if reason else "block"
+        items.append({"loc": f"{path}:{line}", "tool": NAMES, "use": "키교환" if kex else "서명", "alg": alg,
+                      "threat": CBOM_WEAK_PQC if level == "weak" else "쇼어로 깨짐", "status": status, "reason": reason or "",
+                      "note": "이름표" if alone else HALF_NOTE})
+    return items
+
+
+def drop_covered(items):
+    """Without the name rows that change nothing at their location, so the tables of a tree the other rules already cover stay as they were."""
+    base = {}
+    for it in items:
+        if it["tool"] != NAMES:
+            base.setdefault(it["loc"], []).append(it)
+
+    def adds(it):
+        rows = base.get(it["loc"], ())
+        top = max((RANK[x["status"]] for x in rows), default=0)
+        if it["status"] == "allow" and it["reason"] not in LEGACY_REASONS and not it["reason"].startswith("허용 목록"):
+            return False  # the classical half of a hybrid
+        if RANK[it["status"]] != top:
+            return RANK[it["status"]] > top
+        return it["reason"].startswith("허용 목록") and not any(x["reason"].startswith("허용 목록") for x in rows)
+
+    return [it for it in items if it["tool"] != NAMES or adds(it)]
+
+
+def lift(it, lines):
+    """Turn a block that only a complete post-quantum name caused (names.released) into the post-quantum row it is."""
+    path, line = split_loc(it["loc"])
+    text = lines.get(path, line) if line else None
+    if it["status"] != "block" or it["threat"] not in ("쇼어로 깨짐", scanmod.SHOR) or text is None:
+        return
+    code = lines.code(path, line)
+    if nametab.released(it["alg"], code_part(text) if code is None else code):
+        it["threat"] = "안전(PQC)" if it["tool"] == "cbom-scan" else scanmod.PQC
+        it["status"], it["reason"] = "info", "이름표: 완전한 ML-DSA·SLH-DSA 이름(고전 DSA 아님)"
+
+
+def only_named(items):
+    """Locations that only name rows block."""
+    by = {}
+    for it in items:
+        if it["status"] == "block":
+            by.setdefault(it["loc"], set()).add(it["tool"])
+    return {loc for loc, tools in by.items() if tools == {NAMES}}
+
+
 def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None):
     """두 도구의 행을 같은 꼴로 합치고 행마다 판정(block·review·allow·comment·check·scope·info)을 단다.
     scope가 kex면 키 교환이 아닌 행의 block·allow·check를 scope(범위 밖)로 내린다. 남은 block 중 하이브리드 결합이면 allow,
@@ -545,6 +633,9 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         items.append({"loc": loc, "tool": "scan.py", "use": r.kind, "alg": r.algorithm, "threat": r.threat,
                       "status": status, "reason": reason or "", "note": r.detail})
     for it in items:
+        lift(it, lines)
+    items += name_rows(lines, scope, {it["loc"] for it in items if it["tool"] == "cbom-scan" and cbom_flags(it["note"])})
+    for it in items:
         if it["status"] in ("block", "allow", "check") and not in_scope(scope, it["tool"], it["use"]):
             it["status"], it["reason"] = "scope", SCOPE_REASON + (f" · {it['reason']}" if it["reason"] else "")
     for it in items:
@@ -567,12 +658,13 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                     it["reason"] = f"{head}: {e['why'][:140]}"
                     e["allowed"].append(it["loc"])
             continue
-        if it["use"] != "base-image" and it["use"] not in SIG_USES and hybrid_ok(lines, path, line, text, it["alg"]):
+        alone = it["tool"] == NAMES and it["note"] != HALF_NOTE
+        if it["use"] != "base-image" and it["use"] not in SIG_USES and not alone and hybrid_ok(lines, path, line, text, it["alg"]):
             it["status"], it["reason"] = "allow", HYBRID_REASON
             continue
         e = allow.match(path, line) if allow is not None else None
         if e is None:
-            imp = import_cover(lines, path, line, text, allow, it["use"] not in SIG_USES and not SECP256K1.search(it["alg"])) \
+            imp = import_cover(lines, path, line, text, allow, not alone and it["use"] not in SIG_USES and not SECP256K1.search(it["alg"])) \
                 if it["use"] != "base-image" else None
             if imp is None:
                 continue
@@ -592,6 +684,7 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         else:
             it["status"], it["reason"] = "allow", f"{head}: {e['why'][:140]}"
             e["allowed"].append(it["loc"])
+    items = drop_covered(items)
     for it in items:
         if it["status"] == "info" and it["threat"] in (scanmod.PQC, "안전(PQC)") and not it["reason"]:
             path, line = split_loc(it["loc"])
@@ -601,9 +694,10 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                 it["reason"] = f"{PQPQ_REASON}: {' + '.join(fams)}"
     by_loc = {}
     for it in items:
-        by_loc.setdefault(it["loc"], set()).add(it["tool"])
+        if it["tool"] != NAMES:
+            by_loc.setdefault(it["loc"], set()).add(it["tool"])
     for it in items:
-        it["source"] = "둘 다(같은 위치)" if len(by_loc[it["loc"]]) == 2 else it["tool"]
+        it["source"] = "이름표" if it["tool"] == NAMES else "둘 다(같은 위치)" if len(by_loc[it["loc"]]) == 2 else it["tool"]
     traced = {}
     for r in scan_rows:
         if r.threat in (scanmod.PQC, scanmod.WEAK_PQC, scanmod.SHOR, scanmod.COMPOSITE) and ("(상수)" in r.detail or "(변수 추적)" in r.detail):
@@ -776,7 +870,7 @@ def expect_count(jf, ids):
 EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)768(?![A-Za-z0-9_]))",
              "E-MLKEM1024": r"(?i)ml[-_]?kem[-_]?1024|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)1024(?![A-Za-z0-9_]))",
              "E-MLDSA65": r"(?i)ml[-_]?dsa[-_]?65", "E-MLDSA87": r"(?i)ml[-_]?dsa[-_]?87",
-             "E-SLHDSA": r"(?i)slh[-_]?dsa[-_.]?(sha2|shake)[-_]?(192|256)",
+             "E-SLHDSA": r"(?i)slh[-_]?dsa(?:parameters)?[-_.]?(?:(?:pure[-_]?)?(?:sha2|shake)[-_]?(?:192|256(?![-_]?preh))|(?:sha2[-_]?(?:224|256|384|512(?:[-_/]?(?:224|256))?)|sha3[-_]?(?:224|256|384|512)|shake[-_]?256)[-_]?prehash[-_.]?(?:sha2|shake)[-_]?(?:192|256)[sf])",
              "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])",
              "E-FNDSA1024": r"(?ai)(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)1024(?![0-9a-z])",
              "E-HBS": r"(?ai)(?<![a-z0-9])(?:xmss[-_](?:sha2|shake256)[-_](?:10|16|20)[-_](?:192|256)|"
@@ -872,9 +966,12 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     common = len(o_paths & f_paths)
     orig_code = (sum(v["code"] for v in java_rec["orig"]["families"].values())
                  if java_rec["orig"] and not kex else 0)
-    basis = co["blocking"] + orig_code + len(t_results)
+    # Names alone do not show that the tool sees this service's crypto, so they do not turn an undecided input into a decided one.
+    named = len(only_named(cbom_items["orig"]))
+    basis = co["blocking"] - named + orig_code + len(t_results)
     vanished = sorted({split_loc(it["loc"])[0] for it in cbom_items["orig"] if it["status"] == "block"} & (o_paths - f_paths))
     in_act = (f"공통 파일 {common}/{len(o_paths)} · 원본 막는 위치 {co['blocking']}"
+              + (f"(이름표로만 찾은 {named}곳은 근거로 안 셈)" if named else "")
               + ("" if kex else f" · 원본 공개키 code {orig_code}") + f" · TLS 실측 대상 {len(t_results)}")
     single = getattr(params, "mode", "pair") == "check"
     if single:

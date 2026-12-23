@@ -12,9 +12,10 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-COPY = ("prove.sh", "prove.py", "pqlite", "scan", "src", "tests", "tools", "examples", "CHANGELOG.md")
+COPY = ("prove.sh", "prove.py", "pqlite", "scan", "src", "tests", "tools", "examples", "guide", "schemas", "CHANGELOG.md")
 TESTS = ("test_rules", "test_rule_sync", "test_testpaths")
 RECEIPT_TESTS = ("test_receipt", "test_evidence_strict", "test_golden")
+NAME_TESTS = ("test_names", "test_blocked_before")
 MUTANTS = [
     ("m01", "scan/residue.sh", "|[Bb][Rr][Aa][Ii][Nn][Pp][Oo][Oo][Ll]|", "|", "G-CURVE 에서 brainpool 대안 삭제"),
     ("m02", "scan/residue.sh", '|ssh-dss|ElGamal|ECIES@@', '|ssh-dss@@', "G-DH-DSA 에서 ElGamal·ECIES 삭제"),
@@ -115,6 +116,16 @@ MUTANTS = [
      '        if False:', 'a-cbom 과 cbom.fixed.blocking 어긋남을 놓치게', RECEIPT_TESTS),
     ('m65', 'pqlite/receipt.py', '    if fv not in reads:',
      '    if False:', '읽지 못하는 증적 형식을 받게', RECEIPT_TESTS + ("test_versioning.FormatTwo",)),
+    ("n01", "pqlite/rules.py", 'basis = co["blocking"] - named + orig_code', 'basis = co["blocking"] + orig_code', "이름표로만 찾은 원본 줄을 판정 근거로 셈", NAME_TESTS),
+    ("n02", "pqlite/rules.py", "reason = reason if reason in LEGACY_REASONS or not alone else None", "pass", "서명·DH 이름에 같은 줄 ML-KEM 허용을 줌", NAME_TESTS),
+    ("n03", "pqlite/rules.py", "and not alone and hybrid_ok(", "and hybrid_ok(", "서명·DH 이름에 하이브리드 허용을 줌", NAME_TESTS),
+    ("n04", "pqlite/rules.py", 'if it["status"] != "block" or it["threat"] not in ("쇼어로 깨짐", scanmod.SHOR) or text is None:', 'if text is None:',
+     "보안레벨 3 미만 막음도 이름표로 풂", NAME_TESTS),
+    ("n05", "pqlite/names.py", 'r"(?i)ml_dsa_(?:65|87)|slh', 'r"(?i)ml_dsa_(?:44|65|87)|slh', "푸는 목록에 ml_dsa_44 추가", NAME_TESTS),
+    ("n06", "pqlite/names.py", "return not CLASSICAL_HINT.search(left)", "return True", "같은 줄에 고전 이름이 남아도 풂", NAME_TESTS),
+    ("n07", "pqlite/names.py", 'FORMAT.sub("q0q", ESCAPE.sub(" ", text))', 'ESCAPE.sub(" ", text)', "%dh 를 DH 로 읽음", NAME_TESTS),
+    ("n08", "pqlite/names.py", "and len(n) == 2) >= 3", "and len(n) == 2) >= 99", "두 글자 목록의 DH 를 DH 로 읽음", NAME_TESTS),
+    ("n09", "pqlite/names.py", "(?:ec)?kcdsa|", "", "이름표에서 KCDSA 삭제", NAME_TESTS),
 ]
 
 

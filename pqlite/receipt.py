@@ -1707,6 +1707,9 @@ def _tool_at_least(r, want):
     return bool(m) and tuple(int(x) for x in m.groups()) >= want
 
 
+NAMES_ONLY = ("이름표에 있는 알고리즘만 확인했다(목록과 놓치는 것)",
+              "Only the algorithms in the name table were checked (list and what it misses)")
+NAMES_ONLY_SINCE = (0, 16, 0)
 CHECK_MEANING = (
     ("a-input", "the two trees look like the same service before and after, and the original has something to migrate"),
     ("a-cbom", "the converted tree's CBOM has no blocking classical location"),
@@ -2195,6 +2198,13 @@ def _strict_params(r):
         ("FAIL_ON_REVIEW", int(bool(p.get("fail_on_review")))), ("REQUIRE_RESOLVED", int(bool(p.get("require_resolved"))))))
 
 
+def _names_only(r):
+    """통과한 증적에 붙는 한 줄(0.16.0 부터): 판정이 이름표에 있는 알고리즘까지만 말한다."""
+    if r["verdict"] != "pass" or not _tool_at_least(r, NAMES_ONLY_SINCE):
+        return ""
+    return f'<p>{NAMES_ONLY[0]}: guide/names.md<br><span lang="en">{NAMES_ONLY[1]}: guide/names.md</span></p>'
+
+
 def _how_to_read(r):
     """0.7.0 부터 쓴 증적: 영어로 읽는 법(검사 뜻, 상태 낱말, 검토 필요가 남은 통과의 뜻). 그 전 판에는 그리지 않는다."""
     if not _tool_at_least(r, (0, 7, 0)):
@@ -2239,7 +2249,7 @@ def render_html(r):
 <div><div class="muted">매개변수</div>CLASSIC={_e(r['params']['classic'])} · EXPECT={_e(','.join(r['params']['expect']) or '없음')} · SCOPE={_e(r['params'].get('scope', 'all'))} · TLS={_e(r['params']['tls_via'])}{_strict_params(r)}</div>
 {basis}</div>{_how_to_read(r)}<p><span class="muted">receipt_id</span><br>{_short(r['receipt_id'])}</p>
 <p class="muted">{_e(r['note'])}</p><pre>{w['verify']}</pre>
-<p class="muted">판정은 아래 도구 출력과 종료 코드에서만 나온다. {w['app']}</p></section>"""]
+<p class="muted">판정은 아래 도구 출력과 종료 코드에서만 나온다. {w['app']}</p>{_names_only(r)}</section>"""]
     parts += body_sections(r)
     ch = r["changed"]
     parts.append(f"<h2>바뀐 파일</h2><section><p>추가 {_num(len(ch['added']))} · 삭제 {_num(len(ch['removed']))} · 수정 {_num(len(ch['modified']))} · "

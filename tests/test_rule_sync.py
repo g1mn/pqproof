@@ -23,7 +23,7 @@ try:
 except ImportError:
     sys.path.insert(0, str(PROOF / "src"))
 import prove  # noqa: E402
-from pqlite import rules  # noqa: E402
+from pqlite import cdx, rules  # noqa: E402
 import rulesrc  # noqa: E402
 from pqlite import receipt as rc  # noqa: E402
 from pqlite import scan as scanmod  # noqa: E402
@@ -66,7 +66,10 @@ class ResidueAndProve(unittest.TestCase):
         samples = ["ML-KEM-768", "mlkem768", "ML_KEM_1024", "ml-dsa-65", "MLDSA87", "SMAUG-T3", "NTRU+576", "ntruplus", "HAETAE3",
                    "AIMer128f", "disclaimer", "ML-KEM-512", "MLDSA44", "SLH-DSA-SHA2-192s", "slh_dsa_shake_256f",
                    "SLHDSA-SHA2-256s", "SLH-DSA-SHA2-128s", "SPHINCS+-SHA2-192s-simple", "SLH-DSA",
-                   "SLHDSA_SHA2_192s", "slhdsa.SHA2_192s", "slhdsa.SHAKE_256f", "slhdsa.SHA2_128s",
+                   "SLHDSA_SHA2_192s", "slh_dsa_pure_sha2_192s", "slh_dsa_sha2_256_prehash_sha2_128f", "slh_dsa_shake_128_prehash_sha2_192s",
+                   "slh_dsa_verify_prehash_sha2_256", "slh_dsa_sha2_128_prefix", "SLH-DSA-SHA2-128s-prehash-SHA2-256",
+                   "slh_dsa_sha2_192s_prehash_shake_128", "slh_dsa_sha2_256_PRIVATE", "slh_dsa_shake_128_prehash_x",
+                   "SLHDSAParameters.sha2_192f", "SLH-DSA-SHA2-192", "slhdsa.SHA2_192s", "slhdsa.SHAKE_256f", "slhdsa.SHA2_128s",
                    "mlkem.GenerateKey768", "*mlkem.EncapsulationKey768", "mlkem.NewDecapsulationKey1024", "generatekey768", "GenerateKey512",
                    "GenerateKey1024()", "rsaGenerateKey1024", "mlkem.EncapsulationKey768Old", "km.GenerateKey768()",
                    "stdmlkem.GenerateKey768()", "x.mlkem.GenerateKey768()", "mlkem.NewGenerateKey768()", "(*mlkem.DecapsulationKey768)", "mlkem . GenerateKey768()",
@@ -340,6 +343,10 @@ class SkipDirs(unittest.TestCase):
         texts = [part.search((PROOF / "scan" / n).read_text(encoding="utf-8")) for n in ("residue.sh", "cbom-scan.sh")]
         self.assertTrue(all(texts))
         self.assertEqual(texts[0][0], texts[1][0])
+        tools = re.compile(r"(?s)# --- tools start.*?# --- tools end")
+        guards = [tools.search((PROOF / "scan" / n).read_text(encoding="utf-8")) for n in ("residue.sh", "cbom-scan.sh")]
+        self.assertTrue(all(guards))
+        self.assertEqual(guards[0][0], guards[1][0], "the tool guard of scan/residue.sh and scan/cbom-scan.sh differs: change both")
 
     def test_bad_list_is_a_usage_error(self):
         bad = os.path.join(self.tmp, "bad-skip")
@@ -350,6 +357,72 @@ class SkipDirs(unittest.TestCase):
             r = subprocess.run(["bash", str(PROOF / "scan" / script), self.root], capture_output=True, text=True,
                                env=dict(os.environ, SKIP_DIRS=bad, OUT=os.path.join(self.tmp, "o-" + script)))
             self.assertEqual(r.returncode, 2, (script, r.stdout[-500:], r.stderr[-500:]))
+
+
+class SlhDsaLibraryNames(unittest.TestCase):
+    """liboqs puts "pure" or the pre-hash name before the parameter set, Bouncy Castle's lightweight API a class name.
+
+    A pre-hash name carries two levels (slh_dsa_sha2_256_prehash_sha2_128f): the last one is the parameter set.
+    """
+    PREHASH = ("sha2_224", "sha2_256", "sha2_384", "sha2_512", "sha2_512_224", "sha2_512_256", "sha3_224", "sha3_256",
+               "sha3_384", "sha3_512", "shake_128", "shake_256")
+
+    def names(self):
+        quals = ["slh_dsa_pure_"] + [f"slh_dsa_{h}_prehash_" for h in self.PREHASH]
+        for fam in ("sha2", "shake"):
+            for level in ("128", "192", "256"):
+                for speed in "sf":
+                    tail = f"{fam}_{level}{speed}"
+                    for q in quals:
+                        yield "OQS_SIG_alg_" + q + tail, level
+                        yield (q + tail).upper(), level
+                        yield "Algorithm::" + "".join(p.capitalize() for p in (q + tail).split("_")), level
+                    yield "SLHDSAParameters." + tail, level
+
+    def test_every_reader_takes_the_parameter_set(self):
+        names = list(self.names())
+        text = [n for n, _ in names]
+        residue = {r["id"]: r["re"] for r in rulesrc.residue_rules()}
+        weakpq = re.search(r"^WEAKPQ='(.*)'$", (PROOF / "scan" / "cbom-scan.sh").read_text(encoding="utf-8"), re.M)[1]
+
+        def grep(pattern, lines):
+            out = subprocess.run(["grep", "-nE", pattern], input="\n".join(lines) + "\n", capture_output=True, text=True).stdout
+            return {int(x.split(":", 1)[0]) - 1 for x in out.splitlines()}
+        strong, weak = grep(residue["E-SLHDSA"], text), grep(residue["G-WEAK-PQC"], text)
+        cbom = grep(weakpq, [n.lower() for n in text])
+        for i, (name, level) in enumerate(names):
+            # SHAKE-128 as the pre-hash keeps blocking, whatever the parameter set
+            low = level == "128" or "shake128prehash" in name.lower().replace("_", "")
+            strong_set = not low
+            with self.subTest(name=name):
+                self.assertEqual((i in strong, i in weak, i in cbom), (strong_set, low, low), "residue.sh E-SLHDSA, G-WEAK-PQC, cbom-scan.sh WEAKPQ")
+                self.assertEqual((bool(re.search(rules.EXPECT_RE["E-SLHDSA"], name)), bool(rules.WEAK_TOKEN.search(name))), (strong_set, low))
+                got = scanmod._classify(name)
+                self.assertEqual((got[1], f"SLH-DSA-{'128' if low else level}" in got[3]), ("weak-pqc" if low else "pqc", True), got)
+
+    def test_a_hash_alone_is_not_a_parameter_set(self):
+        weak, strong = rules.WEAK_TOKEN, re.compile(rules.EXPECT_RE["E-SLHDSA"])
+        rows = (("slh_dsa_verify_prehash_sha2_256", (False, False)), ("slh_dsa_verify_prehash_shake_128", (False, False)),
+                ("slh_dsa_sha2_256_prehash", (False, False)), ("slh_dsa_shake_128_prehash", (True, False)), ("slh_dsa_shake_128_prehash_sign", (True, False)),
+                ("slh_dsa_shake_128_prehash_sha2_256", (True, False)), ("SlhDsaSha2256PrehashSha2128f", (True, False)),
+                ("slh_dsa_sha2_128_prefix", (True, False)), ("slh_dsa_sha2_128_prehash_sha2_256", (True, False)),
+                ("SLH-DSA-SHA2-128s-prehash-SHA2-256", (True, False)), ("slh_dsa_sha2_192s_prehash_shake_128", (False, True)),
+                ("slh_dsa_sha2_256_PRIVATE", (False, True)), ("slh_dsa_sha2_256_prehash_sha2_192", (False, False)),
+                ("SLH-DSA-SHA2-512/256-prehash-SHA2-128f", (True, False)), ("SLH-DSA-SHA2-512/256-prehash-SHA2-192s", (False, True)), ("slh_dsa_sha2_256_prehash.sha2_192s", (False, True)), ("slh_dsa_sha2_256_prehash.sha2_128f", (True, False)))
+        residue = {r["id"]: r["re"] for r in rulesrc.residue_rules()}
+        shell = [subprocess.run(["grep", "-nE", residue[k]], input="\n".join(n for n, _ in rows) + "\n", capture_output=True, text=True).stdout.splitlines()
+                 for k in ("G-WEAK-PQC", "E-SLHDSA")]
+        weak_sh, strong_sh = ({int(x.split(":", 1)[0]) for x in out} for out in shell)
+        for i, (name, want) in enumerate(rows, 1):
+            with self.subTest(name=name):
+                self.assertEqual((bool(weak.search(name)), bool(strong.search(name))), want)
+                self.assertEqual((i in weak_sh, i in strong_sh), want, "residue.sh")
+        self.assertEqual(scanmod._classify("slh_dsa_sha2_256_prehash")[3], "양자내성")
+
+    def test_cyclonedx_names_the_parameter_set(self):
+        for name, want in (("SLH_DSA_SHA2_256_PREHASH_SHA2_128F", "SLH-DSA-SHA2-128f"), ("SLH_DSA_PURE_SHAKE_192S", "SLH-DSA-SHAKE-192s"), ("SLH_DSA_SHA3_256_PREHASH_SHA2_192S", "SLH-DSA-SHA2-192s"),
+                           ("SLHDSAParameters.sha2_256s", "SLH-DSA-SHA2-256s"), ("SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-128s")):
+            self.assertEqual(cdx.classify(name, "")[0], want)
 
 
 if __name__ == "__main__":

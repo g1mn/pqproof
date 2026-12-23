@@ -8,12 +8,33 @@ case "$ROOT" in /*) ;; *) ROOT=$(cd "$ROOT" && pwd) ;; esac  # absolute, so awk 
 HERE=$(cd "$(dirname "$0")" && pwd)
 TESTRE_FILE=${TEST_PATHS:-$HERE/test-paths.ere}
 SKIP_FILE=${SKIP_DIRS:-$HERE/skip-dirs}
+TMPD=$(mktemp -d "${TMPDIR:-/tmp}/residue.XXXXXX") || exit 2
+trap 'rm -f "$TMPD"/* 2>/dev/null; rmdir "$TMPD" 2>/dev/null' EXIT
+LOST=0; trap 'LOST=1' USR1
+lost() { : > "$TMPD/werr"; kill -USR1 "$$"; }
+# --- tools start
+# A tool that crashed must not read as "nothing found": every call below goes through here, and lost() leaves the run undecided.
+# 141 is no crash: a later head or grep -q closed the pipe. An unreadable name is no crash either: prove.py refuses such a tree itself.
+denied() {
+  local e l; e=$(LC_ALL=C command "$@" 2>&1 >/dev/null </dev/null); [ -n "$e" ] || return 1
+  while IFS= read -r l; do case "$l" in *"Permission denied"|*"Operation not permitted") ;; *) return 1;; esac; done <<< "$e"
+}
+ended() { case "$1" in 0|141) ;; *) lost;; esac; return "$1"; }
+grep() { command grep "$@"; local s=$?; case $s in 0|1|141) ;; 2) denied grep "$@" || lost;; *) lost;; esac; return $s; }
+find() { command find "$@"; local s=$?; case $s in 0) ;; 1) denied find "$@" || lost;; *) lost;; esac; return $s; }
+awk() { command awk "$@"; ended $?; }
+sed() { command sed "$@"; ended $?; }
+sort() { command sort "$@"; ended $?; }
+tr() { command tr "$@"; ended $?; }
+cut() { command cut "$@"; ended $?; }
+head() { command head "$@"; ended $?; }
+tail() { command tail "$@"; ended $?; }
+wc() { command wc "$@"; ended $?; }
+# --- tools end
 RES_TESTRE=$(grep -v -e '^#' -e '^[[:space:]]*$' "$TESTRE_FILE" 2>/dev/null | sed -n 1p)
 RES_MAINRE=$(grep -v -e '^#' -e '^[[:space:]]*$' "$TESTRE_FILE" 2>/dev/null | sed -n 2p)
 [ -n "$RES_TESTRE" ] || { echo "시험 경로 목록 없음: $TESTRE_FILE (TEST_PATHS=<파일>로 준다)" >&2; exit 2; }
 [ -r "$SKIP_FILE" ] || { echo "건너뛰는 폴더 목록 없음: $SKIP_FILE (SKIP_DIRS=<파일>로 준다)" >&2; exit 2; }
-TMPD=$(mktemp -d "${TMPDIR:-/tmp}/residue.XXXXXX") || exit 2
-trap 'rm -f "$TMPD"/* 2>/dev/null; rmdir "$TMPD" 2>/dev/null' EXIT
 # --- skip-dirs (scan/skip-dirs) start
 skip_load() {
   local k v n
@@ -80,13 +101,13 @@ GEN@@G-EDDSA@@-@@*@@Ed25519|Ed448|EdDSA|Curve25519|(^|[^A-Za-z0-9])(ed25519|ed44
 GEN@@G-X25519@@-@@*@@X25519|X448|XDH|ECDH|KeyAgreement|(^|[^A-Za-z0-9])(x25519|x448|ecdh)@@X25519/ECDH 단독(같은 줄 ML-KEM 이면 하이브리드 허용)@@[Mm][Ll][-_]?[Kk][Ee][Mm]
 GEN@@G-DH-DSA@@-@@*@@[Dd]iffie-?[Hh]ellman|"DH"|"DHE"|"DSA"|'(DH|DHE|DSA|dh|dhe|dsa)'|"(dh|dhe|dsa)"|[Kk][Cc][-_]?[Dd][Ss][Aa]|1\.2\.410\.200004\.1\.(1|8|9|21)([^0-9]|$)|1\.2\.410\.200004\.1\.100\.(2\.1|4\.)|1\.0\.14888\.3\.0\.(2|5)([^0-9]|$)|ssh-dss|ElGamal|ECIES@@DH·DSA·KCDSA·ElGamal(diffie-hellman·ssh-dss·작은따옴표 'dh', KCDSA·EC-KCDSA 이름과 OID 포함)
 GEN@@G-AES128@@-@@*@@AES-?128|AES_128|[Aa]es-?128|\.init\(128\)@@AES-128(보안레벨 1)
-GEN@@G-WEAK-PQC@@-@@*@@[Mm][Ll][-_]?[Kk][Ee][Mm][-_]?512|[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?44|[Kk][Yy][Bb][Ee][Rr][-_]?512|[Dd][Ii][Ll][Ii][Tt][Hh][Ii][Uu][Mm][-_]?2([^0-9]|$)|[Ss][Ll][Hh][-_]?[Dd][Ss][Aa][-_.]?([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee])[-_]?128|(^|[^A-Za-z0-9])([Ff][Aa][Ll][Cc][Oo][Nn][-_]?([Pp][Aa][Dd][Dd][Ee][Dd][-_]?)?|[Ff][Nn][-_]?[Dd][Ss][Aa][-_]?)512([^0-9]|$)@@보안레벨 3 미만 PQC(대소문자·구분자 무관, SLH-DSA 128 은 규칙 묶음 4, Falcon-512(padded 포함)·FN-DSA-512 는 규칙 묶음 14)
+GEN@@G-WEAK-PQC@@-@@*@@[Mm][Ll][-_]?[Kk][Ee][Mm][-_]?512|[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?44|[Kk][Yy][Bb][Ee][Rr][-_]?512|[Dd][Ii][Ll][Ii][Tt][Hh][Ii][Uu][Mm][-_]?2([^0-9]|$)|[Ss][Ll][Hh][-_]?[Dd][Ss][Aa]([Pp][Aa][Rr][Aa][Mm][Ee][Tt][Ee][Rr][Ss])?[-_.]?([Pp][Uu][Rr][Ee][-_]?|([Ss][Hh][Aa]2[-_]?(224|256|384|512([-_/]?(224|256))?)|[Ss][Hh][Aa]3[-_]?(224|256|384|512)|[Ss][Hh][Aa][Kk][Ee][-_]?(128|256))[-_]?[Pp][Rr][Ee][Hh][Aa][Ss][Hh][-_.]?)?([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee])[-_]?128|(^|[^A-Za-z0-9])([Ff][Aa][Ll][Cc][Oo][Nn][-_]?([Pp][Aa][Dd][Dd][Ee][Dd][-_]?)?|[Ff][Nn][-_]?[Dd][Ss][Aa][-_]?)512([^0-9]|$)@@보안레벨 3 미만 PQC(대소문자·구분자 무관, SLH-DSA 128 은 규칙 묶음 4, Falcon-512(padded 포함)·FN-DSA-512 는 규칙 묶음 14)
 LWRITE@@LW-legacy-write@@-@@*@@ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair|Files\.(write|writeString|move|copy)@@Legacy*.java 는 읽기·검증 전용이어야 함
 EXPECT@@E-MLKEM768@@kem@@*@@[Mm][Ll][-_]?[Kk][Ee][Mm][-_]?768|(^|[^A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)768([^A-Za-z0-9_]|$)@@ML-KEM-768 사용(대소문자·구분자 무관, Go crypto/mlkem 의 mlkem.*768 이름, 별칭·점 가져오기는 못 셈)
 EXPECT@@E-MLKEM1024@@kem@@*@@[Mm][Ll][-_]?[Kk][Ee][Mm][-_]?1024|(^|[^A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)1024([^A-Za-z0-9_]|$)@@ML-KEM-1024 사용(보안레벨 5, Go crypto/mlkem 의 mlkem.*1024 이름, 별칭·점 가져오기는 못 셈)
 EXPECT@@E-MLDSA65@@sig@@*@@[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?65@@ML-DSA-65 사용(대소문자·구분자 무관)
 EXPECT@@E-MLDSA87@@sig@@*@@[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?87@@ML-DSA-87 사용(보안레벨 5)
-EXPECT@@E-SLHDSA@@sig@@*@@[Ss][Ll][Hh][-_]?[Dd][Ss][Aa][-_.]?([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee])[-_]?(192|256)@@SLH-DSA 192·256 사용(FIPS 205, 보안레벨 3·5, 해시 이름이 붙은 FIPS 205 이름만. SPHINCS+ 는 세지 않음)
+EXPECT@@E-SLHDSA@@sig@@*@@[Ss][Ll][Hh][-_]?[Dd][Ss][Aa]([Pp][Aa][Rr][Aa][Mm][Ee][Tt][Ee][Rr][Ss])?[-_.]?(([Pp][Uu][Rr][Ee][-_]?)?([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee])[-_]?(192|256([^-_Pp]|[Pp]([^Rr]|[Rr]([^Ee]|[Ee]([^Hh]|$)|$)|$)|[-_]([^Pp]|[Pp]([^Rr]|[Rr]([^Ee]|[Ee]([^Hh]|$)|$)|$)|$)|$))|([Ss][Hh][Aa]2[-_]?(224|256|384|512([-_/]?(224|256))?)|[Ss][Hh][Aa]3[-_]?(224|256|384|512)|[Ss][Hh][Aa][Kk][Ee][-_]?256)[-_]?[Pp][Rr][Ee][Hh][Aa][Ss][Hh][-_.]?([Ss][Hh][Aa]2|[Ss][Hh][Aa][Kk][Ee])[-_]?(192|256)[SsFf])@@SLH-DSA 192·256 사용(FIPS 205, 보안레벨 3·5, 해시 이름이 붙은 FIPS 205 이름만. SPHINCS+ 는 세지 않음)
 EXPECT@@E-KPQC-KEM@@kpqc-kem@@*@@[Ss][Mm][Aa][Uu][Gg]-?[Tt]|NTRU\+|[Nn][Tt][Rr][Uu]_?[Pp][Ll][Uu][Ss]@@KpqC KEM 사용(SMAUG-T·NTRU+, 국내 표준, NIST 비승인)
 EXPECT@@E-KPQC-SIG@@kpqc-sig@@*@@[Hh][Aa][Ee][Tt][Aa][Ee]|(^|[^A-Za-z])(AIMer|AIMER|aimer)([^a-z]|$)@@KpqC 서명 사용(HAETAE·AIMer, 국내 표준, NIST 비승인)
 EXPECT@@E-FNDSA1024@@fndsa-sig@@*@@(^|[^A-Za-z0-9])([Ff][Aa][Ll][Cc][Oo][Nn][-_]?([Pp][Aa][Dd][Dd][Ee][Dd][-_]?)?|[Ff][Nn][-_]?[Dd][Ss][Aa][-_]?)1024([^0-9A-Za-z]|$)@@FN-DSA-1024·Falcon-1024 이름(보안레벨 5, FIPS 206 은 아직 나오지 않았다. PROFILE=chain 만 센다)
@@ -121,7 +142,7 @@ done < <(find_files)
 
 echo "== residue $ROOT  ($(date '+%F %T %Z'))"
 echo "INFO 검사 파일 ${#FILES[@]}개 · 건너뛴 키·DB·비밀 모양 파일 ${SKIP}개(내용 미열람)${SKIPN:+:$SKIPN}"
-LC=$(grep -rnE '[Ll]egacy[A-Z][A-Za-z]*\(' "$ROOT/src" 2>/dev/null | grep -v '^Binary' | sed "s#^$ROOT/##" | head -20)
+LC=$([ ! -d "$ROOT/src" ] || grep -rnE '[Ll]egacy[A-Z][A-Za-z]*\(' "$ROOT/src" 2>/dev/null | grep -v '^Binary' | sed "s#^$ROOT/##" | head -20)
 if [ -n "$LC" ]; then echo "INFO 레거시 호출처(쓰기 경로에서 부르면 안 됨, 사람이 확인):"; echo "$LC" | sed 's/^/      /'; else echo "INFO 레거시 호출처 없음"; fi
 [ ${#FILES[@]} -gt 0 ] || { echo "검사할 파일 없음"; exit 2; }
 printf '%s\n' "${FILES[@]}" > "$TMPD/files" || exit 2
@@ -168,7 +189,8 @@ function mask(s,   w, v, k, b, t) {
   return MS_S
 }'
 # --- mask end
-LC_ALL=C awk -v RES_LIST="$TMPD/files" -v NLIST="${#FILES[@]}" "$MASKFN"'
+[ "$LOST" = 0 ] && [ ! -e "$TMPD/werr" ] || { echo "residue: a tool failed while the files were listed; nothing was judged" >&2; exit 2; }
+LC_ALL=C command awk -v RES_LIST="$TMPD/files" -v NLIST="${#FILES[@]}" "$MASKFN"'
 function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t\r]+$/, "", s); return s }
 function short(s) { s = trim(s); if (length(s) > 150) s = substr(s, 1, 147) "..."; return s }
 # roff or mdoc source, a formatted page (NAME(section) header), or ronn source (name(section) -- title); same test as MANHEAD in cbom-scan.sh

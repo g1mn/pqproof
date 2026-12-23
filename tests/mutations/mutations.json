@@ -1465,6 +1465,147 @@
    }
   },
   {
+   "id": "m30c-slhdsa-prehash-128",
+   "title": "liboqs pre-hash name: the parameter set is 128, the 256 is only the hash, so c-expect, c-classic and a-cbom fail (ruleset 15)",
+   "title_ko": "liboqs pre-hash 이름: 매개변수는 128 이고 256 은 해시라 c-expect·c-classic·a-cbom 실패(규칙 묶음 15)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"SLH_DSA_SHA2_256_PREHASH_SHA2_128F\""
+    },
+    {
+     "op": "replace",
+     "file": "tools/sign_manifest.py",
+     "find": "mldsa.MLDSA65PrivateKey.generate()",
+     "replace": "slh_dsa_sha2_256_prehash_sha2_128f.generate()"
+    }
+   ],
+   "expect": {
+    "exit": 1,
+    "verdict": "fail",
+    "checks": {
+     "c-expect": "fail",
+     "c-classic": "fail",
+     "a-cbom": "fail"
+    }
+   }
+  },
+  {
+   "id": "m30d-slhdsa-pure-192",
+   "title": "liboqs pure name with a 192 parameter set is an expected signature (ruleset 15)",
+   "title_ko": "liboqs pure 이름의 192 매개변수는 기대 서명으로 셈(규칙 묶음 15)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"SLH_DSA_PURE_SHA2_192S\""
+    },
+    {
+     "op": "replace",
+     "file": "tools/sign_manifest.py",
+     "find": "mldsa.MLDSA65PrivateKey.generate()",
+     "replace": "slh_dsa_pure_sha2_192s.generate()"
+    }
+   ],
+   "expect": {
+    "exit": 0,
+    "verdict": "pass",
+    "checks": {
+     "c-expect": "pass",
+     "c-classic": "pass"
+    },
+    "min": {
+     "java.fixed.expect.E-SLHDSA": 1
+    }
+   },
+   "sarif": {
+    "absent": [
+     "c-expect"
+    ]
+   }
+  },
+  {
+   "id": "m30e-dsa-after-one-character",
+   "title": "A classical DSA name one character after a post-quantum name is still listed, so a-cbom fails (ruleset 15)",
+   "title_ko": "양자내성 이름 바로 뒤에 한 글자를 두고 붙은 DSA 도 목록에 올라 a-cbom 실패(규칙 묶음 15)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"ML-DSA-65,DSA\""
+    }
+   ],
+   "expect": {
+    "exit": 1,
+    "verdict": "fail",
+    "checks": {
+     "a-cbom": "fail",
+     "c-expect": "pass"
+    }
+   }
+  },
+  {
+   "id": "m30f-dh-beside-a-name",
+   "title": "A classical DH name beside a post-quantum name is listed, so a-cbom fails (ruleset 15)",
+   "title_ko": "양자내성 이름 바로 옆의 DH 도 목록에 올라 a-cbom 실패(규칙 묶음 15)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"ML-DSA-65,DH\""
+    }
+   ],
+   "expect": {
+    "exit": 1,
+    "verdict": "fail",
+    "checks": {
+     "a-cbom": "fail",
+     "c-expect": "pass"
+    }
+   }
+  },
+  {
+   "id": "m30g-dsa-on-a-hybrid-line",
+   "title": "A classical DSA name on the line of a hybrid pair is not allowed with it, so a-cbom fails (ruleset 15)",
+   "title_ko": "하이브리드 쌍과 같은 줄에 적힌 DSA 는 함께 허용되지 않아 a-cbom 실패(규칙 묶음 15)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"ML-DSA-65,ML-KEM-768,X25519,DSA\""
+    }
+   ],
+   "expect": {
+    "exit": 1,
+    "verdict": "fail",
+    "checks": {
+     "a-cbom": "fail",
+     "c-expect": "pass"
+    }
+   }
+  },
+  {
    "id": "m31-kcdsa",
    "title": "KCDSA: a migrated tree that still signs with the KISA KCDSA code fails c-classic (ruleset 9)",
    "title_ko": "KCDSA: KISA KCDSA 코드로 계속 서명하는 전환 트리는 c-classic 실패(규칙 묶음 9)",
@@ -1490,6 +1631,53 @@
     "rules": {
      "a-cbom": "error",
      "c-classic": "error"
+    }
+   }
+  },
+  {
+   "id": "m31b-kcdsa-on-a-hybrid-line",
+   "title": "A KC-DSA name in a list with a hybrid pair is not allowed with it, so a-cbom fails (ruleset 15)",
+   "title_ko": "하이브리드 쌍과 같은 목록에 적힌 KC-DSA 는 함께 허용되지 않아 a-cbom 실패(규칙 묶음 15)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"ML-DSA-65,ML-KEM-768,X25519,KC-DSA\""
+    }
+   ],
+   "expect": {
+    "exit": 1,
+    "verdict": "fail",
+    "checks": {
+     "a-cbom": "fail",
+     "c-expect": "pass"
+    }
+   }
+  },
+  {
+   "id": "m31c-ffdh-name",
+   "title": "A finite-field Diffie-Hellman name only the name table knows makes a-cbom fail (ruleset 15)",
+   "title_ko": "이름표에만 있는 FFDH 이름이면 a-cbom 실패(규칙 묶음 15)",
+   "kind": "tree",
+   "orig": "classic",
+   "base": "pqc",
+   "edits": [
+    {
+     "op": "replace",
+     "file": "src/main/java/demo/sealer/Sealer.java",
+     "find": "\"ML-DSA-65\"",
+     "replace": "\"ML-DSA-65\", \"FFDH\""
+    }
+   ],
+   "expect": {
+    "exit": 1,
+    "verdict": "fail",
+    "checks": {
+     "a-cbom": "fail"
     }
    }
   },

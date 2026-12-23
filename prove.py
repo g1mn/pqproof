@@ -884,6 +884,8 @@ def report_md(r, fixed_items, ev):
             rows.append([str(i), f"`{t['addr']}` ({t['servername']})",
                          f"{hg}(TLS 1.3), 옛 클라이언트 {'고전 그룹 허용' if p['classic'] == 'allow' else '거부'}, 함께 제시도 {hg}", seen])
         out += ["TLS 대상별 실측", "", md_table(["#", "대상", "기대", "실제 협상(출력 원문)"], rows), ""]
+    if r["verdict"] == "pass":
+        out += [f"{rc.NAMES_ONLY[0]}: {doc_url('guide/names.md')}", ""]
     out += ["이 도구는 기능·성능을 재지 않는다. 앱 기능 시험과 성능 측정은 따로 한다. "
             f"다시 확인: `{entry_cmd()} --verify <출력 폴더>`(트리·zip sha256과 receipt_id를 다시 계산).", ""]
     return "\n".join(out)
@@ -1265,7 +1267,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
              tool("test-paths.ere", scanmod.TEST_PATHS_FILE), tool("skip-dirs", skipdirs.SKIP_FILE),
              tool("profiles", rules.PROFILES_FILE), tool("kat-kpqc", impl.KAT_FILE), tool("kat-excerpts", os.path.join(HERE, "scan", "kat"))]
     pyfiles = ["prove.py", "prove.sh", "pqlite/scan.py", "pqlite/verify.py", "pqlite/tlsprobe.py", "pqlite/receipt.py",
-               "pqlite/allowlist.py", "pqlite/version.py", "pqlite/rules.py", "pqlite/skipdirs.py", "pqlite/impl.py", "pqlite/cdx.py",
+               "pqlite/allowlist.py", "pqlite/version.py", "pqlite/rules.py", "pqlite/names.py", "pqlite/skipdirs.py", "pqlite/impl.py", "pqlite/cdx.py",
                "pqlite/console.py", "pqlite/systems.py"]
     tools += [tool(p, os.path.join(HERE, p)) for p in pyfiles]
     if probe:
@@ -2085,6 +2087,8 @@ def next_steps(r, fixed_items, out, lang="ko"):
              T(f"  다시 확인: {entry_cmd()} --verify {out} (폴더에 파일을 더하거나 고치면 실패한다)",
                f"  re-check: {entry_cmd()} --verify {out} (adding or changing a file in the folder makes it fail)")]
     st = {c["id"]: c["status"] for c in r["checks"]}
+    if r["verdict"] == "pass":
+        lines.append("  " + T(*rc.NAMES_ONLY) + ": " + doc_url("guide/names.md"))
     if r["verdict"] == "fail":
         lines.append(T("다음 할 일:", "next steps:"))
         nblock = len({it["loc"] for it in fixed_items if it["status"] == "block"})

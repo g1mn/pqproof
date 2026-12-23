@@ -1,0 +1,59 @@
+"""One text tool that dies in the middle of a scan must not leave a scan that reads as complete."""
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+PROOF = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROOF))
+import prove  # noqa: E402
+from pqlite import rules  # noqa: E402
+
+# (script, tool, arguments of the one call that dies): the names on a line, a whole-tree search, a filter, the list of files
+CRASHES = [("cbom-scan.sh", "grep", '-o*"rsa|ecdsa"*'), ("cbom-scan.sh", "grep", '-rnIE*nacl*'), ("cbom-scan.sh", "find", '*sshd_config*'),
+           ("cbom-scan.sh", "sed", '-n*'), ("cbom-scan.sh", "awk", '*getline*'), ("cbom-scan.sh", "sort", '-u*'),
+           ("residue.sh", "grep", '-Iq*'), ("residue.sh", "find", '*-prune*'), ("residue.sh", "awk", '*getline*'), ("residue.sh", "awk", '*VERDICT*'),
+           ("residue.sh", "sort", '*'), ("residue.sh", "sed", '*"1p"')]
+
+
+@unittest.skipUnless(shutil.which("bash") and prove.default_openssl(), "bash 또는 openssl 없음")
+class CrashedTool(unittest.TestCase):
+    def run_scan(self, d, script, path):
+        env = dict(os.environ, PATH=path, OUT=os.path.join(d, "out"), OPENSSL=prove.default_openssl())
+        return subprocess.run(["bash", str(PROOF / "scan" / script), os.path.join(d, "tree")], env=env, capture_output=True, text=True,
+                              errors="replace", stdin=subprocess.DEVNULL, timeout=120)
+
+    def test_a_scan_with_one_crashed_call_is_not_complete(self):
+        for script, tool, args in CRASHES:
+            with self.subTest(script=script, tool=tool, args=args), tempfile.TemporaryDirectory() as d:
+                for name in ("bin", "tree"):
+                    os.mkdir(os.path.join(d, name))
+                stub, hit = pathlib.Path(d, "bin", tool), pathlib.Path(d, "hit")
+                stub.write_text(f"#!/bin/bash\ncase \"$*\" in {args}) : > '{hit}'; exit 139;; esac\nexec {shutil.which(tool)} \"$@\"\n",
+                                encoding="utf-8")
+                stub.chmod(0o755)
+                pathlib.Path(d, "tree", "a.py").write_text('x = "RSA"\ny = "X25519"\n', encoding="utf-8")
+                r = self.run_scan(d, script, os.path.join(d, "bin") + os.pathsep + os.environ["PATH"])
+                self.assertTrue(hit.exists(), "the call this case kills is gone: pick another one")
+                if script == "residue.sh":
+                    self.assertIsNone(rules.parse_residue(r.stdout), r.stdout[-300:])
+                else:
+                    self.assertNotEqual(r.returncode, 0, r.stdout[-300:])
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads every file")
+    def test_an_unreadable_file_is_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, "tree"))
+            for name in ("a.py", "b.py"):
+                pathlib.Path(d, "tree", name).write_text('x = "X448"\n', encoding="utf-8")
+            os.chmod(os.path.join(d, "tree", "b.py"), 0)
+            for script in ("cbom-scan.sh", "residue.sh"):
+                r = self.run_scan(d, script, os.environ["PATH"])
+                self.assertIn(r.returncode, (0, 1), r.stderr[-300:])
+
+
+if __name__ == "__main__":
+    unittest.main()

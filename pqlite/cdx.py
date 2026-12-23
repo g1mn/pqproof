@@ -23,7 +23,7 @@ RX = [
      lambda m: (f"ML-KEM-{m[1]}", {"primitive": "kem", "parameterSetIdentifier": m[1], "nistQuantumSecurityLevel": MLKEM[m[1]][0]}, MLKEM[m[1]][1])),
     (re.compile(r"ml[-_]?dsa[-_]?(44|65|87)", _F),
      lambda m: (f"ML-DSA-{m[1]}", {"primitive": "signature", "parameterSetIdentifier": m[1], "nistQuantumSecurityLevel": MLDSA[m[1]][0]}, MLDSA[m[1]][1])),
-    (re.compile(r"slh[-_]?dsa[-_]?(sha2|shake)[-_]?(128|192|256)([sf])?", _F),
+    (re.compile(r"slh[-_]?dsa(?:parameters)?[-_.]?(?:pure[-_]?|(?:sha2[-_]?(?:224|256|384|512(?:[-_/]?(?:224|256))?)|sha3[-_]?(?:224|256|384|512)|shake[-_]?256)[-_]?prehash[-_.]?)?(sha2|shake)[-_]?(128|192|256)([sf])?", _F),
      lambda m: (f"SLH-DSA-{m[1].upper()}-{m[2]}{(m[3] or '').lower()}",
                 {"primitive": "signature", "parameterSetIdentifier": f"{m[1].upper()}-{m[2]}{(m[3] or '').lower()}",
                  "nistQuantumSecurityLevel": SLH_LEVEL[m[2]]}, None)),

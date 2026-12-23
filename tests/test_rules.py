@@ -187,6 +187,16 @@ RESIDUE_CASES = [
     R("c/Wq11.java", 'String a = "SLH-DSA-SHA2-128s";', G_WEAK_PQC=L),
     R("c/Wq12.py", 'a = "slh_dsa_shake_128f"', G_WEAK_PQC=L),
     R("c/Wq13.py", 'p = slhdsa.SHA2_128s', G_WEAK_PQC=L),
+    R("c/Wq22.c", 's = OQS_SIG_new(OQS_SIG_alg_slh_dsa_pure_sha2_128f);', G_WEAK_PQC=L),
+    R("c/Wq23.c", 's = OQS_SIG_new(OQS_SIG_alg_slh_dsa_sha2_256_prehash_sha2_128f);', G_WEAK_PQC=L),
+    R("c/Wq24.java", 'p = SLHDSAParameters.sha2_128f;', G_WEAK_PQC=L),
+    R("c/Wq25.c", 'int r = slh_dsa_sha2_128_prepare(ctx);', G_WEAK_PQC=L),
+    R("c/Wq26.c", 'f(slh_dsa_sha2_128_prehash_sha2_256);', G_WEAK_PQC=L),
+    R("c/WqNo24.c", 'f(slh_dsa_verify_prehash_shake_128);', G_WEAK_PQC=None),
+    R("c/WqNo22.c", 's = OQS_SIG_new(OQS_SIG_alg_slh_dsa_pure_sha2_192s);', G_WEAK_PQC=None),
+    R("c/WqNo23.c", 's = OQS_SIG_new(OQS_SIG_alg_slh_dsa_sha3_256_prehash_sha2_192s);', G_WEAK_PQC=None),
+    R("c/Wq27.rs", 'let a = Algorithm::SlhDsaSha2256PrehashSha2128f;', G_WEAK_PQC=L),
+    R("c/Wq28.c", 'int r = slh_dsa_shake_128_prehash_sign(ctx);', G_WEAK_PQC=L),
     R("c/Wq14.py", 'sig = oqs.Signature("Falcon-512")', G_WEAK_PQC=L),
     R("c/Wq15.rs", 'let alg = "fn_dsa_512";', G_WEAK_PQC=L),
     R("c/WqNo5.py", 'sig = oqs.Signature("Falcon-1024")', G_WEAK_PQC=None),
@@ -265,7 +275,9 @@ EXPECT_TREE = {
     "e/KemGo.go": 'dk, _ := mlkem.GenerateKey768()\nvar ek *mlkem.EncapsulationKey768 = dk.EncapsulationKey()\nk, _ := mlkem.NewDecapsulationKey1024(seed)\nvar note = "GenerateKey512"\nk2 := legacyGenerateKey1024(seed)\nvar old *mlkem.EncapsulationKey768Old\nk3, _ := stdmlkem.GenerateKey1024()\n',
     "e/Kem5.js": "const a = crypto.generateKeyPairSync('ml-kem-1024');\n",
     "e/Sig5.go": 'const name = "ML-DSA-87"\n',
-    "e/SigSlh.py": 'a = "SLH-DSA-SHA2-192s"\nb = "slh_dsa_shake_256f"\nc = "SLHDSA-SHA2-256s"\nd = "SLH-DSA-SHA2-128s"\ne = "SPHINCS+-SHA2-192s-simple"\nf = "SLHDSA_SHA2_192s"\ng = "slh-dsa-shake-128f"\nh = slhdsa.SHA2_192s\n',
+    "e/SigSlh.py": 'a = "SLH-DSA-SHA2-192s"\nb = "slh_dsa_shake_256f"\nc = "SLHDSA-SHA2-256s"\nd = "SLH-DSA-SHA2-128s"\ne = "SPHINCS+-SHA2-192s-simple"\nf = "SLHDSA_SHA2_192s"\ng = "slh-dsa-shake-128f"\nh = slhdsa.SHA2_192s\n'
+                   'i = "slh_dsa_pure_sha2_192s"\nj = "slh_dsa_sha3_256_prehash_shake_256f"\nk = SLHDSAParameters.sha2_192s\n'
+                   'l = "slh_dsa_sha2_256_prehash_sha2_128f"\nm = "slh_dsa_sha2_256_prehash"\nn = "slh_dsa_verify_prehash_sha2_256"\n',
     "e/KpqcKem.py": 'kem = kpqc.KEM("SMAUG-T3")\nkem2 = kpqc.KEM("NTRU+576")\nkem3 = "ntruplus"\n',
     "e/KpqcSig.py": 'sig = kpqc.Signature("HAETAE3")\nsig2 = kpqc.Signature("AIMer128f")\nnote = "disclaimer"\n',
     "e/SigFn.py": 'a = "Falcon-1024"\nb = "fn_dsa_1024"\nc = "FN-DSA-512"\nd = "falcon_padded_1024"\ne = "falcon_1024x768"\nf = "falcon10240"\n',
@@ -343,9 +355,10 @@ class ResidueRules(unittest.TestCase):
         write_tree(er, EXPECT_TREE)
         cls.expect, _ = residue(er)
         g = os.path.join(cls.tmp, "g")
-        write_tree(g, {"L5.java": 'String a = "ML-KEM-1024";\nString b = "ML-DSA-87";\n',
-                       "c/a\nb.java": 'KeyFactory kf = KeyFactory.getInstance("RSA");\n'})
+        write_tree(g, {"L5.java": 'String a = "ML-KEM-1024";\nString b = "ML-DSA-87";\n'})
         cls.gaps, cls.gaps_out = residue(g)
+        cls.newline = os.path.join(cls.tmp, "n")
+        write_tree(cls.newline, {"a.java": "int a;\n", "c/a\nb.java": 'KeyFactory kf = KeyFactory.getInstance("RSA");\n'})
 
     @classmethod
     def tearDownClass(cls):
@@ -423,15 +436,16 @@ class ResidueRules(unittest.TestCase):
         self.assertEqual(self.gaps["expect"], {"E-MLKEM768": 0, "E-MLKEM1024": 1, "E-MLDSA65": 0, "E-MLDSA87": 1, "E-SLHDSA": 0,
                                                "E-KPQC-KEM": 0, "E-KPQC-SIG": 0, "E-FNDSA1024": 0, "E-HBS": 0})
 
-    def test_x21_residue_alone_misses_a_newline_name_so_prove_refuses_it(self):
-        # residue.sh reads the file list line by line, hence the miss.
-        self.assertIn("INFO 검사 파일 1개", self.gaps_out)
-        g = os.path.join(self.tmp, "g")
+    def test_x21_residue_alone_stops_at_a_newline_name_and_prove_refuses_it(self):
+        # residue.sh reads the file list line by line, so half of the name is a file that does not exist.
+        g = self.newline
+        with self.assertRaisesRegex(AssertionError, "no SUMMARY"):
+            residue(g)
         with self.assertRaisesRegex(prove.UsageError, "제어 문자"):
             prove.prepare_input(g, os.path.join(self.tmp, "x21-out"), "fixed")
 
     def test_expect_counts_code_lines_outside_test_paths(self):
-        self.assertEqual(self.expect["expect"], {"E-MLKEM768": 6, "E-MLKEM1024": 2, "E-MLDSA65": 4, "E-MLDSA87": 1, "E-SLHDSA": 5,
+        self.assertEqual(self.expect["expect"], {"E-MLKEM768": 6, "E-MLKEM1024": 2, "E-MLDSA65": 4, "E-MLDSA87": 1, "E-SLHDSA": 8,
                                                  "E-KPQC-KEM": 3, "E-KPQC-SIG": 2, "E-FNDSA1024": 3, "E-HBS": 6})
 
     def test_every_rule_and_alternative_has_rows(self):

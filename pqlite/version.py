@@ -20,6 +20,7 @@ TOOL_NAMES = {
     "pqlite/verify.py": "pqlite/verify.py",
     "pqlite/allowlist.py": "pqlite/allowlist.py",
     "pqlite/rules.py": "pqlite/rules.py",
+    "pqlite/names.py": "pqlite/names.py",
     "pqlite/tlsprobe.py": "pqlite/tlsprobe.py",
     "pqlite/skipdirs.py": "pqlite/skipdirs.py",
     "scan/skip-dirs": "skip-dirs",
@@ -30,7 +31,7 @@ TOOL_NAMES = {
 }
 RULESET_FILES = tuple((p, TOOL_NAMES[p]) for p in (
     "scan/cbom-scan.sh", "scan/residue.sh", "scan/test-paths.ere", "pqlite/scan.py", "pqlite/verify.py", "pqlite/allowlist.py",
-    "pqlite/rules.py", "pqlite/tlsprobe.py", "pqlite/skipdirs.py", "scan/skip-dirs", "scan/profiles.json", "pqlite/impl.py",
+    "pqlite/rules.py", "pqlite/names.py", "pqlite/tlsprobe.py", "pqlite/skipdirs.py", "scan/skip-dirs", "scan/profiles.json", "pqlite/impl.py",
     "scan/kat-kpqc.json", "scan/kat"))
 RULESET_JSON = os.path.join(ROOT, "scan", "ruleset.json")
 _VERSION_RE = re.compile(r'^__version__\s*=\s*"([^"]+)"', re.M)

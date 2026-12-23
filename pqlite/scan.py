@@ -294,7 +294,7 @@ J_IDENT = re.compile(r"(?<![\w.\"])([A-Z_][A-Z0-9_]*|[a-z]\w*)(?![\w(\"])")
 PROVIDERS = {"BC", "BCPQC", "BCFIPS", "BCJSSE", "SunJCE", "SunEC", "SunRsaSign", "SunJSSE", "SUN", "SunPKCS11", "SunMSCAPI",
              "XMLDSig", "SunJGSS", "SunSASL", "JdkLDAP", "JdkSASL", "SunPCSC", "Apple"}
 PQ_NAME = re.compile(r"(?i)(?<![A-Za-z0-9])(?:ml[-_]?kem[-_]?(?:512|768|1024)|ml[-_]?dsa[-_]?(?:44|65|87)|kyber(?:512|768|1024)|"
-                     r"dilithium[235]|slh[-_]?dsa(?:[-_A-Za-z0-9]|\.(?=sha2|shake))*|sphincs[-_+A-Za-z0-9]*|falcon[-_]?(?:padded[-_]?)?(?:512|1024)?|fn[-_]?dsa(?:[-_]?(?:512|1024))?|"
+                     r"dilithium[235]|slh[-_]?dsa(?:[-_A-Za-z0-9]|\.(?=pure|sha[23]|shake)|(?<=512)/(?=224|256))*|sphincs[-_+A-Za-z0-9]*|falcon[-_]?(?:padded[-_]?)?(?:512|1024)?|fn[-_]?dsa(?:[-_]?(?:512|1024))?|"
                      r"haetae[-_]?(?:2|3|5|120|180|260)?|aimer[-_]?(?:128|192|256)?[fs]?|smaug[-_]?t[-_]?(?:1|3|5)?|ntru[-_]?(?:\+|plus)(?:[-_]?\d+)?)"
                      r"(?![A-Za-z0-9])")
 BC_PROVIDER = re.compile(r"\bSecurity\s*\.\s*(?:addProvider|insertProviderAt)\s*\(\s*new\s+(BouncyCastle(?:PQC|JSSE|Fips)?Provider)\s*\(")
@@ -408,10 +408,10 @@ def _classify(name):
         if size == "44":
             return name, WEAK_PQC, NIST_WEAK_PQ, f"보안레벨 2(ML-DSA-44){pre}"
         return name, PQC, NIST_MLDSA, (f"ML-DSA-{size}" if size else "ML-DSA(매개변수는 다른 줄)") + pre
-    m = re.search(r"slh[-_]?dsa[-_.]?(?:sha2|shake)[-_]?(128|192|256)", low)
+    if re.search(r"slh[-_]?dsa(?:parameters)?[-_.]?(?:pure[-_]?|(?:sha2[-_]?(?:224|256|384|512(?:[-_/]?(?:224|256))?)|sha3[-_]?(?:224|256|384|512)|shake[-_]?(?:128|256))[-_]?prehash[-_.]?)?(?:sha2|shake)[-_]?128", low):
+        return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(SLH-DSA-128)"
+    m = re.search(r"slh[-_]?dsa(?:parameters)?[-_.]?(?:pure[-_]?|(?:sha2[-_]?(?:224|256|384|512(?:[-_/]?(?:224|256))?)|sha3[-_]?(?:224|256|384|512)|shake[-_]?(?:128|256))[-_]?prehash[-_.]?)?(?:sha2|shake)[-_]?(192|256)(?![-_]?preh)", low)
     if m:
-        if m[1] == "128":
-            return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(SLH-DSA-128)"
         return name, PQC, NIST_OTHER_PQ, f"SLH-DSA-{m[1]}(FIPS 205)"
     if re.search(r"(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)512(?![0-9])", low):
         return name, WEAK_PQC, NIST_WEAK_PQ, "보안레벨 1(Falcon-512·FN-DSA-512)"

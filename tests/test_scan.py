@@ -182,11 +182,11 @@ class SlhDsaDottedNames(unittest.TestCase):
         from pqlite import scan as scanmod
         with tempfile.TemporaryDirectory() as d:
             p = pathlib.Path(d) / "Sig.java"
-            p.write_text("class Sig {\n  Object a = slhdsa.SHA2_192s;\n  Object b = slhdsa.SHAKE_128f;\n}\n", encoding="utf-8")
+            p.write_text("class Sig {\n  Object a = slhdsa.SHA2_192s;\n  Object b = slhdsa.SHAKE_128f;\n  Object c = SLHDSAParameters.sha3_256_prehash_sha2_128f;\n  Object d = slhdsa.pure_sha2_128f;\n  String e = \"slh_dsa_sha2_512/256_prehash_sha2_128f\";\n}\n", encoding="utf-8")
             rows = {r.line: r for r in scan(pathlib.Path(d)) if r.path.endswith("Sig.java")}
         self.assertEqual(rows[2].threat, scanmod.PQC, rows)
         self.assertIn("SLH-DSA-192", rows[2].detail)
-        self.assertEqual(rows[3].threat, scanmod.WEAK_PQC, rows)
+        self.assertEqual([rows[i].threat for i in (3, 4, 5, 6)], [scanmod.WEAK_PQC] * 4, rows)
 
 
 class SlhDsaOidNames(unittest.TestCase):
