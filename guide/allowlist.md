@@ -46,6 +46,7 @@ Without `REQUIRE_REVIEW=1`, unreviewed entries keep the pass and show on the ver
 ## What else it checks
 
 - **Unused entries.** An entry that covers no classical line in the fixed tree would hide lines when the same list is run against another tree, such as the original. It fails `r-allow` under `REQUIRE_REVIEW=1`. Delete it.
+- **Newly used entries.** An entry that covers only lines the [name table](names.md) found was unused up to 0.15.0. It counts as used, and the run prints a warning with the entry and the lines, because its reviewer may not have meant them.
 - **Write paths.** An allowed line, or one of the three lines below it in the same function, that creates a key, a signature or ciphertext goes to "needs review" with its location.
 - **Removed files.** An entry for a file the fix deleted counts as unused when it covers classical lines in the original.
 

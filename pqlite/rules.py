@@ -686,6 +686,9 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         else:
             it["status"], it["reason"] = "allow", f"{head}: {e['why'][:140]}"
             e["allowed"].append(it["loc"])
+    if allow is not None:
+        listed = [it for it in items if it["reason"].startswith("허용 목록 #")]
+        allow.by_names |= {it["loc"] for it in listed} - {it["loc"] for it in listed if it["tool"] != NAMES}
     items = drop_covered(items)
     for it in items:
         if it["status"] == "info" and it["threat"] in (scanmod.PQC, "안전(PQC)") and not it["reason"]:

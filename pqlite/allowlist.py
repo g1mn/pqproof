@@ -331,6 +331,7 @@ class AllowList:
         self.source = source
         self.entries = []
         self.warnings = []
+        self.by_names = set()  # locations only the name table found (pqlite/rules.py merge_cbom)
         self.index = {}
         self.top_state, self.inherit, self.top_digest = "none", [], None
         self.other_checked = False
@@ -509,6 +510,10 @@ class AllowList:
             else:
                 e["status"] = "unused"
                 e["note"] = "; ".join(x for x in (e["note"], "범위 안에 고전 공개키 줄 없음(공개키 암호가 아니거나 줄 번호가 밀림)") if x)
+            locs = e["allowed"] + e["review"]
+            if locs and self.by_names.issuperset(locs):
+                self.warnings.append(f"#{e['n']} {CONTROL.sub(' ', e['where'])[:80]}: 새로 쓰임. 이름표만 찾은 줄을 덮는다({', '.join(locs[:3])}"
+                                     f"{' 외' if len(locs) > 3 else ''}): 0.15.0까지는 안 쓰인 항목이었으니 검토한 사람이 다시 본다")
         return self
 
     def note_other(self, other, locs):

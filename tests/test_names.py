@@ -279,6 +279,17 @@ class Judge(unittest.TestCase):
             self.assertEqual(checks["r-allow"]["status"], want)
             shutil.rmtree(os.path.join(self.tmp, "out"))
 
+    def test_an_entry_that_only_the_names_use_is_named_on_the_screen(self):
+        before = {"a.py": 'k = "RSA"\nm = "FFDH"\n', "b.py": 'k = "RSA"\n'}
+        after = {"a.py": 'k = "ML-KEM-768"\nm = "FFDH"\n', "b.py": 'k = "RSA"\n'}
+        stamp = {"what": "old", "why": "read old files", "kind": "fallback", "reviewed_by": "a", "reviewed_at": "2026-12-20"}
+        for lang, text in (("", "#1 a.py:1-2: 새로 쓰임. 이름표만 찾은 줄을 덮는다(a.py:2)"), ("en", "#1 a.py:1-2: newly used. It covers only lines the name table found (a.py:2)")):
+            env = {"REQUIRE_REVIEW": "1", **({"PQPROOF_LANG": lang} if lang else {})}
+            r, checks, lines, out = self.judged(before, after, [dict(stamp, where="a.py:1-2"), dict(stamp, where="b.py:1")], **env)
+            self.assertEqual((r["verdict"], checks["r-allow"]["status"]), ("pass", "pass"))
+            self.assertEqual([text in x for x in lines if "새로 쓰임" in x or "newly used" in x], [True], lines)
+            shutil.rmtree(out)
+
     def test_a_pass_says_that_only_known_names_were_checked(self):
         r, _, lines, out = self.judged({"a.py": 'k = "RSA"\n'}, AFTER)
         self.assertEqual(r["verdict"], "pass")
