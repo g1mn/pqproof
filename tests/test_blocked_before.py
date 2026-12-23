@@ -100,6 +100,23 @@ class BlockedBefore(unittest.TestCase):
                          {"ml_dsa_65", "ml_dsa_87", "slh_dsa_sha2_192s", "slh_dsa_pure_sha2_192s", "slh_dsa_sha3_256_prehash_sha2_192s",
                           "SLHDSA-SHA2-192s", "SLHDSAParameters.sha2_192s"})
 
+    def test_a_released_name_on_the_same_line_releases_nothing_else(self):
+        old = [(text, ext, set(was)) for text, ext, was in json.loads(FIXTURE.read_text(encoding="utf-8"))["lines"]
+               if ext not in ("yml", "conf") and not RELEASED.search(text)]
+        cases = []
+        for i, (text, ext, was) in enumerate(old):
+            name = ("ml_dsa_65", "ml-dsa-65", "slh_dsa_sha2_192s", "slh-dsa-sha2-192s")[i % 4]
+            more = f'q = "{name}"' if ext == "py" else f'String q = "{name}";'
+            cases += [(f"{more}; {text}" if ext == "py" else f"{more} {text}", ext, was), (f"{text}; {more}" if ext == "py" else f"{text} {more}", ext, was)]
+        self.assertGreater(len(cases), 300)
+        free = [text for (text, _, was), now in zip(cases, blocked([c[:2] for c in cases])) if was - set(now)]
+        self.assertEqual(free, [], f"{len(free)} of {len(cases)} lines")
+
+    def test_a_classical_call_before_a_post_quantum_call_of_the_same_kind_blocks(self):
+        cases = [("generateKeyPairSync('ec', o); generateKeyPairSync('ml-dsa-65');", "js"), ("generateKeyPairSync('ec', o); generateKeyPairSync('ml_dsa_65');", "js"),
+                 ("generateKeyPairSync('ml-dsa-65'); generateKeyPairSync('ml-kem-768');", "js")]
+        self.assertEqual([bool(w) for w in blocked(cases)], [True, True, False])
+
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--record"]:

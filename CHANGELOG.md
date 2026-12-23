@@ -31,7 +31,7 @@ Names that block now (fail where the run passed before, or one more blocking loc
 
 Looser in three places (fail or review before, pass now):
 
-- `ml_dsa_65`, `ml_dsa_87` and complete SLH-DSA names with a 192 or 256 parameter set (`slh_dsa_sha2_192s`, `slh_dsa_pure_sha2_192s`, `SLHDSA-SHA2-192s`, `SLHDSAParameters.sha2_192s`) were read as classical DSA. They no longer block when no other classical name or call is found on the line. In a list of TLS groups they still block.
+- `ml_dsa_65`, `ml_dsa_87` and complete SLH-DSA names with a 192 or 256 parameter set (`slh_dsa_sha2_192s`, `slh_dsa_pure_sha2_192s`, `SLHDSA-SHA2-192s`, `SLHDSAParameters.sha2_192s`) were read as classical DSA. They no longer block on a line that holds nothing else: every string, or the whole value of a setting, is made of post-quantum names of category 3 or higher, and there is one call at most. Beside any other word (`ml_dsa_65,schnorr`), beside a second call and in a list of TLS groups they still block.
 - The liboqs `pure` and pre-hash names and the Bouncy Castle `SLHDSAParameters` names with a 192 or 256 parameter set count as an expected signature (`EXPECT=sig`).
 - An allowlist entry that covers only lines the name table found counts as used. It needs a person's review like any other entry, and it releases no other line. An old reviewed entry that no longer covered anything can count as used again when such a name is in its range, and `REQUIRE_REVIEW=1` then passes where it failed. The run names each entry that only such lines use ("newly used") so that its reviewer can look again.
 

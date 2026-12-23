@@ -211,6 +211,13 @@ class Rows(unittest.TestCase):
               ("slh_dsa_shake_128_prehash_sha2_192s", "slh_dsa_shake_128_prehash_sha2_192s"), ("slh_dsa_sha2_192", "slh_dsa_sha2_192"),
               ("ml_dsa_65,DSA", "ml_dsa_65 DSA"), ("ml_dsa_65", "ml_dsa_65 DSA"), ("ml_dsa_65", 'ml_dsa_65_with_p256("P-256")'),
               ("ml_dsa_65", "kcdsa_or_ml_dsa_65"), ("SLHDSA-SHA2-192s", "SLHDSA-SHA2-192s,DSA"), ("", "")]
+        # 0.15.0 blocked these lines whatever stood beside the name: a name no table knows, a second call, a string that does not end
+        no += [("ml_dsa_65", x) for x in ('k("ml_dsa_65", "schnorr")', 'k("ml_dsa_65", "PSS")', 'k("ml_dsa_65,1.2.840.113549.1.1.1")', 'k("ml_dsa_65"); Keypair.generate()',
+               'k("ml_dsa_65", pair())', 'k("ml_dsa_65", "schnorr', 'myRsaKey = k("ml_dsa_65")')]
+        for code, want in (("algs: ml_dsa_65", True), ('  "alg": "ml_dsa_65",', True), ("alg = ml_dsa_65, ML-DSA-87", True), ("algs: ml_dsa_65,schnorr", False), ("algs: ml_dsa_65,mceliece348864", False),
+                           ("algs: ml_dsa_65,1.2.840.10040.4.1", False), ("use schnorr ml_dsa_65", False), ("rsa_alg: ml_dsa_65", False), ("a: schnorr, b: ml_dsa_65", False)):
+            with self.subTest(config=code):
+                self.assertEqual(names.released("ml_dsa_65", code, True), want)
         no += [("ml_dsa_65", f'k("ml_dsa_65", "{x}")') for x in ("RSA", "X25519", "X448", "ECDH", "ECIES", "ElGamal", "secp256r1", "prime256v1", "nistp256",
                "brainpoolP256r1", "MQV", "GOST3410", "SM2", "DH", "Diffie-Hellman", "EC", "P-256", "Ed25519", "myRsaKey", "useEcdh")]
         for alg, code in yes:

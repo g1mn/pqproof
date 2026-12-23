@@ -565,7 +565,7 @@ def lift(it, lines):
     if it["status"] != "block" or it["threat"] not in ("쇼어로 깨짐", scanmod.SHOR) or text is None or it["use"] not in SIG_USES:
         return  # a signature name in a TLS group list leaves the key exchange without a hybrid
     code = lines.code(path, line)
-    if nametab.released(it["alg"], text if code is None else code):
+    if nametab.released(it["alg"], text if code is None else code, nametab.file_kind(path) != "code"):
         it["threat"] = "안전(PQC)" if it["tool"] == "cbom-scan" else scanmod.PQC
         it["status"], it["reason"] = "info", "이름표: 완전한 ML-DSA·SLH-DSA 이름(고전 DSA 아님)"
 

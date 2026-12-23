@@ -1461,7 +1461,7 @@
    "aliases": []
   },
   "15": {
-   "sha256": "7799d11ff5af1ec5615d0999827c11534ca8a697f4f35de6f7d9cc66ee08fe24",
+   "sha256": "8cceefc93c518b8766921f92b730114313a7b2f5807fc5b8c0e6f29e03e178d3",
    "since": "0.16.0",
    "verdict_impact": "yes",
    "files": [
@@ -1475,11 +1475,11 @@
     },
     {
      "path": "pqlite/names.py",
-     "sha256": "6b767f5df39987100ed829948a5951738421deae24b3ffb24a1b015a57c3f946"
+     "sha256": "057c26c634d91e8f4aa9ced06089160892e21bf49b5a8a91a1d4c641962f6f42"
     },
     {
      "path": "pqlite/rules.py",
-     "sha256": "61fcc60505c6b99d9f8a5e5bce27e7b3e7563d3cf29526c9f5d01be04e8c3f1d"
+     "sha256": "71375790397e8f6d17f5ec94d1e3d035e25f7e58283e9ce8171f3a59ae0ed104"
     },
     {
      "path": "pqlite/scan.py",
@@ -1499,7 +1499,7 @@
     },
     {
      "path": "scan/cbom-scan.sh",
-     "sha256": "75d1ee6810fd759906976d1f28411773847abc6979440ca336192e72430b9a49"
+     "sha256": "1e571cdd6f684c3094bfb607169c7a5d165558ce767d5129a8410adfca4720e4"
     },
     {
      "path": "scan/kat",
@@ -1527,7 +1527,7 @@
     }
    ],
    "comment_free": {
-    "sha256": "c0234220697d703f835fa74ad374b400925e7887f0b27f705fd4b4878e40f747",
+    "sha256": "bd11f9b30562128defd9314eaf96a42f1f33dc63923db8df1faf99a0ae57d389",
     "files": [
      {
       "path": "pqlite/allowlist.py",
@@ -1539,11 +1539,11 @@
      },
      {
       "path": "pqlite/names.py",
-      "sha256": "0bb675b3bde56989944918ca0ac74b6ca5bacd0d1bcdb712641995b8b5f828b4"
+      "sha256": "9e941a05c5489df261655fd7b389c8d468c417c7e188067a9d05ef19edd77348"
      },
      {
       "path": "pqlite/rules.py",
-      "sha256": "6539c8a8d7a13016c41182ecef1cfaeed706c3b3ba2c614693b61b25da1db06e"
+      "sha256": "7b84e343c265ccffc569b0bc0e681d5d7ffcef93493007da455e74395fc66093"
      },
      {
       "path": "pqlite/scan.py",
@@ -1563,7 +1563,7 @@
      },
      {
       "path": "scan/cbom-scan.sh",
-      "sha256": "416db403f0292c9f01fc69d6f54e1753e6817cf5e6fb39ab242184039895f951"
+      "sha256": "482c1fb2a1672cf49de65d52fb62f0144c897d82329c823ce1d71b135ead4e9f"
      },
      {
       "path": "scan/kat",

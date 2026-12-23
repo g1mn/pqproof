@@ -130,6 +130,9 @@ MUTANTS = [
     ("n11", "scan/cbom-scan.sh", '[[ $(lc "$alg") =~ $PQFREE ]] && claim=""', ":", "풀리는 이름이 같은 줄의 다른 고전 호출을 가림", NAME_TESTS),
     ("n12", "pqlite/rules.py", ' or it["use"] not in SIG_USES:\n        return  # a signature', ":\n        return  # a signature", "TLS 그룹 목록의 서명 이름도 풂", NAME_TESTS),
     ("n13", "pqlite/names.py", "and not beside_kem]", "and not any(k & {'pq'} for _, k in got)]", "ML-DSA 옆의 ffdhe2048 을 하이브리드로 봄", NAME_TESTS),
+    ("n15", "pqlite/names.py", "if not plain and (bare", "if False and (bare", "같은 줄의 둘째 호출을 두고도 풂", NAME_TESTS),
+    ("n16", "pqlite/names.py", 'if any(re.search(r"\\w", rest(x))', 'if any(False and re.search(r"\\w", rest(x))', "모르는 이름이 옆에 있어도 풂", NAME_TESTS),
+    ("n17", "scan/cbom-scan.sh", '"$TH" = "안전(PQC)" ]; then  # the sed', '"$TH" = "-" ]; then  # the sed', "같은 규칙의 앞쪽 고전 호출을 못 봄", NAME_TESTS),
     ("n14", "pqlite/names.py", 'r"(?i)rsa|dsa|dss|dh|', 'r"(?i)dsa|dss|dh|', "이름 일부로 남은 rsa 를 못 봄", NAME_TESTS),
 ]
 

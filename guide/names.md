@@ -18,7 +18,7 @@ The first column says what a name does when it stands in a string of a code file
 
 A name that joins a post-quantum and a classical part (`X25519MLKEM768`, `MLDSA65-ECDSA-P256`) adds no row. The hybrid and composite rules decide on it, unless a part is below category 3 (`X25519MLKEM512`) or plain Diffie-Hellman: then it blocks. Curve names (`secp256r1`, `P-256`) and `EC` add no row either, because they do not say what they are used for. A TLS cipher suite name is one name: `TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384` is read as `DHE` and `RSA`.
 
-These names used to be read as classical DSA and no longer block, if no other classical name or call is found on the line and it is no list of TLS groups: `ml_dsa_65`, `ml_dsa_87`, and complete SLH-DSA names with a 192 or 256 parameter set such as `slh_dsa_sha2_192s`, `slh_dsa_pure_sha2_192s`, `SLHDSA-SHA2-192s` and `SLHDSAParameters.sha2_192s`.
+These names used to be read as classical DSA and no longer block, if the line holds nothing else (post-quantum names of category 3 or higher alone in every string or in the whole value, one call at most) and it is no list of TLS groups: `ml_dsa_65`, `ml_dsa_87`, and complete SLH-DSA names with a 192 or 256 parameter set such as `slh_dsa_sha2_192s`, `slh_dsa_pure_sha2_192s`, `SLHDSA-SHA2-192s` and `SLHDSAParameters.sha2_192s`.
 
 ## What it misses
 

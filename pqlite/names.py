@@ -187,10 +187,23 @@ CLASSICAL_KINDS = {"sig", "dh", "half", "curve", "ec"}
 CLASSICAL_HINT = re.compile(r"(?i)rsa|dsa|dss|dh|diffie|ecd|ecies|25519|448|gamal|secp|mqv|gost|sm2|(?<![a-z])ec(?![a-z])|(?<![a-z])p-?(?:256|384|521)")
 
 
-def released(alg, code):
-    """Is a row for alg (names joined with commas) blocked only because of a RELEASED name? Anything classical left on the line keeps it."""
+VALUE = re.compile(r"""[\s{\[-]*(?:["']?[A-Za-z][\w.-]*["']?\s*[:=])?(.*)""")
+
+
+def released(alg, code, plain=False):
+    """Is a row for alg (names joined with commas) blocked only because of a RELEASED name? The reading as DSA also blocked whatever else
+    stood on the line, known to a rule or not, so only a line with nothing else is lifted: every string holds post-quantum names alone and
+    there is one call at most. plain: a configuration line, `key: value`, where the whole value holds them."""
     parts = [KEY_SIZE.sub(r"\1", x.strip()) for x in alg.split(",")]
     if not any(RELEASED.fullmatch(x) for x in parts) or not all(RELEASED.fullmatch(x) or kinds(x) == {"pq"} for x in parts):
         return False
-    left = TOKEN.sub(lambda m: " " if RELEASED.fullmatch(m[0]) or kinds(m[0]) in ({"pq"}, {"pqfam"}) else m[0], code)
+
+    def rest(text, *ok):
+        return TOKEN.sub(lambda m: " " if RELEASED.fullmatch(m[0]) or kinds(m[0]) in ({"pq"}, *ok) else m[0], text)
+    if any(re.search(r"\w", rest(x)) for x in ([VALUE.match(code)[1]] if plain else [m[0][1:-1] for m in STRING.finditer(code)])):
+        return False
+    bare = STRING.sub('""', code)
+    if not plain and (bare.count("(") > 1 or ";" in bare.rstrip("; \t\r\n}") or re.search("[\"'`]", bare.replace('""', ""))):
+        return False
+    left = rest(code, {"pqfam"})
     return not CLASSICAL_HINT.search(left) and not any(kinds(m[0]) & CLASSICAL_KINDS for m in TOKEN.finditer(left))

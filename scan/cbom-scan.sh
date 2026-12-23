@@ -270,7 +270,7 @@ refine() {
 # ('pq' + location in SEEN keeps scan_generic from a second row). PQFREE has the names pqlite/names.py releases: nothing is claimed.
 PQFREE='^(ml_dsa_(65|87)(-[0-9]+)?|slh[-_]?dsa.*(192|256)[sf])$'
 each() {
-  local h f rest ln txt r v use alg n oT oP oR claim
+  local h f rest ln txt r v use alg n oT oP oR claim o
   while IFS= read -r h; do
     f=${h%%:*}; rest=${h#*:}; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
     seen "$r:$ln" && continue
@@ -280,6 +280,13 @@ each() {
     refine "$f" "$ln" "$alg"; alg=$ALG
     [ "$use" = auto ] && use=$(autouse "$alg")
     flag_of "$r" "$txt"; verdict "$use" "$alg"
+    if [ -n "$3" ] && [ "$TH" = "안전(PQC)" ]; then  # the sed above reads the last call on the line: an earlier classical one decides
+      while IFS= read -r o; do
+        refine "$f" "$ln" "$(trim "${2//@/$o}")"; use=$1; [ "$use" = auto ] && use=$(autouse "$ALG"); verdict "$use" "$ALG"
+        case "$TH" in 쇼어*|보안레벨*) alg=$ALG; break;; esac
+      done < <(printf '%s\n' "$txt" | grep -o -E "$3" | sed -n -E "s#.*$3.*#\\1#p")
+      [ "$alg" = "$ALG" ] || { use=$1; [ "$use" = auto ] && use=$(autouse "$alg"); verdict "$use" "$alg"; }
+    fi
     [ -n "$oT" ] && TH=$oT; [ -n "$oP" ] && PR=$oP; [ -n "$oR" ] && RP=$oR
     claim=$r:$ln; [ "$TH" = "안전(PQC)" ] && claim="pq $claim"; [[ $(lc "$alg") =~ $PQFREE ]] && claim=""
     add "$r:$ln" "$use" "$alg" "$TH" "$PR" "$RP" "$(note "$FL" "$n" "$WN" "$(snip "$txt")")" "$claim"
