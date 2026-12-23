@@ -218,12 +218,13 @@ class Lines:
             for path, _, kind in skipdirs.walk(self.root, scanmod.SKIP_RULES)[0]:
                 if kind != "file" or nametab.file_kind(path) is None or scanmod.is_test(path):
                     continue
-                c_like, new = path.rsplit(".", 1)[-1] in nametab.C_LIKE, path not in self.cache
-                before = len(self.names)
-                for no, text in enumerate(self.all(path) or [], 1):
+                before, new = len(self.names), path not in self.cache
+                rows = self.all(path) or []
+                bare = (nametab.uncommented(path, "\n".join(rows)) or "").split("\n")
+                for no, text in enumerate(rows, 1):
                     code = self.code(path, no)
                     if code is None:
-                        code = nametab.C_COMMENT.sub(" ", text) if c_like else code_part(text)
+                        code = bare[no - 1] if len(bare) == len(rows) and any(bare) else code_part(text)
                     parts = nametab.texts(path, code)
                     if parts and nametab.finding(parts):
                         self.names.append((path, no, parts))
@@ -254,7 +255,7 @@ CBOM_WEAK_PQC = "보안레벨 3 미만(PQC)"
 # ponytail: matches names and numbers only. A size passed in a variable is not seen (cbom-scan.sh refine
 # attaches only numbers from the 3 neighbouring lines).
 FLOOR_REASON = "112비트 미만 고전 키(2036년 전 한시 허용 대상 아님)"
-FLOOR_FF = re.compile(r"(?i)(?<![a-z])(?:rsa|(?:ec[-_]?)?kc[-_]?dsa|(?<!fn[-_])(?<!ml[-_])(?<!slh[-_])dsa|dhe?|diffie[-_ ]?hellman|elgamal)[-_ :]?([0-9]{3,5})(?![0-9])")
+FLOOR_FF = re.compile(r"(?i)(?<![a-z])(?:rsa|(?:ec[-_]?)?kc[-_]?dsa|(?<!fn[-_])(?<!ml[-_])(?<!slh[-_])dsa|(?:ff)?dhe?|diffie[-_ ]?hellman|elgamal)[-_ :]?([0-9]{3,5})(?![0-9])")
 FLOOR_EC = re.compile(r"(?i)(?<![a-z0-9])(?:secp1[0-9]{2}[rk][12]|sect1[0-9]{2}[rk][12]|prime192v[1-3]|p-?192|nistp192|"
                       r"brainpoolp1(?:60|92)[rt]1|ec-1[0-9]{2})(?![0-9])")
 # PQ/PQ hybrid (Korean NIS criteria draft, S2): two PQ families of one kind on one code line are only noted
@@ -530,7 +531,7 @@ def name_rows(lines, scope, skip=frozenset()):
             reason = FLOOR_REASON
         elif level != "weak":
             reason = allow_reason(path, text, alg, lines, line, "서명" if alone else "키교환")
-            reason = reason if reason in LEGACY_REASONS or not alone else None
+            reason = reason if reason in LEGACY_REASONS or not alone and reason != COMPOSITE_REASON else None
             status = "allow" if reason else "block"
         items.append({"loc": f"{path}:{line}", "tool": NAMES, "use": "키교환" if kex else "서명", "alg": alg,
                       "threat": CBOM_WEAK_PQC if level == "weak" else "쇼어로 깨짐", "status": status, "reason": reason or "",
@@ -561,10 +562,10 @@ def lift(it, lines):
     """Turn a block that only a complete post-quantum name caused (names.released) into the post-quantum row it is."""
     path, line = split_loc(it["loc"])
     text = lines.get(path, line) if line else None
-    if it["status"] != "block" or it["threat"] not in ("쇼어로 깨짐", scanmod.SHOR) or text is None:
-        return
+    if it["status"] != "block" or it["threat"] not in ("쇼어로 깨짐", scanmod.SHOR) or text is None or it["use"] not in SIG_USES:
+        return  # a signature name in a TLS group list leaves the key exchange without a hybrid
     code = lines.code(path, line)
-    if nametab.released(it["alg"], code_part(text) if code is None else code):
+    if nametab.released(it["alg"], text if code is None else code):
         it["threat"] = "안전(PQC)" if it["tool"] == "cbom-scan" else scanmod.PQC
         it["status"], it["reason"] = "info", "이름표: 완전한 ML-DSA·SLH-DSA 이름(고전 DSA 아님)"
 
@@ -634,7 +635,7 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                       "status": status, "reason": reason or "", "note": r.detail})
     for it in items:
         lift(it, lines)
-    items += name_rows(lines, scope, {it["loc"] for it in items if it["tool"] == "cbom-scan" and cbom_flags(it["note"])})
+    items += name_rows(lines, scope, {it["loc"] for it in items if it["tool"] == "cbom-scan" and "테스트·예제" in cbom_flags(it["note"])})
     for it in items:
         if it["status"] in ("block", "allow", "check") and not in_scope(scope, it["tool"], it["use"]):
             it["status"], it["reason"] = "scope", SCOPE_REASON + (f" · {it['reason']}" if it["reason"] else "")

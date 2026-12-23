@@ -28,6 +28,14 @@ PARTNERS = [[], ["ML-KEM-768"], ["ML-KEM-768", "X25519"], ["X25519MLKEM768"], ["
 FORMS = [('c = "%s"', ",", "py"), ('c = ["%s"]', '", "', "py"), ("algs: %s", ",", "yml"), ('String c = "%s";', "+", "java")]
 PQ = ("ml_dsa_65 ml_dsa_87 ML-DSA-65 MLKEM768 slh_dsa_sha2_192s slh_dsa_pure_sha2_192s slh_dsa_sha3_256_prehash_sha2_192s SLHDSA-SHA2-192s "
       "SLHDSAParameters.sha2_192s FN-DSA-1024 SecP256r1MLKEM768 ML-KEM-512 ML-DSA-44 SLH-DSA-SHA2-128s slh_dsa_128f").split()
+# Classical calls without a classical name in a string, on the same line as a call with one of the released names
+CALLS = ("crypto.publicEncrypt(k, b)", "crypto.privateDecrypt(k, b)", "crypto.createSign('SHA256')", "nacl.box(m, n, p, s)", "nacl.sign(m, s)",
+         "sodium.crypto_box_keypair()", "sodium.crypto_sign_keypair()", "sodium.crypto_kx_keypair()", "ethers.Wallet.createRandom()",
+         "web3.eth.accounts.create()", "ECPair.makeRandom()", "tls.connect({ maxVersion: 'TLSv1.2' })",
+         "tls.connect({ secureProtocol: 'TLSv1_2_method' })", "crypto.createECDH('secp256k1')", "crypto.createDiffieHellman(2048)",
+         "crypto.generateKeyPairSync('rsa')")
+KEYGEN = "const k = crypto.generateKeyPairSync('%s')"
+GROUPS = ("ssl_groups SLHDSA-SHA2-192s;", "ssl_ecdh_curve SLHDSA-SHA2-192s;")
 PQ_FORMS = [('x = Signature("%s")', "py"), ('Signature s = Signature.getInstance("%s");', "java"), ("algs: %s", "yml")]
 
 
@@ -43,6 +51,13 @@ def samples():
     for name in PQ:
         for frame, ext in PQ_FORMS:
             yield frame % name, ext
+    for call in CALLS:
+        yield f"{KEYGEN % 'ml_dsa_65'}; const x = {call};", "js"
+        yield f"const x = {call}; {KEYGEN % 'ml_dsa_87'};", "tsx"
+    for tail in ("prime256v1", "brainpoolP256r1", "nistp256", "secp256r1", "ECDH", "ElGamal", "RSA", "SM2", "GOST3410", "MQV", "Ed448", "DH"):
+        yield f"algs: SLHDSA-SHA2-192s,{tail}", "yml"
+    for text in GROUPS:
+        yield text, "conf"
 
 
 def blocked(cases):
@@ -77,8 +92,9 @@ class BlockedBefore(unittest.TestCase):
         old = json.loads(FIXTURE.read_text(encoding="utf-8"))["lines"]
         now = blocked([(text, ext) for text, ext, _ in old])
         freed = [(text, sorted(set(was) - set(is_))) for (text, _, was), is_ in zip(old, now) if set(was) - set(is_)]
-        listed = [t for t, _ in freed if RELEASED.search(t) and not re.search(r"[,+]", t)]
+        listed = [t for t, _ in freed if RELEASED.search(t) and not re.search(r"[,+]|; \w|^ssl_", t)]
         self.assertGreater(len(old), 200)
+        self.assertGreaterEqual(sum(text.count(call) for text, _, _ in old for call in CALLS), 2 * len(CALLS) - 2, "record the fixture again")
         self.assertEqual([x for x in freed if x[0] not in listed], [], f"{len(freed)} of {len(old)} lines are free now")
         self.assertEqual({RELEASED.search(t)[0].strip('"') for t in listed},
                          {"ml_dsa_65", "ml_dsa_87", "slh_dsa_sha2_192s", "slh_dsa_pure_sha2_192s", "slh_dsa_sha3_256_prehash_sha2_192s",

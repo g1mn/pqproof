@@ -29,10 +29,10 @@ tmp_ok() { [ "$WERR" = 0 ] && [ ! -e "$TMP/werr" ] && [ -n "$TMPID" ] && [ -n "$
   && [ "$(ls -di "$TMP" 2>/dev/null)" = "$TMPID" ] && [ "$(ls -i "$ROWS" 2>/dev/null)" = "$ROWSID" ] && [ "$(ls -i "$SEEN" 2>/dev/null)" = "$SEENID" ]; }
 # --- tools start
 # A tool that crashed must not read as "nothing found": every call below goes through here, and lost() leaves the run undecided.
-# 141 is no crash: a later head or grep -q closed the pipe. An unreadable name is no crash either: prove.py refuses such a tree itself.
+# 141 is no crash: a later head or grep -q closed the pipe. An unreadable name or a socket is no crash either: prove.py refuses such a tree itself.
 denied() {
   local e l; e=$(LC_ALL=C command "$@" 2>&1 >/dev/null </dev/null); [ -n "$e" ] || return 1
-  while IFS= read -r l; do case "$l" in *"Permission denied"|*"Operation not permitted") ;; *) return 1;; esac; done <<< "$e"
+  while IFS= read -r l; do case "$l" in *"Permission denied"|*"Operation not permitted"|*"Operation not supported on socket"|*"No such device or address") ;; *) return 1;; esac; done <<< "$e"
 }
 ended() { case "$1" in 0|141) ;; *) lost;; esac; return "$1"; }
 grep() { command grep "$@"; local s=$?; case $s in 0|1|141) ;; 2) denied grep "$@" || lost;; *) lost;; esac; return $s; }
@@ -193,7 +193,7 @@ seen() { grep -Fxq -- "$1" "$SEEN"; }
 add() {
   local k; case "$5" in P1) k=1;; P2) k=2;; P3) k=3;; 확인) k=4;; *) k=5;; esac
   case "$7" in 주석|"주석 · "*|테스트·예제|"테스트·예제 · "*) k=$((k+10));; esac  # prefix only: pqlite/rules.py cbom_flags reads the note head, not the excerpt
-  { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$1" "$2" "$3" "$4" "$5" "$6" "$7" >> "$ROWS" && printf '%s\n' "$1" >> "$SEEN"; } || lost
+  { printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$k" "$1" "$2" "$3" "$4" "$5" "$6" "$7" >> "$ROWS" && printf '%s\n' "${8-$1}" >> "$SEEN"; } || lost
 }
 flag_of() {
   local t=${2#"${2%%[![:space:]]*}"} b=${1##*/}; FL=""
@@ -266,8 +266,11 @@ refine() {
   ALG=$a
 }
 
+# A post-quantum call must not hide a classical call after it on the line, so it does not claim the line for the other call rules
+# ('pq' + location in SEEN keeps scan_generic from a second row). PQFREE has the names pqlite/names.py releases: nothing is claimed.
+PQFREE='^(ml_dsa_(65|87)(-[0-9]+)?|slh[-_]?dsa.*(192|256)[sf])$'
 each() {
-  local h f rest ln txt r v use alg n oT oP oR
+  local h f rest ln txt r v use alg n oT oP oR claim
   while IFS= read -r h; do
     f=${h%%:*}; rest=${h#*:}; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
     seen "$r:$ln" && continue
@@ -278,7 +281,8 @@ each() {
     [ "$use" = auto ] && use=$(autouse "$alg")
     flag_of "$r" "$txt"; verdict "$use" "$alg"
     [ -n "$oT" ] && TH=$oT; [ -n "$oP" ] && PR=$oP; [ -n "$oR" ] && RP=$oR
-    add "$r:$ln" "$use" "$alg" "$TH" "$PR" "$RP" "$(note "$FL" "$n" "$WN" "$(snip "$txt")")"
+    claim=$r:$ln; [ "$TH" = "안전(PQC)" ] && claim="pq $claim"; [[ $(lc "$alg") =~ $PQFREE ]] && claim=""
+    add "$r:$ln" "$use" "$alg" "$TH" "$PR" "$RP" "$(note "$FL" "$n" "$WN" "$(snip "$txt")")" "$claim"
   done
 }
 win() { sed -n "$2,$(( $2 + 3 ))p" "$1" 2>/dev/null; }
@@ -849,7 +853,7 @@ scan_generic() {
   RE="(^|[^A-Za-z0-9_])($CORE)([^A-Za-z0-9_]|\$)|(^|[^A-Za-z0-9_])(tlsv1(\\.[01])?)([^.0-9A-Za-z_]|\$)|(ec[-_]?)?kc[-_]?dsa"
   G -i $CODE $CFG $NOLOCK -e "$RE" | while IFS= read -r h; do
     local f=${h%%:*} rest=${h#*:} ln txt r tk; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
-    seen "$r:$ln" && continue
+    { seen "$r:$ln" || seen "pq $r:$ln"; } && continue
     tk=$(printf '%s\n' "$txt" | grep -o -i -E "$RE" | sed -E 's/^[^A-Za-z0-9]+//; s/[^A-Za-z0-9]+$//' | awk '!s[tolower($0)]++' | tr '\n' ',' | sed 's/,$//')
     [ -z "$tk" ] && continue
     local u t k b=9 bu bt bp br pq="" w; verdict "$(autouse "${tk%%,*}")" "$tk"; w=$WN

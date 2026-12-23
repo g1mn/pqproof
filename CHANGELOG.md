@@ -12,25 +12,28 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 ## [Unreleased]
 
-**Verdict impact (판정 영향): yes, only for trees with one of the names below** (ruleset 15). No golden case moves.
+**Verdict impact (판정 영향): yes, only for trees with one of the names or calls below** (ruleset 15). No golden case moves.
 
 Names that block now (fail where the run passed before, or one more blocking location):
 
 | Name in a string or on a configuration line | Now |
 |---|---|
 | A classical signature name or finite-field Diffie-Hellman name that the older patterns left out, in any spelling the name table resolves: `KC-DSA`, `"ML-DSA-65,DSA"`, `"ML-DSA-65,DH"`, `FFDH`, `FFMQV`, `X3DH` | `a-cbom` fails |
+| A classical call on the same line as a post-quantum call, in either order: `generateKeyPairSync('ml-dsa-65'); publicEncrypt(...)`. The first call used to hide the others | `a-cbom` fails |
 | A TLS cipher suite with finite-field Diffie-Hellman that the older patterns left out: `TLS_DH_anon_WITH_AES_128_CBC_SHA`, `TLS_DHE_PSK_WITH_AES_128_GCM_SHA256`, `TLS_DHE_DSS_WITH_SEED_CBC_SHA` | `a-cbom` fails |
 | Such a name beside a hybrid pair: `["ML-KEM-768", "X25519", "KCDSA"]` | the hybrid rule no longer covers the line, `a-cbom` fails |
 | A finite-field Diffie-Hellman group offered as a fallback next to a hybrid group: `mlkem768x25519-sha256,diffie-hellman-group14-sha256`, `[X25519MLKEM768, X25519, DHE]` | `a-cbom` fails. `X25519`, `ECDH` and the named groups `ffdhe2048` to `ffdhe8192` there still pass, so the default group list of OpenSSL 3.5 does. Take the group out, or keep it with an allowlist entry |
-| `X448`, `XDH`, `ECMQV`, `ffdhe2048` and other names that can be the classical half of a hybrid, with no ML-KEM code near them | `a-cbom` fails |
+| `X448`, `XDH`, `ECMQV`, `ffdhe2048` and other names that can be the classical half of a hybrid, with no ML-KEM code near them. A signature name such as `ML-DSA-65` beside them is no hybrid | `a-cbom` fails |
+| A hybrid with a part below category 3: `X25519MLKEM512`, `SecP256r1MLKEM512` | `a-cbom` fails |
+| Short names as whole strings that may mean something else in your tree: `"DH"`, `"IES"`, `"RS1"`, `"SM2"` | `a-cbom` fails. Rename the string or keep it with an allowlist entry |
 | A key exchange name under `SCOPE=kex` that only a string or a setting holds: `"X448"`, `"DH"`, `diffie-hellman-group14-sha256` | `a-cbom` fails |
 | SLH-DSA names of liboqs and Bouncy Castle with a 128 parameter set: `slh_dsa_pure_sha2_128f`, `slh_dsa_sha2_256_prehash_sha2_128f`, `SLHDSAParameters.sha2_128f`. The hash of a pre-hash name is no longer read as the parameter set | below category 3: `c-classic` fails, and the name does not count in `E-SLHDSA` |
 
 Looser in three places (fail or review before, pass now):
 
-- `ml_dsa_65`, `ml_dsa_87` and complete SLH-DSA names with a 192 or 256 parameter set (`slh_dsa_sha2_192s`, `slh_dsa_pure_sha2_192s`, `SLHDSA-SHA2-192s`, `SLHDSAParameters.sha2_192s`) were read as classical DSA. They no longer block when nothing classical is left on the line.
+- `ml_dsa_65`, `ml_dsa_87` and complete SLH-DSA names with a 192 or 256 parameter set (`slh_dsa_sha2_192s`, `slh_dsa_pure_sha2_192s`, `SLHDSA-SHA2-192s`, `SLHDSAParameters.sha2_192s`) were read as classical DSA. They no longer block when no other classical name or call is found on the line. In a list of TLS groups they still block.
 - The liboqs `pure` and pre-hash names and the Bouncy Castle `SLHDSAParameters` names with a 192 or 256 parameter set count as an expected signature (`EXPECT=sig`).
-- An allowlist entry that covers only lines the name table found counts as used. It needs a person's review like any other entry, and it releases no other line.
+- An allowlist entry that covers only lines the name table found counts as used. It needs a person's review like any other entry, and it releases no other line. An old reviewed entry that no longer covered anything can count as used again when such a name is in its range, and `REQUIRE_REVIEW=1` then passes where it failed: remove entries you no longer need.
 
 A run in which a text tool of the shell scanners crashes is undecided.
 

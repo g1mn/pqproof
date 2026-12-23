@@ -2,6 +2,7 @@
 import os
 import pathlib
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -53,6 +54,18 @@ class CrashedTool(unittest.TestCase):
             for script in ("cbom-scan.sh", "residue.sh"):
                 r = self.run_scan(d, script, os.environ["PATH"])
                 self.assertIn(r.returncode, (0, 1), r.stderr[-300:])
+
+    def test_a_socket_and_a_sign_of_sed_in_the_path_are_not_a_crash(self):
+        with tempfile.TemporaryDirectory(dir="/tmp", prefix="c#[") as d, socket.socket(socket.AF_UNIX) as s:  # a socket path has about 100 bytes
+            os.makedirs(os.path.join(d, "tree", "src"))
+            s.bind(os.path.join(d, "tree", "src", "s"))
+            pathlib.Path(d, "tree", "src", "A.java").write_text('class A { void f() { LegacyHelper(); } String a = "ML-KEM-768"; }\n', encoding="utf-8")
+            for script in ("cbom-scan.sh", "residue.sh"):
+                r = self.run_scan(d, script, os.environ["PATH"])
+                self.assertIn(r.returncode, (0, 1), r.stdout[-300:] + r.stderr[-300:])
+                if script == "residue.sh":
+                    self.assertIsNotNone(rules.parse_residue(r.stdout), r.stdout[-300:])
+                    self.assertIn("      src/A.java:1:", r.stdout)
 
 
 if __name__ == "__main__":

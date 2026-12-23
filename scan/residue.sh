@@ -14,10 +14,10 @@ LOST=0; trap 'LOST=1' USR1
 lost() { : > "$TMPD/werr"; kill -USR1 "$$"; }
 # --- tools start
 # A tool that crashed must not read as "nothing found": every call below goes through here, and lost() leaves the run undecided.
-# 141 is no crash: a later head or grep -q closed the pipe. An unreadable name is no crash either: prove.py refuses such a tree itself.
+# 141 is no crash: a later head or grep -q closed the pipe. An unreadable name or a socket is no crash either: prove.py refuses such a tree itself.
 denied() {
   local e l; e=$(LC_ALL=C command "$@" 2>&1 >/dev/null </dev/null); [ -n "$e" ] || return 1
-  while IFS= read -r l; do case "$l" in *"Permission denied"|*"Operation not permitted") ;; *) return 1;; esac; done <<< "$e"
+  while IFS= read -r l; do case "$l" in *"Permission denied"|*"Operation not permitted"|*"Operation not supported on socket"|*"No such device or address") ;; *) return 1;; esac; done <<< "$e"
 }
 ended() { case "$1" in 0|141) ;; *) lost;; esac; return "$1"; }
 grep() { command grep "$@"; local s=$?; case $s in 0|1|141) ;; 2) denied grep "$@" || lost;; *) lost;; esac; return $s; }
@@ -142,7 +142,7 @@ done < <(find_files)
 
 echo "== residue $ROOT  ($(date '+%F %T %Z'))"
 echo "INFO 검사 파일 ${#FILES[@]}개 · 건너뛴 키·DB·비밀 모양 파일 ${SKIP}개(내용 미열람)${SKIPN:+:$SKIPN}"
-LC=$([ ! -d "$ROOT/src" ] || grep -rnE '[Ll]egacy[A-Z][A-Za-z]*\(' "$ROOT/src" 2>/dev/null | grep -v '^Binary' | sed "s#^$ROOT/##" | head -20)
+LC=$([ ! -d "$ROOT/src" ] || grep -rnE '[Ll]egacy[A-Z][A-Za-z]*\(' "$ROOT/src" 2>/dev/null | grep -v '^Binary' | awk -v r="$ROOT/" 'index($0, r) == 1 { $0 = substr($0, length(r) + 1) } { print }' | head -20)
 if [ -n "$LC" ]; then echo "INFO 레거시 호출처(쓰기 경로에서 부르면 안 됨, 사람이 확인):"; echo "$LC" | sed 's/^/      /'; else echo "INFO 레거시 호출처 없음"; fi
 [ ${#FILES[@]} -gt 0 ] || { echo "검사할 파일 없음"; exit 2; }
 printf '%s\n' "${FILES[@]}" > "$TMPD/files" || exit 2

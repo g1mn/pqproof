@@ -7,6 +7,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 
 PROOF = pathlib.Path(__file__).resolve().parent.parent
@@ -51,13 +52,14 @@ def line(text, path="a.py", scope="all"):
 class Table(unittest.TestCase):
     def test_the_kind_of_a_name(self):
         rows = {"sig": "DSA dsa KC-DSA KC_DSA EC-KCDSA ECKCDSA ssh-dss RSA2048 SHA256withRSA SHA1withDSA rsa_pss_rsae_sha256 Ed25519ph SM2 ES256K "
-                       "RSASSA-PKCS1-v1_5 SM9-KEX ECGOST3410-2012-512 id-ecPublicKeyRSA",
+                       "RSASSA-PKCS1-v1_5 IES RS1 SSL_RSA_WITH_RC4_128_MD5 sk-ssh-ed25519 SM9-KEX ECGOST3410-2012-512 id-ecPublicKeyRSA",
                 "dh": "DH dh DHE FFDH FFDHE ffdhe1024 FFMQV X3DH Diffie-Hellman diffie-hellman-group14-sha256 gss-group14-sha256 DHKEM "
                       "TLS_DH_anon_WITH_AES_128_CBC_SHA TLS_DHE_PSK_WITH_AES_128_GCM_SHA256 TLS_DHE_DSS_WITH_SEED_CBC_SHA DHE-PSK-NULL-SHA "
-                      "TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384 TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA TLS_DH_anon_EXPORT_WITH_DES40_CBC_SHA",
-                "half": "X25519 x448 XDH ECDH ecdhe ECMQV curve25519-sha256 ffdhe2048 FFDHE3072 ffdhe4096 ffdhe6144 ffdhe8192 TLS_ECDH_anon_WITH_NULL_SHA",
+                      "TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384 TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA TLS_DH_anon_EXPORT_WITH_DES40_CBC_SHA TLS_ECDH_anon_WITH_NULL_SHA "
+                      "ML-DSA-65-DH MLKEM768-DH EDH-RSA-DES-CBC3-SHA",
+                "half": "X25519 x448 XDH ECDH ecdhe ECMQV curve25519-sha256 ffdhe2048 FFDHE3072 ffdhe4096 ffdhe6144 ffdhe8192",
                 "pqweak": "ML-KEM-512 mldsa44 slh_dsa_pure_sha2_128f slh_dsa_sha3_256_prehash_shake_128s SLHDSAParameters.sha2_128f falcon512 "
-                          "slh_dsa_shake_128_prehash_sha2_192s",
+                          "slh_dsa_shake_128_prehash_sha2_192s HashML-DSA-44 HashSLH-DSA-SHA2-128s X25519MLKEM512 SecP256r1MLKEM512 MLDSA44-ECDSA-P256",
                 "pq": "ML-KEM-768 ml_dsa_65 SLH-DSA-SHA2-192s slh_dsa_pure_shake_256f slh_dsa_sha2_512_256_prehash_sha2_192s FN-DSA-1024",
                 "pqfam": "ML-KEM SLH-DSA kyber",
                 "composite": "X25519MLKEM768 SecP256r1MLKEM768-ECDH MLDSA65-ECDSA-P256 mldsa65-rsa3072"}
@@ -69,13 +71,18 @@ class Table(unittest.TestCase):
     def test_a_name_with_an_unknown_part_is_not_read(self):
         for name in ("MyRSAHelper", "acme-dh-v2", "dhcp", "adh", "universal", "rsaKeyCache", "Dh", "Rsa", "dSa", "policies", "ies", "rs1", "dhl",
                      "x" * 90, "slh_dsa_sha2_192x", "sha256", "TLS_AES_128_GCM_SHA256", "AES-256-GCM", "TLS_PSK_WITH_ARIA_128_GCM_SHA256", "SEED",
-                     "camellia", "null", "anon", "DES-CBC3-SHA", "RC4-MD5", "seeds", "export"):
+                     "camellia", "null", "anon", "DES-CBC3-SHA", "RC4-MD5", "seeds", "export", "DSS", "dss", "sm2", "d.h", "D-H", "rs1-0", "oldies"):
             with self.subTest(name=name):
                 self.assertFalse(names.kinds(name) & {"sig", "dh", "half", "pqweak", "composite"}, names.kinds(name))
 
     def test_a_long_name_does_not_take_long(self):
         self.assertEqual(names.kinds("rsa" * 26 + "zz"), UNREAD)
         self.assertEqual(names.kinds("1" * 79 + "z"), UNREAD)
+        start = time.perf_counter()
+        for text in ("%" + "0" * 40000 + "!", "a0" * 20000, "a" * 40000, "import" + " " * 40000 + "x"):
+            names.read(text)
+            names.texts("a.js", text)
+        self.assertLess(time.perf_counter() - start, 5, "quadratic patterns take minutes here")
 
     def test_the_guide_lists_what_the_table_does(self):
         text = (PROOF / "guide" / "names.md").read_text(encoding="utf-8")
@@ -111,7 +118,11 @@ class Reader(unittest.TestCase):
         rows = [('c = "KC-DSA"', "a.py"), ('c = ["ML-KEM-768", "X25519", "KC-DSA"]', "a.py"), ('c = "ML-DSA-65:DH"', "a.py"), ('c = "FFMQV"', "a.py"),
                 ("algs: ML-KEM-768,DSA", "a.yml"), ("ssl_ecdh_curve X25519:DHE;", "a.conf"), ("KexAlgorithms=diffie-hellman-group14-sha256", "a.cfg"),
                 ('let a = "KCDSA";', "a.rs"), ('const char *a = "KCDSA"; // name', "a.c"), ('val c = listOf("X25519MLKEM768", "KCDSA")', "a.kts"),
-                ('c = "slh_dsa_pure_sha2_128f"', "a.py")]
+                ('c = "slh_dsa_pure_sha2_128f"', "a.py"), ('{"note": "item #1", "alg": "FFDH"}', "a.json"),
+                ('/* md5 */ const a = "FFDH";', "a.js"), ("const p = 'src/*.ts'; const a = 'FFDH';", "a.tsx"),
+                ('<Connector port="8443" SSLEnabled="true" sslProtocol="TLS" ciphers="TLS_DHE_RSA_WITH_AES_128_GCM_SHA256"/>', "a.xml"),
+                ('{"name": "partner", "description": "their clients", "kex": "FFDH"}', "a.json"), ("openssl dhparam -out x 2048; ALG=DH", "a.sh"),
+                ('tls = { enabled = true, groups = ["ffdhe2048"], fallback = "DHE" }', "a.toml"), ("K = 'FFDH'", "a.cc")]
         for text, path in rows:
             with self.subTest(text=text):
                 self.assertIsNotNone(line(text, path))
@@ -124,10 +135,18 @@ class Reader(unittest.TestCase):
                 ("dh = 3", "a.py"), ('c = "secp256r1"', "a.py"), ('c = "EC"', "a.py"),
                 ('c = "X25519MLKEM768"', "a.py"), ("algs: ML-KEM-768", "a.yml"), ('c = "MLDSA65-ECDSA-P256"', "a.py"),
                 ('int x = 1; /* "KCDSA" */', "a.c"), ('# c = "KCDSA"', "a.py"), ("# algs: KCDSA", "a.yml"), ('c = "KCDSA"', "a.md"),
+                ("standard: PCI DSS 4.0", "a.yml"), ('#include "d.h"', "a.c"), ("int a = 1'000; int dh = 2'000;", "a.cc"), ("dh: false", "a.yml"),
+                ('{"dh": false, "rsa": "off"}', "a.json"), ("local dh=0", "a.sh"), ('echo "$dh ${dh}"', "a.sh"), ("DH=$(date +%H); dh=1", "a.sh"),
+                ('u = "mongodb://rs1-0:27017"', "a.py"), ('u = "/api/v1/dh"', "a.py"), ('m = f"h={dh}"', "a.py"), ("m = f'{alg}-DH'", "a.py"),
+                ("KexAlgorithms -diffie-hellman-group14-sha256", "sshd_config.d/a.conf"), ("const s = `w=${dw} h=${dh}`;", "a.js"),
                 ("cert: " + "QUJDRGVmZ2hpams0" * 5 + "+DH/", "a.yml")]
         for text, path in rows:
             with self.subTest(text=text):
                 self.assertIsNone(line(text, path))
+
+    def test_comments_over_several_lines(self):
+        self.assertEqual(blocks({"a.xml": "<!--\n<c>FFDH</c>\n-->\n<c>FFDH</c>\n", "a.c": '/*\nchar *a = "FFDH";\n*/\nchar *b = "FFDH";\n'}),
+                         {"a.xml:4": "FFDH", "a.c:4": "FFDH"})
 
     def test_known_misses(self):
         # guide/names.md "What it misses". A change here is an improvement: move the row and the sentence.
@@ -150,6 +169,10 @@ class Rows(unittest.TestCase):
         self.assertEqual(blocks({"a.py": kem + 'c = ["X25519", "DH"]\n'}), {"a.py:2": "DH,X25519"})
         self.assertEqual(line('c = ["MLDSA65-ECDSA-P256", "KCDSA"]'), "KCDSA", "the review of a composite signature must not cover another name")
         self.assertEqual(blocks({"a.py": 'c = "ECMQV"\n'}), {"a.py:1": "ECMQV"})
+        for other in ("ML-DSA-65", "mayo", "MLDSA65-ECDSA-P256"):
+            self.assertIn("ffdhe2048", line(f'c = ["{other}", "ffdhe2048"]') or "", "only a KEM makes a hybrid")
+        self.assertIsNotNone(line('MLDSA65_ECDSA_P256 = "ffdhe2048"'), "the review of a composite signature must not cover a group")
+        self.assertIsNotNone(line('legacy_group = "ffdhe1024"'), "112-bit floor")
 
     def test_named_ffdhe_groups_are_fallbacks_like_x25519(self):
         default = "X25519MLKEM768:X25519:secp256r1:X448:secp384r1:secp521r1:ffdhe2048:ffdhe3072"  # OpenSSL 3.5
@@ -167,7 +190,7 @@ class Rows(unittest.TestCase):
             self.assertIsNotNone(line('g = ["ffdhe2048", "ffdhe3072"]', scope=scope))
 
     def test_scope_kex_takes_key_exchange_names_only(self):
-        rows = {"DH": True, "X3DH": True, "X448": True, "ML-KEM-512": True, "KCDSA": False, "RSA": False, "ML-DSA-44": False}
+        rows = {"DH": True, "X3DH": True, "X448": True, "ML-KEM-512": True, "SecP256r1MLKEM512": True, "id_ml_kem_512": True, "KCDSA": False, "RSA": False, "ML-DSA-44": False}
         for name, want in rows.items():
             with self.subTest(name=name):
                 self.assertEqual(line(f'c = "{name}"', scope="kex") is not None, want)
@@ -187,13 +210,23 @@ class Rows(unittest.TestCase):
         no = [("DSA", "DSA"), ("ML-DSA-65", "ML-DSA-65"), ("ml_dsa_44", "ml_dsa_44"), ("ml_dsa", "ml_dsa"), ("slh_dsa_sha2_128s", "slh_dsa_sha2_128s"),
               ("slh_dsa_shake_128_prehash_sha2_192s", "slh_dsa_shake_128_prehash_sha2_192s"), ("slh_dsa_sha2_192", "slh_dsa_sha2_192"),
               ("ml_dsa_65,DSA", "ml_dsa_65 DSA"), ("ml_dsa_65", "ml_dsa_65 DSA"), ("ml_dsa_65", 'ml_dsa_65_with_p256("P-256")'),
-              ("ml_dsa_65", "kcdsa_or_ml_dsa_65"), ("SLHDSA-SHA2-192s", "SLHDSA-SHA2-192s,DSA"), ("ml_dsa_65", "ml_dsa_65 X25519"), ("", "")]
+              ("ml_dsa_65", "kcdsa_or_ml_dsa_65"), ("SLHDSA-SHA2-192s", "SLHDSA-SHA2-192s,DSA"), ("", "")]
+        no += [("ml_dsa_65", f'k("ml_dsa_65", "{x}")') for x in ("RSA", "X25519", "X448", "ECDH", "ECIES", "ElGamal", "secp256r1", "prime256v1", "nistp256",
+               "brainpoolP256r1", "MQV", "GOST3410", "SM2", "DH", "Diffie-Hellman", "EC", "P-256", "Ed25519", "myRsaKey", "useEcdh")]
         for alg, code in yes:
             with self.subTest(alg=alg):
                 self.assertTrue(names.released(alg, code))
         for alg, code in no:
             with self.subTest(alg=alg, code=code):
                 self.assertFalse(names.released(alg, code))
+
+    def test_a_group_list_and_a_comment_marker_in_a_string_do_not_lift(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(d, {"a.conf": "ssl_groups SLHDSA-SHA2-192s;\n", "a.jsx": 'k("ml_dsa_65", "x #"); y("DH");\n'})
+            for loc, use, alg in (("a.conf:1", "키교환", "SLHDSA-SHA2-192s"), ("a.jsx:1", "서명", "ml_dsa_65")):
+                row = {"위치": loc, "용도": use, "알고리즘·키 길이": alg, "양자 위협": "쇼어로 깨짐", "근거·비고": ""}
+                got = [it for it in rules.merge_cbom([row], [], rules.Lines(d), False)[0] if it["loc"] == loc]
+                self.assertEqual({it["status"] for it in got if it["tool"] == "cbom-scan"}, {"block"}, loc)
 
     def test_only_a_classical_block_is_lifted(self):
         with tempfile.TemporaryDirectory() as d:
