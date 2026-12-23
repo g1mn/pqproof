@@ -276,7 +276,7 @@ EXPECT_TREE = {
     "e/Kem5.js": "const a = crypto.generateKeyPairSync('ml-kem-1024');\n",
     "e/Sig5.go": 'const name = "ML-DSA-87"\n',
     "e/SigSlh.py": 'a = "SLH-DSA-SHA2-192s"\nb = "slh_dsa_shake_256f"\nc = "SLHDSA-SHA2-256s"\nd = "SLH-DSA-SHA2-128s"\ne = "SPHINCS+-SHA2-192s-simple"\nf = "SLHDSA_SHA2_192s"\ng = "slh-dsa-shake-128f"\nh = slhdsa.SHA2_192s\n'
-                   'i = "slh_dsa_pure_sha2_192s"\nj = "slh_dsa_sha3_256_prehash_shake_256f"\nk = SLHDSAParameters.sha2_192s\n'
+                   'i = "slh_dsa_pure_sha2_192s"\nj = "slh_dsa_sha3_512_prehash_shake_256f"\nk = SLHDSAParameters.sha2_192s\n'
                    'l = "slh_dsa_sha2_256_prehash_sha2_128f"\nm = "slh_dsa_sha2_256_prehash"\nn = "slh_dsa_verify_prehash_sha2_256"\n',
     "e/KpqcKem.py": 'kem = kpqc.KEM("SMAUG-T3")\nkem2 = kpqc.KEM("NTRU+576")\nkem3 = "ntruplus"\n',
     "e/KpqcSig.py": 'sig = kpqc.Signature("HAETAE3")\nsig2 = kpqc.Signature("AIMer128f")\nnote = "disclaimer"\n',

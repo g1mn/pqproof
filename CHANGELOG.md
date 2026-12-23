@@ -23,23 +23,27 @@ Names that block now (fail where the run passed before, or one more blocking loc
 | A TLS cipher suite with finite-field Diffie-Hellman that the older patterns left out: `TLS_DH_anon_WITH_AES_128_CBC_SHA`, `TLS_DHE_PSK_WITH_AES_128_GCM_SHA256`, `TLS_DHE_DSS_WITH_SEED_CBC_SHA` | `a-cbom` fails |
 | Such a name beside a hybrid pair: `["ML-KEM-768", "X25519", "KCDSA"]` | the hybrid rule no longer covers the line, `a-cbom` fails |
 | A finite-field Diffie-Hellman group offered as a fallback next to a hybrid group: `mlkem768x25519-sha256,diffie-hellman-group14-sha256`, `[X25519MLKEM768, X25519, DHE]` | `a-cbom` fails. `X25519`, `ECDH` and the named groups `ffdhe2048` to `ffdhe8192` there still pass, so the default group list of OpenSSL 3.5 does. Take the group out, or keep it with an allowlist entry |
-| `X448`, `XDH`, `ECMQV`, `ffdhe2048` and other names that can be the classical half of a hybrid, with no ML-KEM code near them. A signature name such as `ML-DSA-65` beside them is no hybrid | `a-cbom` fails |
-| A hybrid with a part below category 3: `X25519MLKEM512`, `SecP256r1MLKEM512` | `a-cbom` fails |
+| `X448`, `XDH`, `ECMQV`, `ffdhe2048` and other names that can be the classical half of a hybrid, with no ML-KEM code near them. Another post-quantum name beside them (`ML-DSA-65`, `HQC`) is no hybrid | `a-cbom` fails |
+| A hybrid with a part below category 3 (`X25519MLKEM512`, `SecP256r1MLKEM512`) and a post-quantum name joined to a classical one that no hybrid or composite rule knows (`MLDSA65-SM2`) | `a-cbom` fails |
 | Short names as whole strings that may mean something else in your tree: `"DH"`, `"IES"`, `"RS1"`, `"SM2"` | `a-cbom` fails. Rename the string or keep it with an allowlist entry |
 | A key exchange name under `SCOPE=kex` that only a string or a setting holds: `"X448"`, `"DH"`, `diffie-hellman-group14-sha256` | `a-cbom` fails |
-| SLH-DSA names of liboqs and Bouncy Castle with a 128 parameter set: `slh_dsa_pure_sha2_128f`, `slh_dsa_sha2_256_prehash_sha2_128f`, `SLHDSAParameters.sha2_128f`. The hash of a pre-hash name is no longer read as the parameter set | below category 3: `c-classic` fails, and the name does not count in `E-SLHDSA` |
+| SLH-DSA names of liboqs and Bouncy Castle with a 128 parameter set: `slh_dsa_pure_sha2_128f`, `slh_dsa_sha2_256_prehash_sha2_128f`, `SLHDSAParameters.sha2_128f`. The hash of a pre-hash name is no longer read as the parameter set | below category 3: `a-cbom` and `c-classic` fail, and the name does not count in `E-SLHDSA` |
+| SLH-DSA pre-hash names whose hash is too short for the parameter set (FIPS 205 section 10.2.2 asks for a digest of 2n bytes): `slh_dsa_sha2_256_prehash_sha2_192s`, `slh_dsa_shake_128_prehash_sha2_192s`, `slh_dsa_sha2_384_prehash_sha2_256s` | below category 3: `a-cbom` fails, and the name does not count in `E-SLHDSA` |
+| A name that only the table knows on a `legacy` line: `legacy_kex = "FFMQV"` | allowed by the `legacy` rule like any other row, so `r-allow` is `review`, and fails with `REQUIRE_REVIEW=1` |
+| `ffdhe1024` and other groups under 2048 bits | an allowlist entry no longer keeps them (112-bit floor) |
 
-Looser in three places (fail or review before, pass now):
+No line that 0.15.0 blocked passes. `ml_dsa_65` as the argument of a signature call and `SLHDSA-SHA2-192s` in any string are still read as classical DSA, as in 0.15.0: keep such a line with an allowlist entry.
 
-- `ml_dsa_65`, `ml_dsa_87` and complete SLH-DSA names with a 192 or 256 parameter set (`slh_dsa_sha2_192s`, `slh_dsa_pure_sha2_192s`, `SLHDSA-SHA2-192s`, `SLHDSAParameters.sha2_192s`) were read as classical DSA, mostly as the argument of a signature call (`Signature.getInstance("ml_dsa_65")`). They no longer block on a line that holds nothing else: every string, or the whole value of a setting, is made of post-quantum names of category 3 or higher, and there is one call at most. Beside any other word (`ml_dsa_65,schnorr`), beside a second call and in a list of TLS groups they still block.
-- The liboqs `pure` and pre-hash names and the Bouncy Castle `SLHDSAParameters` names with a 192 or 256 parameter set count as an expected signature (`EXPECT=sig`).
+Two checks other than the search for classical names are looser (fail before, pass now):
+
+- The liboqs `pure` and pre-hash names and the Bouncy Castle `SLHDSAParameters` names with a 192 or 256 parameter set count as an expected signature (`EXPECT=sig`), a pre-hash name only with a hash that is long enough.
 - An allowlist entry that covers only lines the name table found counts as used. It needs a person's review like any other entry, and it releases no other line. An old reviewed entry that no longer covered anything can count as used again when such a name is in its range, and `REQUIRE_REVIEW=1` then passes where it failed. The run names each entry that only such lines use ("newly used") so that its reviewer can look again.
 
 A run in which a text tool of the shell scanners crashes is undecided.
 
 ### Added
 
-- `pqlite/names.py`: one table of algorithm names, read name by name in the strings of code files and on the lines of configuration files. It adds blocking rows to the CBOM tables and takes none away. They have the source `이름표` (name table), and `receipt.json` keeps its fields and format (5). An original tree in which only this table finds something is still not a basis for a verdict: `a-input` stays undecided.
+- `pqlite/names.py`: one table of algorithm names, read name by name in the strings of code files and on the lines of configuration files. It only adds rows to the CBOM tables. They block, unless an allow rule or `SCOPE` covers them, and have the source `이름표` (name table), and `receipt.json` keeps its fields and format (5). An original tree in which only this table finds something is still not a basis for a verdict: `a-input` stays undecided.
 - `guide/names.md`: the families in the table and what it misses. The screen, `tables/report.md` and `receipt.html` point to it after a pass, with one line that says only the algorithms in the table were checked.
 
 ### Fixed

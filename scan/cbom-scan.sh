@@ -254,9 +254,11 @@ verdict() {
   TH="미확인"; PR="확인"; RP="수동 확인"
 }
 
+# A path with a ':' is cut short by the callers. Such a file is not there, which is no failed tool.
+win() { [ -e "$1" ] || return 0; sed -n "$2,$(( $2 + 3 ))p" "$1" 2>/dev/null; }
 refine() {
   local a=$3 la w n c; la=$(lc "$a")
-  w=$(sed -n "$2,$(( $2 + 3 ))p" "$1" 2>/dev/null)
+  w=$(win "$1" "$2")
   case "$la" in *rsa*|*dsa*|dh|*diffie*|aes|*aes) case "$a" in *[0-9][0-9][0-9]*) ;; *)
     n=$(printf '%s\n' "$w" | grep -o -i -E '(key_?size|modulusLength|initialize|\.init|GenerateKey\(rand\.Reader,|\.generate\(|bits|-b)[^0-9a-z]{0,6}[0-9]{3,5}' | head -1 | grep -o -E '[0-9]{3,5}$')
     [ -n "$n" ] && a="$a-$n";; esac;; esac
@@ -267,8 +269,7 @@ refine() {
 }
 
 # A post-quantum call must not hide a classical call after it on the line, so it does not claim the line for the other call rules
-# ('pq' + location in SEEN keeps scan_generic to rows for a classical name). PQFREE has the names pqlite/names.py releases: nothing is claimed.
-PQFREE='^(ml_dsa_(65|87)(-[0-9]+)?|slh[-_]?dsa.*(192|256)[sf])$'
+# ('pq' + location in SEEN keeps scan_generic to rows for a classical name).
 each() {
   local h f rest ln txt r v use alg n oT oP oR claim o
   while IFS= read -r h; do
@@ -288,11 +289,10 @@ each() {
       [ "$alg" = "$ALG" ] || { use=$1; [ "$use" = auto ] && use=$(autouse "$alg"); verdict "$use" "$alg"; }
     fi
     [ -n "$oT" ] && TH=$oT; [ -n "$oP" ] && PR=$oP; [ -n "$oR" ] && RP=$oR
-    claim=$r:$ln; [ "$TH" = "안전(PQC)" ] && claim="pq $claim"; [[ $(lc "$alg") =~ $PQFREE ]] && claim=""
+    claim=$r:$ln; [ "$TH" = "안전(PQC)" ] && claim="pq $claim";
     add "$r:$ln" "$use" "$alg" "$TH" "$PR" "$RP" "$(note "$FL" "$n" "$WN" "$(snip "$txt")")" "$claim"
   done
 }
-win() { sed -n "$2,$(( $2 + 3 ))p" "$1" 2>/dev/null; }
 h_jcipher() { case "$4" in AES|DES|DESede|Blowfish) alg="$4 (모드 미지정 → SunJCE 기본 ECB)";; esac; }
 h_jwt() {
   local x; x=$(win "$1" "$2" | grep -o -E "algorithms?${Q}?[[:space:]]*[:=][[:space:]]*\[?[[:space:]]*${Q}[A-Za-z0-9]+" | head -1 | grep -o -E '[A-Za-z0-9]+$')
@@ -1128,5 +1128,6 @@ case "${1:-}" in
        rm -f "$OUT/cbom-$TS.md" "$OUT/cbom-$TS.csv"; echo "cbom-scan: the table could not be written in full; no table written" >&2; exit 2
      fi
      echo "CBOM $(wc -l < "$ROWS" | tr -d ' ')건 → $OUT/cbom-$TS.md, $OUT/cbom-$TS.csv"
-     cut -f5 "$ROWS" | sort | uniq -c | sort -rn;;
+     cut -f5 "$ROWS" | sort | uniq -c | sort -rn
+     tmp_ok || { rm -f "$OUT/cbom-$TS.md" "$OUT/cbom-$TS.csv"; echo "cbom-scan: a tool failed while the table was checked; no table written" >&2; exit 2; };;
 esac

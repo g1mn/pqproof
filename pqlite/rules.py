@@ -220,11 +220,13 @@ class Lines:
                     continue
                 before, new = len(self.names), path not in self.cache
                 rows = self.all(path) or []
-                bare = (nametab.uncommented(path, "\n".join(rows)) or "").split("\n")
+                bare = nametab.uncommented(path, "\n".join(rows))
+                bare = bare.split("\n") if bare is not None else None
                 for no, text in enumerate(rows, 1):
                     code = self.code(path, no)
                     if code is None:
-                        code = bare[no - 1] if len(bare) == len(rows) and any(bare) else code_part(text)
+                        code = code_part(text) if bare is None else bare[no - 1]
+                        code = code_part(code) if path.endswith(nametab.HASH_TOO) else code
                     parts = nametab.texts(path, code)
                     if parts and nametab.finding(parts):
                         self.names.append((path, no, parts))
@@ -558,18 +560,6 @@ def drop_covered(items):
     return [it for it in items if it["tool"] != NAMES or adds(it)]
 
 
-def lift(it, lines):
-    """Turn a block that only a complete post-quantum name caused (names.released) into the post-quantum row it is."""
-    path, line = split_loc(it["loc"])
-    text = lines.get(path, line) if line else None
-    if it["status"] != "block" or it["threat"] not in ("쇼어로 깨짐", scanmod.SHOR) or text is None or it["use"] not in SIG_USES:
-        return  # a signature name in a TLS group list leaves the key exchange without a hybrid
-    code = lines.code(path, line)
-    if nametab.released(it["alg"], text if code is None else code, nametab.file_kind(path) != "code"):
-        it["threat"] = "안전(PQC)" if it["tool"] == "cbom-scan" else scanmod.PQC
-        it["status"], it["reason"] = "info", "이름표: 완전한 ML-DSA·SLH-DSA 이름(고전 DSA 아님)"
-
-
 def only_named(items):
     """Locations that only name rows block."""
     by = {}
@@ -633,8 +623,6 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
             status = "info"
         items.append({"loc": loc, "tool": "scan.py", "use": r.kind, "alg": r.algorithm, "threat": r.threat,
                       "status": status, "reason": reason or "", "note": r.detail})
-    for it in items:
-        lift(it, lines)
     items += name_rows(lines, scope, {it["loc"] for it in items if it["tool"] == "cbom-scan" and "테스트·예제" in cbom_flags(it["note"])})
     for it in items:
         if it["status"] in ("block", "allow", "check") and not in_scope(scope, it["tool"], it["use"]):
@@ -661,7 +649,7 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
             continue
         alone = it["tool"] == NAMES and it["note"] != HALF_NOTE
         if it["use"] != "base-image" and it["use"] not in SIG_USES and not alone and hybrid_ok(
-                lines, path, line, text, it["alg"], it["tool"] == NAMES and "ffdhe" in it["alg"].lower()):
+                lines, path, line, text, it["alg"], it["tool"] == NAMES):
             it["status"], it["reason"] = "allow", HYBRID_REASON
             continue
         e = allow.match(path, line) if allow is not None else None
@@ -804,6 +792,7 @@ def reclass_residue(parsed, lines, allow):
                 if entry is not None:
                     kind = "review" if write_near(lines, ln["path"], ln["line"], text) else "allowed"
                     entry[kind].append(loc)
+                    allow.by_names.discard(loc)
             if kind is None:
                 imp = import_cover(lines, ln["path"], ln["line"], text, allow)
                 if imp is not None:
@@ -875,7 +864,7 @@ def expect_count(jf, ids):
 EXPECT_RE = {"E-MLKEM768": r"(?i)ml[-_]?kem[-_]?768|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)768(?![A-Za-z0-9_]))",
              "E-MLKEM1024": r"(?i)ml[-_]?kem[-_]?1024|(?-i:(?<![A-Za-z0-9_.])mlkem\.(GenerateKey|(New)?(Encapsulation|Decapsulation)Key)1024(?![A-Za-z0-9_]))",
              "E-MLDSA65": r"(?i)ml[-_]?dsa[-_]?65", "E-MLDSA87": r"(?i)ml[-_]?dsa[-_]?87",
-             "E-SLHDSA": r"(?i)slh[-_]?dsa(?:parameters)?[-_.]?(?:(?:pure[-_]?)?(?:sha2|shake)[-_]?(?:192|256(?![-_]?preh))|(?:sha2[-_]?(?:224|256|384|512(?:[-_/]?(?:224|256))?)|sha3[-_]?(?:224|256|384|512)|shake[-_]?256)[-_]?prehash[-_.]?(?:sha2|shake)[-_]?(?:192|256)[sf])",
+             "E-SLHDSA": r"(?i)slh[-_]?dsa(?:[-_.]?(?:sha2|shake)[-_]?(?:192|256(?![-_]?preh))|(?:parameters)?[-_.]?(?:(?:pure[-_]?)?(?:sha2|shake)[-_]?(?:192|256)|(?:sha[23][-_]?(?:384|512)|shake[-_]?256)[-_]?prehash[-_.]?(?:sha2|shake)[-_]?192|(?:sha[23][-_]?512|shake[-_]?256)[-_]?prehash[-_.]?(?:sha2|shake)[-_]?256)[sf])",
              "E-KPQC-KEM": r"(?i)smaug-?t|ntru\+|ntru_?plus", "E-KPQC-SIG": r"(?i)haetae|(?<![a-z])aimer(?![a-z])",
              "E-FNDSA1024": r"(?ai)(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)1024(?![0-9a-z])",
              "E-HBS": r"(?ai)(?<![a-z0-9])(?:xmss[-_](?:sha2|shake256)[-_](?:10|16|20)[-_](?:192|256)|"

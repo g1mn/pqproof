@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Before a release: put each name that no longer blocks on the same line as everything the last release blocked, and list what passes now.
+"""Before a release: put a post-quantum name on the same line as everything the last release blocked, and list what passes now.
 
   git worktree add --detach /tmp/last v0.15.0
   python3 tests/name_combinations.py /tmp/last [--lines more.json] [--jobs 4] [--part 1/200]
 
 The lines come from the tests and the examples of the last release; --lines adds [[text, extension], ...]. Every line is taken with the name
 before and after it, spelled with '-' and with '_', as a statement of its own and inside the first value. Exit 1 when a line that the last
-release blocked in that form passes now, unless the line holds post-quantum names alone. The whole run takes minutes, so CI has a small fixed
+release blocked passes now, alone or in such a form. The whole run takes minutes, so CI has a small fixed
 sample of it in test_blocked_before.py."""
 import argparse
 import ast
@@ -83,14 +83,13 @@ def main():
     pool = lines_of(old, json.loads(a.lines.read_text(encoding="utf-8")) if a.lines else [])
     k, n = map(int, a.part.split("/"))
     base = [(c, set(w)) for c, w in zip(pool, scan(old / "tests", pool, a.jobs)) if w]
-    alone = [set(w) - set(g) for (_, w), g in zip(base, scan(new, [c for c, _ in base], a.jobs))]
+    alone = [c for (c, w), g in zip(base, scan(new, [c for c, _ in base], a.jobs)) if w - set(g)]
     cases = [(i, [c, ext]) for i, ((text, ext), _) in enumerate(base) for j in range(3) for name in NAMES[(i + j) % len(NAMES)] for c in combine(text, ext, name, i)][k - 1::n]
     missed = [(i, c, set(g)) for (i, c), g in zip(cases, scan(new, [c for _, c in cases], a.jobs)) if base[i][1] - set(g)]
     was = scan(old / "tests", [c for _, c, _ in missed], a.jobs)
-    lost = [(c, bool(alone[i])) for (i, c, now), w in zip(missed, was) if base[i][1] & set(w) - now]
+    bad = alone + [c for (i, c, now), w in zip(missed, was) if base[i][1] & set(w) - now]
     both = collections.Counter("nothing blocks" if not now else "one place fewer" for (i, _, now), w in zip(missed, was) if not base[i][1] & set(w) - now)
-    bad = [c for c, names_only in lost if not names_only]
-    print(f"{len(base)} lines, {len(cases)} combinations: {len(bad)} blocked before and free now, {len(lost) - len(bad)} of post-quantum names alone; both versions: {dict(both)}")
+    print(f"{len(base)} lines, {len(cases)} combinations: {len(bad)} blocked before and free now; free in both versions: {dict(both)}")
     print("\n".join(f"  {ext}: {text}" for text, ext in bad[:50]))
     return 1 if bad else 0
 

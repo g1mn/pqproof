@@ -393,7 +393,8 @@ class SlhDsaLibraryNames(unittest.TestCase):
         for i, (name, level) in enumerate(names):
             # SHAKE-128 as the pre-hash keeps blocking, whatever the parameter set
             low = level == "128" or "shake128prehash" in name.lower().replace("_", "")
-            strong_set = not low
+            weak_hash = {"192": "sha2_224 sha2_256 sha2_512_224 sha2_512_256 sha3_224 sha3_256", "256": "sha2_224 sha2_256 sha2_384 sha2_512_224 sha2_512_256 sha3_224 sha3_256 sha3_384"}
+            strong_set = not low and not any(f"slhdsa{h.replace('_', '')}prehash" in name.lower().replace("_", "") for h in weak_hash[level].split())
             with self.subTest(name=name):
                 self.assertEqual((i in strong, i in weak, i in cbom), (strong_set, low, low), "residue.sh E-SLHDSA, G-WEAK-PQC, cbom-scan.sh WEAKPQ")
                 self.assertEqual((bool(re.search(rules.EXPECT_RE["E-SLHDSA"], name)), bool(rules.WEAK_TOKEN.search(name))), (strong_set, low))
@@ -408,7 +409,8 @@ class SlhDsaLibraryNames(unittest.TestCase):
                 ("slh_dsa_sha2_128_prefix", (True, False)), ("slh_dsa_sha2_128_prehash_sha2_256", (True, False)),
                 ("SLH-DSA-SHA2-128s-prehash-SHA2-256", (True, False)), ("slh_dsa_sha2_192s_prehash_shake_128", (False, True)),
                 ("slh_dsa_sha2_256_PRIVATE", (False, True)), ("slh_dsa_sha2_256_prehash_sha2_192", (False, False)),
-                ("SLH-DSA-SHA2-512/256-prehash-SHA2-128f", (True, False)), ("SLH-DSA-SHA2-512/256-prehash-SHA2-192s", (False, True)), ("slh_dsa_sha2_256_prehash.sha2_192s", (False, True)), ("slh_dsa_sha2_256_prehash.sha2_128f", (True, False)))
+                ("SLH-DSA-SHA2-512/256-prehash-SHA2-128f", (True, False)), ("SLH-DSA-SHA2-512/256-prehash-SHA2-192s", (False, False)), ("slh_dsa_sha2_256_prehash.sha2_192s", (False, False)),
+                ("slh_dsa_sha3_384_prehash.sha2_192s", (False, True)), ("SLH-DSA-SHA2-512-prehash-SHA2-256s", (False, True)), ("slh_dsa_pure_sha2_192", (False, False)), ("SLH-DSA-SHA2-192", (False, True)), ("slh_dsa_sha2_256_prehash.sha2_128f", (True, False)))
         residue = {r["id"]: r["re"] for r in rulesrc.residue_rules()}
         shell = [subprocess.run(["grep", "-nE", residue[k]], input="\n".join(n for n, _ in rows) + "\n", capture_output=True, text=True).stdout.splitlines()
                  for k in ("G-WEAK-PQC", "E-SLHDSA")]

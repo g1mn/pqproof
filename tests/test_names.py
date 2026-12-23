@@ -1,4 +1,4 @@
-"""pqlite/names.py: the name table, how a line is read, the rows it adds, the one function that lifts a block, and what judge() does with it."""
+"""pqlite/names.py: the name table, how a line is read, the rows it adds, and what judge() does with it."""
 import csv
 import json
 import os
@@ -59,8 +59,8 @@ class Table(unittest.TestCase):
                       "ML-DSA-65-DH MLKEM768-DH EDH-RSA-DES-CBC3-SHA",
                 "half": "X25519 x448 XDH ECDH ecdhe ECMQV curve25519-sha256 ffdhe2048 FFDHE3072 ffdhe4096 ffdhe6144 ffdhe8192",
                 "pqweak": "ML-KEM-512 mldsa44 slh_dsa_pure_sha2_128f slh_dsa_sha3_256_prehash_shake_128s SLHDSAParameters.sha2_128f falcon512 "
-                          "slh_dsa_shake_128_prehash_sha2_192s HashML-DSA-44 HashSLH-DSA-SHA2-128s X25519MLKEM512 SecP256r1MLKEM512 MLDSA44-ECDSA-P256",
-                "pq": "ML-KEM-768 ml_dsa_65 SLH-DSA-SHA2-192s slh_dsa_pure_shake_256f slh_dsa_sha2_512_256_prehash_sha2_192s FN-DSA-1024",
+                          "slh_dsa_shake_128_prehash_sha2_192s slh_dsa_sha2_256_prehash_sha2_192s slh_dsa_sha2_512_224_prehash_sha2_256f slh_dsa_sha3_384_prehash_shake_256s HashML-DSA-44 HashSLH-DSA-SHA2-128s X25519MLKEM512 SecP256r1MLKEM512 MLDSA44-ECDSA-P256",
+                "pq": "ML-KEM-768 ml_dsa_65 SLH-DSA-SHA2-192s slh_dsa_pure_shake_256f slh_dsa_sha3_384_prehash_sha2_192s slh_dsa_shake_256_prehash_sha2_256f SLHDSAParameters.sha2_512_prehash_shake_256s FN-DSA-1024",
                 "pqfam": "ML-KEM SLH-DSA kyber",
                 "composite": "X25519MLKEM768 SecP256r1MLKEM768-ECDH MLDSA65-ECDSA-P256 mldsa65-rsa3072"}
         for kind, line_ in rows.items():
@@ -71,7 +71,7 @@ class Table(unittest.TestCase):
     def test_a_name_with_an_unknown_part_is_not_read(self):
         for name in ("MyRSAHelper", "acme-dh-v2", "dhcp", "adh", "universal", "rsaKeyCache", "Dh", "Rsa", "dSa", "policies", "ies", "rs1", "dhl",
                      "x" * 90, "slh_dsa_sha2_192x", "sha256", "TLS_AES_128_GCM_SHA256", "AES-256-GCM", "TLS_PSK_WITH_ARIA_128_GCM_SHA256", "SEED",
-                     "camellia", "null", "anon", "DES-CBC3-SHA", "RC4-MD5", "seeds", "export", "DSS", "dss", "sm2", "d.h", "D-H", "rs1-0", "oldies"):
+                     "camellia", "null", "anon", "DES-CBC3-SHA", "RC4-MD5", "seeds", "export", "DSS", "dss", "sm2", "d.h", "D-H", "rs1-0", "oldies", "Oldies", "Skies", "SKIES", "sm9", "RSA123456789"):
             with self.subTest(name=name):
                 self.assertFalse(names.kinds(name) & {"sig", "dh", "half", "pqweak", "composite"}, names.kinds(name))
 
@@ -79,9 +79,15 @@ class Table(unittest.TestCase):
         self.assertEqual(names.kinds("rsa" * 26 + "zz"), UNREAD)
         self.assertEqual(names.kinds("1" * 79 + "z"), UNREAD)
         start = time.perf_counter()
-        for text in ("%" + "0" * 40000 + "!", "a0" * 20000, "a" * 40000, "import" + " " * 40000 + "x"):
+        for text in ("%" + "0" * 40000 + "!", "a0" * 20000, "a" * 40000, "import" + " " * 40000 + "x", "'" + "\\'" * 40000, "/* " * 40000, "<!-- " * 40000, "\n" * 60000,
+                     "\n".join(f"{'1' * 73}{i:06d}z" for i in range(2000)), "a.b-" * 20000, "{" * 40000, "sha1-" + "A" * 40000 + "!", "a." * 40000):
             names.read(text)
-            names.texts("a.js", text)
+            for path in ("a.js", "a.sh", "a.rs"):
+                names.texts(path, text)
+            for path in ("a.c", "a.xml"):
+                names.uncommented(path, text)
+        with tempfile.TemporaryDirectory() as d:
+            rules.Lines(write(d, {"a.c": "\n" * 40000, "a.xml": "<!--\n" * 20000})).named()
         self.assertLess(time.perf_counter() - start, 5, "quadratic patterns take minutes here")
 
     def test_the_guide_lists_what_the_table_does(self):
@@ -122,7 +128,10 @@ class Reader(unittest.TestCase):
                 ('/* md5 */ const a = "FFDH";', "a.js"), ("const p = 'src/*.ts'; const a = 'FFDH';", "a.tsx"),
                 ('<Connector port="8443" SSLEnabled="true" sslProtocol="TLS" ciphers="TLS_DHE_RSA_WITH_AES_128_GCM_SHA256"/>', "a.xml"),
                 ('{"name": "partner", "description": "their clients", "kex": "FFDH"}', "a.json"), ("openssl dhparam -out x 2048; ALG=DH", "a.sh"),
-                ('tls = { enabled = true, groups = ["ffdhe2048"], fallback = "DHE" }', "a.toml"), ("K = 'FFDH'", "a.cc")]
+                ('tls = { enabled = true, groups = ["ffdhe2048"], fallback = "DHE" }', "a.toml"), ("K = 'FFDH'", "a.cc"), (r'c = "x\nDH"', "a.py"), ("{dh: 2048}", "a.yml"),
+                ("fn f<'a>(x: &'a str) { let k = \"KCDSA\"; let c = 'z'; }", "a.rs"), ("tls = { enabled = true, mode = strict, alg = FFDH }", "a.toml"),
+                ('c = "SHA256withSM2"', "a.py"), ('c = "SM2withSM3"', "a.py"), ('c = "MLDSA65-SM2"', "a.py"), ('c = "ML-DSA-65-ffdhe2048"', "a.py"),
+                ('c = "MLKEM768-SM2"', "a.py"), ('disabledAlgorithms = "FFDH"', "a.py"), ("<?php $a = 'FFDH'; // name", "a.php"), ("KEX := DH", "Makefile"), ("don't \"FFDH\"", "a.c")]
         for text, path in rows:
             with self.subTest(text=text):
                 self.assertIsNotNone(line(text, path))
@@ -139,14 +148,22 @@ class Reader(unittest.TestCase):
                 ('{"dh": false, "rsa": "off"}', "a.json"), ("local dh=0", "a.sh"), ('echo "$dh ${dh}"', "a.sh"), ("DH=$(date +%H); dh=1", "a.sh"),
                 ('u = "mongodb://rs1-0:27017"', "a.py"), ('u = "/api/v1/dh"', "a.py"), ('m = f"h={dh}"', "a.py"), ("m = f'{alg}-DH'", "a.py"),
                 ("KexAlgorithms -diffie-hellman-group14-sha256", "sshd_config.d/a.conf"), ("const s = `w=${dw} h=${dh}`;", "a.js"),
-                ("cert: " + "QUJDRGVmZ2hpams0" * 5 + "+DH/", "a.yml")]
+                ("cert: " + "QUJDRGVmZ2hpams0" * 5 + "+DH/", "a.yml"),
+                ('{"integrity": "sha256-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789+DH/ab="}', "a.json"), ("integrity: sha1-nsySAGabcdefghij0/6IEs/DH1=", "a.yml"),
+                ('KexAlgorithms "-diffie-hellman-group14-sha256"', "a.conf"), ('echo "${dh:-0}"', "a.sh"), ("height=${DH:100}", "a.properties"),
+                ('m = f"delta={dh:02d}"', "a.py"), ('m = "%(dh)s"', "a.py"), ('p = "./dh"', "a.py"), ('    "github.com/acme/dh"', "a.go"), ('  "@acme/dh": "^1.0.0"', "a.json"),
+                ("DH := 100", "Makefile"), ("\tdh $@", "Makefile"), ("dh $@ --with python3", "a.sh"), ("! old DH setting", "a.properties"), ("; DH", "a.cfg"),
+                ('title = "Blue Skies"', "a.py"), ('cls = "flex xs12 sm9 md6"', "a.py"), ("# DH", "a.tf")]
         for text, path in rows:
             with self.subTest(text=text):
                 self.assertIsNone(line(text, path))
 
     def test_comments_over_several_lines(self):
-        self.assertEqual(blocks({"a.xml": "<!--\n<c>FFDH</c>\n-->\n<c>FFDH</c>\n", "a.c": '/*\nchar *a = "FFDH";\n*/\nchar *b = "FFDH";\n'}),
-                         {"a.xml:4": "FFDH", "a.c:4": "FFDH"})
+        self.assertEqual(blocks({"a.xml": "<!--\n<c>FFDH</c>\n-->\n<c>FFDH</c>\n", "a.c": '/*\nchar *a = "FFDH";\n*/\nchar *b = "FFDH";\n',
+                                 "a.php": '/*\n * "DH"\n */\n$b = "FFDH";\n', "a.tf": "/*\n * DH\n */\nb = FFDH\n"}),
+                         {"a.xml:4": "FFDH", "a.c:4": "FFDH", "a.php:4": "FFDH", "a.tf:4": "FFDH"})
+        self.assertEqual(blocks({"a.c": 'char *p = "/*";\nchar *a = "FFDH";\n', "b.c": 'x("%s/*", y); // "DH"\nchar *a = "FFDH"; /* "DH"\n'}),
+                         {"a.c:2": "FFDH", "b.c:2": "FFDH,DH"}, "a comment without an end is read as code")
 
     def test_known_misses(self):
         # guide/names.md "What it misses". A change here is an improvement: move the row and the sentence.
@@ -203,44 +220,30 @@ class Rows(unittest.TestCase):
             items = rules.merge_cbom([row], [], rules.Lines(d), False)[0]
         self.assertEqual([(it["tool"], it["source"]) for it in items], [("cbom-scan", "cbom-scan")], "a name row that adds nothing is dropped")
 
-    def test_the_names_a_block_is_lifted_for(self):
-        yes = [("ml_dsa_65", 'a = "ml_dsa_65"'), ("ml_dsa_87-2048", "ml_dsa_87"), ("slh_dsa_sha2_192s", "slh_dsa_sha2_192s"),
-               ("SLHDSA-SHA2-192s", 'a("SLHDSA-SHA2-192s")'), ("SLHDSAParameters.sha2_192s", "SLHDSAParameters.sha2_192s"),
-               ("slh_dsa_sha3_256_prehash_sha2_192s", "slh_dsa_sha3_256_prehash_sha2_192s"), ("ML-KEM-768,ml_dsa_65", "ML-KEM-768 ml_dsa_65")]
-        no = [("DSA", "DSA"), ("ML-DSA-65", "ML-DSA-65"), ("ml_dsa_44", "ml_dsa_44"), ("ml_dsa", "ml_dsa"), ("slh_dsa_sha2_128s", "slh_dsa_sha2_128s"),
-              ("slh_dsa_shake_128_prehash_sha2_192s", "slh_dsa_shake_128_prehash_sha2_192s"), ("slh_dsa_sha2_192", "slh_dsa_sha2_192"),
-              ("ml_dsa_65,DSA", "ml_dsa_65 DSA"), ("ml_dsa_65", "ml_dsa_65 DSA"), ("ml_dsa_65", 'ml_dsa_65_with_p256("P-256")'),
-              ("ml_dsa_65", "kcdsa_or_ml_dsa_65"), ("SLHDSA-SHA2-192s", "SLHDSA-SHA2-192s,DSA"), ("", "")]
-        # 0.15.0 blocked these lines whatever stood beside the name: a name no table knows, a second call, a string that does not end
-        no += [("ml_dsa_65", x) for x in ('k("ml_dsa_65", "schnorr")', 'k("ml_dsa_65", "PSS")', 'k("ml_dsa_65,1.2.840.113549.1.1.1")', 'k("ml_dsa_65"); Keypair.generate()',
-               'k("ml_dsa_65", pair())', 'k("ml_dsa_65", "schnorr', 'myRsaKey = k("ml_dsa_65")')]
-        for code, want in (("algs: ml_dsa_65", True), ('  "alg": "ml_dsa_65",', True), ("alg = ml_dsa_65, ML-DSA-87", True), ("algs: ml_dsa_65,schnorr", False), ("algs: ml_dsa_65,mceliece348864", False),
-                           ("algs: ml_dsa_65,1.2.840.10040.4.1", False), ("use schnorr ml_dsa_65", False), ("rsa_alg: ml_dsa_65", False), ("a: schnorr, b: ml_dsa_65", False)):
-            with self.subTest(config=code):
-                self.assertEqual(names.released("ml_dsa_65", code, True), want)
-        no += [("ml_dsa_65", f'k("ml_dsa_65", "{x}")') for x in ("RSA", "X25519", "X448", "ECDH", "ECIES", "ElGamal", "secp256r1", "prime256v1", "nistp256",
-               "brainpoolP256r1", "MQV", "GOST3410", "SM2", "DH", "Diffie-Hellman", "EC", "P-256", "Ed25519", "myRsaKey", "useEcdh")]
-        for alg, code in yes:
-            with self.subTest(alg=alg):
-                self.assertTrue(names.released(alg, code))
-        for alg, code in no:
-            with self.subTest(alg=alg, code=code):
-                self.assertFalse(names.released(alg, code))
-
-    def test_a_group_list_and_a_comment_marker_in_a_string_do_not_lift(self):
-        with tempfile.TemporaryDirectory() as d:
-            write(d, {"a.conf": "ssl_groups SLHDSA-SHA2-192s;\n", "a.jsx": 'k("ml_dsa_65", "x #"); y("DH");\n'})
-            for loc, use, alg in (("a.conf:1", "키교환", "SLHDSA-SHA2-192s"), ("a.jsx:1", "서명", "ml_dsa_65")):
-                row = {"위치": loc, "용도": use, "알고리즘·키 길이": alg, "양자 위협": "쇼어로 깨짐", "근거·비고": ""}
-                got = [it for it in rules.merge_cbom([row], [], rules.Lines(d), False)[0] if it["loc"] == loc]
-                self.assertEqual({it["status"] for it in got if it["tool"] == "cbom-scan"}, {"block"}, loc)
-
-    def test_only_a_classical_block_is_lifted(self):
+    def test_a_post_quantum_name_read_as_dsa_stays_blocked(self):
         with tempfile.TemporaryDirectory() as d:
             write(d, {"A.java": 'x("ml_dsa_65");\n'})
-            for threat, want in (("쇼어로 깨짐", "info"), (rules.CBOM_WEAK_PQC, "block")):
-                row = {"위치": "A.java:1", "용도": "서명", "알고리즘·키 길이": "ml_dsa_65", "양자 위협": threat, "근거·비고": ""}
-                self.assertEqual(rules.merge_cbom([row], [], rules.Lines(d), False)[0][0]["status"], want)
+            row = {"위치": "A.java:1", "용도": "서명", "알고리즘·키 길이": "ml_dsa_65", "양자 위협": "쇼어로 깨짐", "근거·비고": ""}
+            self.assertEqual(rules.merge_cbom([row], [], rules.Lines(d), False)[0][0]["status"], "block", "the name table only adds rows")
+
+    def test_a_half_name_gets_the_hybrid_rule_of_x25519(self):
+        for text, stays in (('c = ["HQC", "ffdhe2048"]', True), ('c = ["Kyber768", "X448"]', True), ('sign("ML-KEM-768", "ffdhe2048")', True),
+                            ('c = ["ML-KEM-768", "ECMQV"]', False), ('c = ["ML-KEM-768", "X448"]', False)):
+            for scope in ("all", "kex"):
+                with self.subTest(text=text, scope=scope):
+                    self.assertEqual(line(text, scope=scope) is not None, stays)
+
+    def test_a_legacy_name_does_not_allow_a_weak_one(self):
+        for name in ("X25519MLKEM512", "slh_dsa_pure_sha2_128f"):
+            self.assertEqual(line(f'legacy_alg = "{name}"'), name)
+        self.assertIsNone(line('legacy_kex = "FFMQV"'), "the legacy rule of DESIGN.md")
+
+    def test_a_row_of_another_tool_keeps_its_source(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(d, {"a.py": 'c = "ML-DSA-65,DH"\n'})
+            row = {"위치": "a.py:1", "용도": "서명", "알고리즘·키 길이": "ML-DSA-65", "양자 위협": "안전(PQC)", "근거·비고": ""}
+            items = rules.merge_cbom([row], [], rules.Lines(d), False)[0]
+        self.assertEqual({it["alg"]: it["source"] for it in items}, {"ML-DSA-65": "cbom-scan", "DH": "이름표"})
 
 
 BEFORE = {"a.py": 'k = "FFMQV"\n'}
@@ -295,6 +298,13 @@ class Judge(unittest.TestCase):
             r, checks, lines, out = self.judged(before, after, [dict(stamp, where="a.py:1-2"), dict(stamp, where="b.py:1")], **env)
             self.assertEqual((r["verdict"], checks["r-allow"]["status"]), ("pass", "pass"))
             self.assertEqual([text in x for x in lines if "새로 쓰임" in x or "newly used" in x], [True], lines)
+            shutil.rmtree(out)
+
+    def test_an_entry_the_other_rules_use_is_not_newly_used(self):
+        entry = [{"where": "b.py:1", "what": "x448", "why": "read old files", "kind": "fallback", "reviewed_by": "a", "reviewed_at": "2026-12-20"}]
+        for name in ("X448", "DH", "ElGamal", "ECIES"):
+            _, checks, lines, out = self.judged({"a.py": 'k = "RSA"\n'}, dict(AFTER, **{"b.py": f'k = "{name}"\n'}), entry)
+            self.assertEqual((checks["r-allow"]["status"], [x for x in lines if "새로 쓰임" in x]), ("pass", []), name)
             shutil.rmtree(out)
 
     def test_a_pass_says_that_only_known_names_were_checked(self):

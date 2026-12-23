@@ -1461,7 +1461,7 @@
    "aliases": []
   },
   "15": {
-   "sha256": "1e13cb359f62581a0e3205821d6b635a2e7e97a04372141ce1053257817f8e04",
+   "sha256": "3aee9b4002d1fd3f6628afac3b1206b3cb544b7646f59e7c1a36203957f9bbc8",
    "since": "0.16.0",
    "verdict_impact": "yes",
    "files": [
@@ -1475,11 +1475,11 @@
     },
     {
      "path": "pqlite/names.py",
-     "sha256": "dd036fc6b86f25ff1f80538389d1030f8fa7e1cc05ca186327b807f15530406b"
+     "sha256": "5a5640f8362074a1f69650d11dbd65a1687f9ae7e964141eb3bbe4ac2c5f6a15"
     },
     {
      "path": "pqlite/rules.py",
-     "sha256": "71375790397e8f6d17f5ec94d1e3d035e25f7e58283e9ce8171f3a59ae0ed104"
+     "sha256": "3bad4a181426319f92a08d34d504b9699db92234810c22d55bc6dc170cec9d71"
     },
     {
      "path": "pqlite/scan.py",
@@ -1499,7 +1499,7 @@
     },
     {
      "path": "scan/cbom-scan.sh",
-     "sha256": "9c1002487b23749bcb7bc0990211ddb03e1d2dca6f2eb6ebaa6c360a67aa49bd"
+     "sha256": "80f99d417614a7341552037c7cf702a1fd3cd0b93a78135bd3d18c11e2a26962"
     },
     {
      "path": "scan/kat",
@@ -1515,7 +1515,7 @@
     },
     {
      "path": "scan/residue.sh",
-     "sha256": "b9eed25f4bbdd8d35fcde5bc9b75c61333b5d834e800fa922cac474335635e4f"
+     "sha256": "6a287a818fa6c4066924e3f8461638a791bc3e99d5d0ceb6714679863f27fedc"
     },
     {
      "path": "scan/skip-dirs",
@@ -1527,7 +1527,7 @@
     }
    ],
    "comment_free": {
-    "sha256": "ce4a9bb5929ded701e48717ef3cffc6882657960e3fecfbf1b86357ec75a2512",
+    "sha256": "1239414c0c6d91f4f649562641eefbafce1c1e3e5fcd4039fd4056a5ed7ab933",
     "files": [
      {
       "path": "pqlite/allowlist.py",
@@ -1539,11 +1539,11 @@
      },
      {
       "path": "pqlite/names.py",
-      "sha256": "3b6399ce4f7541a790c42b01c5b04f36a9e38c725f7e01ec3ecad3bd2d5a7f37"
+      "sha256": "0c0f71a8698ad630685aed89c79225ad9d51d154630406ba50157f05b39d23cc"
      },
      {
       "path": "pqlite/rules.py",
-      "sha256": "7b84e343c265ccffc569b0bc0e681d5d7ffcef93493007da455e74395fc66093"
+      "sha256": "1288120883d3220b039b06555ad1e0eed74d7a557c5685140ad245f3d5335155"
      },
      {
       "path": "pqlite/scan.py",
@@ -1563,7 +1563,7 @@
      },
      {
       "path": "scan/cbom-scan.sh",
-      "sha256": "bdbc6b7b9fc3e0b16f7fccf3c8bab44bfa520a31dcc36ac315b9fd605bed5c52"
+      "sha256": "a6efe72bfb14009925e9335f37921582e4060b25a050225caa4d2dfad76a0f02"
      },
      {
       "path": "scan/kat",
@@ -1579,7 +1579,7 @@
      },
      {
       "path": "scan/residue.sh",
-      "sha256": "e5e6028614368336d447cb28a834e35272102f1bd2ce290b6893ac7cee02fa2e"
+      "sha256": "9cac0cf110afedb7aa06c5234e1365c6e73b92f04c26e8a2c1823d350a334004"
      },
      {
       "path": "scan/skip-dirs",

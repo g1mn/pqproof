@@ -1,4 +1,4 @@
-"""No line that PQ-Proof 0.15.0 blocked may pass now, except the complete post-quantum names in RELEASED.
+"""No line that PQ-Proof 0.15.0 blocked may pass now.
 
 tests/fixtures/blocked-0.15.0.json holds one line per file and where 0.15.0 blocked it: "all" and "kex" are a CBOM row with that SCOPE,
 "classic" is a c-classic line. To record it again, copy this file into a checkout of the tag v0.15.0 and run it there with --record."""
@@ -18,9 +18,7 @@ from pqlite import rules, scan  # noqa: E402
 from pqlite import version as ver  # noqa: E402
 
 FIXTURE = PROOF / "tests" / "fixtures" / "blocked-0.15.0.json"
-# Written out here and not read from pqlite/names.py, so that a wider list there fails this test
-RELEASED = re.compile(r'"?(?:ml_dsa_65|ml_dsa_87|slh_dsa_sha2_192s|slh_dsa_pure_sha2_192s|slh_dsa_sha3_256_prehash_sha2_192s|SLHDSA-SHA2-192s|'
-                      r'SLHDSAParameters\.sha2_192s)"?')
+PQ_NAME = re.compile(r"ml_dsa_(?:65|87)|slh_?dsa", re.I)
 CLASSICAL = ("DSA dsa ssh-dss KCDSA KC-DSA KC_DSA EC-KCDSA EC_KCDSA ECKCDSA ECDSA ecdsa EC-DSA RSA rsa RSA-2048 RSA_2048 RSA2048 Ed25519 ed25519 "
              "Ed448 EdDSA ES256 RS256 PS256 ElGamal ECIES X25519 x25519 X448 x448 XDH ECDH ecdh ECDHE DH DHE secp256r1 P-256 prime256v1 "
              "diffie-hellman-group14-sha256 DiffieHellman").split()
@@ -28,7 +26,7 @@ PARTNERS = [[], ["ML-KEM-768"], ["ML-KEM-768", "X25519"], ["X25519MLKEM768"], ["
 FORMS = [('c = "%s"', ",", "py"), ('c = ["%s"]', '", "', "py"), ("algs: %s", ",", "yml"), ('String c = "%s";', "+", "java")]
 PQ = ("ml_dsa_65 ml_dsa_87 ML-DSA-65 MLKEM768 slh_dsa_sha2_192s slh_dsa_pure_sha2_192s slh_dsa_sha3_256_prehash_sha2_192s SLHDSA-SHA2-192s "
       "SLHDSAParameters.sha2_192s FN-DSA-1024 SecP256r1MLKEM768 ML-KEM-512 ML-DSA-44 SLH-DSA-SHA2-128s slh_dsa_128f").split()
-# Classical calls without a classical name in a string, on the same line as a call with one of the released names
+# Classical calls without a classical name in a string, on the same line as a call with a post-quantum name
 CALLS = ("crypto.publicEncrypt(k, b)", "crypto.privateDecrypt(k, b)", "crypto.createSign('SHA256')", "nacl.box(m, n, p, s)", "nacl.sign(m, s)",
          "sodium.crypto_box_keypair()", "sodium.crypto_sign_keypair()", "sodium.crypto_kx_keypair()", "ethers.Wallet.createRandom()",
          "web3.eth.accounts.create()", "ECPair.makeRandom()", "tls.connect({ maxVersion: 'TLSv1.2' })",
@@ -88,21 +86,17 @@ def blocked(cases):
 
 @unittest.skipUnless(shutil.which("bash") and prove.default_openssl(), "bash 또는 openssl 없음")
 class BlockedBefore(unittest.TestCase):
-    def test_no_line_is_released_except_the_listed_names(self):
+    def test_every_line_still_blocks(self):
         old = json.loads(FIXTURE.read_text(encoding="utf-8"))["lines"]
         now = blocked([(text, ext) for text, ext, _ in old])
         freed = [(text, sorted(set(was) - set(is_))) for (text, _, was), is_ in zip(old, now) if set(was) - set(is_)]
-        listed = [t for t, _ in freed if RELEASED.search(t) and not re.search(r"[,+]|; \w|^ssl_", t)]
         self.assertGreater(len(old), 200)
         self.assertGreaterEqual(sum(text.count(call) for text, _, _ in old for call in CALLS), 2 * len(CALLS) - 2, "record the fixture again")
-        self.assertEqual([x for x in freed if x[0] not in listed], [], f"{len(freed)} of {len(old)} lines are free now")
-        self.assertEqual({RELEASED.search(t)[0].strip('"') for t in listed},
-                         {"ml_dsa_65", "ml_dsa_87", "slh_dsa_sha2_192s", "slh_dsa_pure_sha2_192s", "slh_dsa_sha3_256_prehash_sha2_192s",
-                          "SLHDSA-SHA2-192s", "SLHDSAParameters.sha2_192s"})
+        self.assertEqual(freed, [], f"{len(freed)} of {len(old)} lines are free now")
 
-    def test_a_released_name_on_the_same_line_releases_nothing_else(self):
+    def test_a_post_quantum_name_on_the_same_line_releases_nothing(self):
         old = [(text, ext, set(was)) for text, ext, was in json.loads(FIXTURE.read_text(encoding="utf-8"))["lines"]
-               if ext not in ("yml", "conf") and not RELEASED.search(text)]
+               if ext not in ("yml", "conf") and not PQ_NAME.search(text)]
         cases = []
         for i, (text, ext, was) in enumerate(old):
             name = ("ml_dsa_65", "ml-dsa-65", "slh_dsa_sha2_192s", "slh-dsa-sha2-192s")[i % 4]
@@ -115,8 +109,9 @@ class BlockedBefore(unittest.TestCase):
     def test_a_classical_call_before_a_post_quantum_call_of_the_same_kind_blocks(self):
         cases = [("generateKeyPairSync('ec', o); generateKeyPairSync('ml-dsa-65');", "js"), ("generateKeyPairSync('ec', o); generateKeyPairSync('ml_dsa_65');", "js"),
                  ("generateKeyPairSync('ml-dsa-65'); x = DSA.generate(1024);", "js"), ("x = DSA.generate(1024); generateKeyPairSync('ml-dsa-65');", "js"),
+                 ("generateKeyPairSync('ml-dsa-65'); crypto.publicEncrypt(k, b);", "js"), ("generateKeyPairSync('ml-dsa-44'); generateKeyPairSync('ml-dsa-65');", "js"),
                  ("generateKeyPairSync('ml-dsa-65'); generateKeyPairSync('ml-kem-768');", "js"), ('Signature.getInstance("ML-DSA-65"); // replaces ECDSA', "java")]
-        self.assertEqual([bool(w) for w in blocked(cases)], [True] * 4 + [False] * 2)
+        self.assertEqual([bool(w) for w in blocked(cases)], [True] * 6 + [False] * 2)
 
 
 if __name__ == "__main__":

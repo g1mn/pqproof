@@ -17,11 +17,22 @@ from pqlite import rules  # noqa: E402
 CRASHES = [("cbom-scan.sh", "grep", '-o*"rsa|ecdsa"*'), ("cbom-scan.sh", "grep", '-rnIE*nacl*'), ("cbom-scan.sh", "find", '*sshd_config*'),
            ("cbom-scan.sh", "sed", '-n*'), ("cbom-scan.sh", "awk", '*getline*'), ("cbom-scan.sh", "sort", '-u*'),
            ("residue.sh", "grep", '-Iq*'), ("residue.sh", "find", '*-prune*'), ("residue.sh", "awk", '*getline*'), ("residue.sh", "awk", '*VERDICT*'),
-           ("residue.sh", "sort", '*'), ("residue.sh", "sed", '*"1p"')]
+           ("residue.sh", "sort", '*'), ("residue.sh", "sed", '*"1p"'),
+           ("cbom-scan.sh", "tail", '-c1*'), ("cbom-scan.sh", "cut", '-f5*'), ("cbom-scan.sh", "tr", '*'), ("cbom-scan.sh", "head", '*'), ("cbom-scan.sh", "wc", '*')]
 
 
 @unittest.skipUnless(shutil.which("bash") and prove.default_openssl(), "bash 또는 openssl 없음")
 class CrashedTool(unittest.TestCase):
+    def stub(self, d, tool, args, end):
+        """A folder for PATH in which one call of tool ends as given, and the file that call leaves."""
+        for name in ("bin", "tree"):
+            os.makedirs(os.path.join(d, name), exist_ok=True)
+        stub, hit = pathlib.Path(d, "bin", tool), pathlib.Path(d, "hit")
+        stub.write_text(f"#!/bin/bash\ncase \"$*\" in {args}) : > '{hit}'; {end};; esac\nexec {shutil.which(tool)} \"$@\"\n", encoding="utf-8")
+        stub.chmod(0o755)
+        pathlib.Path(d, "tree", "a.py").write_text('x = "RSA"\ny = "X25519"\n', encoding="utf-8")
+        return os.path.join(d, "bin") + os.pathsep + os.environ["PATH"], hit
+
     def run_scan(self, d, script, path):
         env = dict(os.environ, PATH=path, OUT=os.path.join(d, "out"), OPENSSL=prove.default_openssl())
         return subprocess.run(["bash", str(PROOF / "scan" / script), os.path.join(d, "tree")], env=env, capture_output=True, text=True,
@@ -30,19 +41,28 @@ class CrashedTool(unittest.TestCase):
     def test_a_scan_with_one_crashed_call_is_not_complete(self):
         for script, tool, args in CRASHES:
             with self.subTest(script=script, tool=tool, args=args), tempfile.TemporaryDirectory() as d:
-                for name in ("bin", "tree"):
-                    os.mkdir(os.path.join(d, name))
-                stub, hit = pathlib.Path(d, "bin", tool), pathlib.Path(d, "hit")
-                stub.write_text(f"#!/bin/bash\ncase \"$*\" in {args}) : > '{hit}'; exit 139;; esac\nexec {shutil.which(tool)} \"$@\"\n",
-                                encoding="utf-8")
-                stub.chmod(0o755)
-                pathlib.Path(d, "tree", "a.py").write_text('x = "RSA"\ny = "X25519"\n', encoding="utf-8")
-                r = self.run_scan(d, script, os.path.join(d, "bin") + os.pathsep + os.environ["PATH"])
+                path, hit = self.stub(d, tool, args, "exit 139")
+                r = self.run_scan(d, script, path)
                 self.assertTrue(hit.exists(), "the call this case kills is gone: pick another one")
                 if script == "residue.sh":
                     self.assertIsNone(rules.parse_residue(r.stdout), r.stdout[-300:])
                 else:
                     self.assertNotEqual(r.returncode, 0, r.stdout[-300:])
+
+    def test_a_read_error_is_not_nothing_found(self):
+        for script, tool, args, code in (("cbom-scan.sh", "grep", "-rnIE*nacl*", 2), ("cbom-scan.sh", "find", "*sshd_config*", 1), ("residue.sh", "find", "*-prune*", 1)):
+            with self.subTest(script=script, tool=tool), tempfile.TemporaryDirectory() as d:
+                path, hit = self.stub(d, tool, args, f"echo '{tool}: a.py: Input/output error' >&2; exit {code}")
+                r = self.run_scan(d, script, path)
+                self.assertTrue(hit.exists(), "the call this case fails is gone: pick another one")
+                self.assertTrue(rules.parse_residue(r.stdout) is None if script == "residue.sh" else r.returncode, r.stdout[-300:])
+
+    def test_a_colon_in_a_path_is_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "tree", "logs"))
+            pathlib.Path(d, "tree", "logs", "2026-12-23T10:00:00.js").write_text("crypto.generateKeyPairSync('ml-kem-768');\n", encoding="utf-8")
+            r = self.run_scan(d, "cbom-scan.sh", os.environ["PATH"])
+            self.assertEqual(r.returncode, 0, r.stderr[-300:])
 
     @unittest.skipIf(os.geteuid() == 0, "root reads every file")
     def test_an_unreadable_file_is_not_a_crash(self):
