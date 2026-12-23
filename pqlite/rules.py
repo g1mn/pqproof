@@ -346,16 +346,16 @@ def write_near(lines, path, line, text):
     return False
 
 
-def hybrid_ok(lines, path, line, text, alg=""):
+def hybrid_ok(lines, path, line, text, alg="", kex=False):
     """키 교환 고전 성분이 같은 함수 안에서 ML-KEM과 묶였는지(창: 위로 함수 머리까지, 아래로 다음 함수 머리 전까지, 각 12줄 안).
-    쓰기 연산(임시 키 생성)은 하이브리드에 꼭 필요해서 막지 않는다. 주석·주석 줄의 ML-KEM은 세지 않는다."""
+    kex: 부르는 쪽이 이미 키 교환 이름임을 안다. 쓰기 연산(임시 키 생성)은 하이브리드에 꼭 필요해서 막지 않는다. 주석·주석 줄의 ML-KEM은 세지 않는다."""
     if not line or text is None:
         return False
     code = code_part(text)
     if COMMENT_LINE.match(text) or HYB_NOT.search(code) or SECP256K1.search(f"{alg} {code}") or imported_names(path, text, lines, line) \
             or (path.endswith(".rs") and RS_IMPORT_LINE.match(code)):
         return False  # imports go to import_cover: a nearby MLKEM import must not make them hybrid
-    kex, curve = HYB_KEX.search(f"{alg} {code}"), HYB_CURVE.search(f"{alg} {code}")
+    kex, curve = kex or HYB_KEX.search(f"{alg} {code}"), HYB_CURVE.search(f"{alg} {code}")
     if not (kex or curve):
         return False
     lo = hi = line
@@ -659,7 +659,8 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                     e["allowed"].append(it["loc"])
             continue
         alone = it["tool"] == NAMES and it["note"] != HALF_NOTE
-        if it["use"] != "base-image" and it["use"] not in SIG_USES and not alone and hybrid_ok(lines, path, line, text, it["alg"]):
+        if it["use"] != "base-image" and it["use"] not in SIG_USES and not alone and hybrid_ok(
+                lines, path, line, text, it["alg"], it["tool"] == NAMES and "ffdhe" in it["alg"].lower()):
             it["status"], it["reason"] = "allow", HYBRID_REASON
             continue
         e = allow.match(path, line) if allow is not None else None

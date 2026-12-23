@@ -11,18 +11,18 @@ The first column says what a name does when it stands in a string of a code file
 | What it does | Examples of each family |
 |---|---|
 | Blocks: classical signature or encryption | `RSA`, `SHA256withRSA`, `DSA`, `ssh-dss`, `ECDSA`, `Ed25519`, `Ed448`, `EdDSA`, `ES256`, `RS256`, `PS256`, `KCDSA`, `EC-KCDSA`, `ElGamal`, `ECIES`, `SM2`, `SM9`, `GOST3410`, `ECGOST3410-2012-256`, `ECNR`, `DSTU4145`, `ECCSI` |
-| Blocks: finite-field Diffie-Hellman and X3DH | `DH`, `DHE`, `DiffieHellman`, `diffie-hellman-group14-sha256`, `FFDH`, `ffdhe2048`, `FFMQV`, `X3DH`, `DHKEM` |
-| Blocks unless a hybrid rule of [DESIGN.md](../DESIGN.md#allow-rules) allows the line | `X25519`, `X448`, `XDH`, `ECDH`, `ECDHE`, `ECMQV`, `MQV` |
+| Blocks: finite-field Diffie-Hellman without a named TLS group, and X3DH | `DH`, `DHE`, `DiffieHellman`, `diffie-hellman-group14-sha256`, `FFDH`, `ffdhe1024`, `FFMQV`, `X3DH`, `DHKEM` |
+| Blocks unless a hybrid rule of [DESIGN.md](../DESIGN.md#allow-rules) allows the line | `X25519`, `X448`, `XDH`, `ECDH`, `ECDHE`, `ECMQV`, `MQV`, `ffdhe2048`, `ffdhe3072`, `ffdhe4096`, `ffdhe6144`, `ffdhe8192` |
 | Blocks: post-quantum below category 3 | `ML-KEM-512`, `ML-DSA-44`, `SLH-DSA-SHA2-128s`, `slh_dsa_sha2_256_prehash_sha2_128f`, `Kyber512`, `Dilithium2`, `Falcon-512`, `FN-DSA-512` |
 | Never blocks by itself | `ML-KEM-768`, `ML-KEM-1024`, `ML-DSA-65`, `ML-DSA-87`, `SLH-DSA-SHA2-192s`, `slh_dsa_pure_shake_256f`, `FN-DSA-1024` |
 
-A name that joins a post-quantum and a classical part (`X25519MLKEM768`, `MLDSA65-ECDSA-P256`) adds no row. The hybrid and composite rules decide on it. Curve names (`secp256r1`, `P-256`) and `EC` add no row either, because they do not say what they are used for.
+A name that joins a post-quantum and a classical part (`X25519MLKEM768`, `MLDSA65-ECDSA-P256`) adds no row. The hybrid and composite rules decide on it. Curve names (`secp256r1`, `P-256`) and `EC` add no row either, because they do not say what they are used for. A TLS cipher suite name is one name: `TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384` is read as `DHE` and `RSA`.
 
 These names used to be read as classical DSA and no longer block, if nothing classical is left on the line: `ml_dsa_65`, `ml_dsa_87`, and complete SLH-DSA names with a 192 or 256 parameter set such as `slh_dsa_sha2_192s`, `slh_dsa_pure_sha2_192s`, `SLHDSA-SHA2-192s` and `SLHDSAParameters.sha2_192s`.
 
 ## What it misses
 
-- Families that are not in the table: BLS signatures, SRP, SPAKE2, J-PAKE, OPAQUE, and any name nobody has added yet. A name with one unknown part (`MyRSAHelper`, `acme-dh-v2`) is not read at all. The pattern rules may still find it.
+- Families that are not in the table: BLS signatures, SRP, SPAKE2, J-PAKE, OPAQUE, the OpenSSL short form `ADH` for anonymous Diffie-Hellman, and any name nobody has added yet. A name with one unknown part (`MyRSAHelper`, `acme-dh-v2`) is not read at all. The pattern rules may still find it.
 - Names in code that are not inside a string on one line, such as identifiers and strings over several lines. The pattern rules read those.
 - Object identifiers written as numbers, `PSS` alone and rare curve names. The pattern rules know the most common identifiers.
 - Files over the size limit (`MAX_FILE_MIB`, 1 MiB by default). The shell scanners still read those.

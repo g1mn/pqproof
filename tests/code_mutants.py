@@ -126,6 +126,7 @@ MUTANTS = [
     ("n07", "pqlite/names.py", 'FORMAT.sub("q0q", ESCAPE.sub(" ", text))', 'ESCAPE.sub(" ", text)', "%dh 를 DH 로 읽음", NAME_TESTS),
     ("n08", "pqlite/names.py", "and len(n) == 2) >= 3", "and len(n) == 2) >= 99", "두 글자 목록의 DH 를 DH 로 읽음", NAME_TESTS),
     ("n09", "pqlite/names.py", "(?:ec)?kcdsa|", "", "이름표에서 KCDSA 삭제", NAME_TESTS),
+    ("n10", "pqlite/names.py", 'r"ffdhe(?:2048|3072|4096|6144|8192)"', 'r"ffdhe\\d+"', "2048 미만 ffdhe 도 하이브리드의 대안으로 봄", NAME_TESTS),
 ]
 
 

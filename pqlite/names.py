@@ -4,7 +4,7 @@ import functools
 import re
 
 # Pieces are lower case without separators. Kinds:
-#   sig    classical, never half of a hybrid key exchange       dh      classical finite-field Diffie-Hellman, not taken as a half either
+#   sig    classical, never half of a hybrid key exchange       dh      classical finite-field Diffie-Hellman without a named TLS group, not taken as a half either
 #   half   classical, may be the classical half of a hybrid     curve, ec  say nothing about the use: the other rules decide
 #   pq     post-quantum, category 3 or 5                        pqweak  post-quantum below category 3
 #   pqfam  post-quantum without a category in the name          word    hashes, modes, encodings that stand inside such names
@@ -22,8 +22,9 @@ TABLE = {
     "sig": r"rsa(?:ssa|es)?|rsa1_?5|rsae|dsa|dss|ecdsa|eddsa|ed25519(?:ctx|ph)?|ed448(?:ph)?|es256k?|es384|es512|rs1|[rp]s(?:256|384|512)|"
            r"(?:ec)?kcdsa|elgamal|sm2(?:sig)?|(?:ec)?gostr?3410(?:2012)?(?:(?:256|512)[abcd]?)?|ecnr|(?:ec)?(?:ddsa|detdsa)|detecdsa|"
            r"eckaeg|etsikem|dstu4145(?:le)?|sm9|(?:dh|x|ec)?ies|eccsi|isoibs[12]|isochineseibs|bignwithhbelt|bignwithbash(?:384|512)",
-    "half": r"x25519|x448|xdh|ecdhe?|ecdhc?u?|eccdhu?|x(?:25519|448)u|curve25519|curve448|ecmqv|mqv",
-    "dh": r"dhe?|dhu|dhx|diffiehellman|ffdhe?|ffdhe(?:2048|3072|4096|6144|8192)|ffmqv|x3dh|dhkeyagreement|dhpublicnumber|dhkem|"
+    "half": r"x25519|x448|xdh|ecdhe?|ecdhc?u?|eccdhu?|x(?:25519|448)u|curve25519|curve448|ecmqv|mqv|"
+            r"ffdhe(?:2048|3072|4096|6144|8192)",  # RFC 7919 groups: OpenSSL 3.5 offers two of them by default beside X25519MLKEM768 and X25519
+    "dh": r"dhe?|dhu|dhx|diffiehellman|ffdhe?|ffmqv|x3dh|dhkeyagreement|dhpublicnumber|dhkem|"
           r"gss(?:gex|group\d+|nistp\d+|curve25519|curve448)|hpke[0-7](?:ke)?",
     "curve": r"secp\d{3}[rk][123]|sect\d{3}[rk][12]|prime\d{3}v[123]|brainpoolp\d{3}[rt]1(?:tls13)?|nistp\d{3}|nist[bkp]\d{3}|"
              r"p(?:192|224|256|384|521)|c2[pt]nb\d{3}[vwr]\d|gc(?:256|512)[abcd]|curvesm2|bigncurve\d{3}v1",
@@ -32,7 +33,7 @@ TABLE = {
             r"sha3(?:224|256|384|512)|sha512(?:224|256)|id|alg|ssh|x509v3|pkcs1|v15|pss|oaep|encryption|old|legacy|tls(?:13?)?|spki|pgp|sign|"
             r"es|a(?:128|192|256)kw|group|exchange|draft00|openssl|\d{1,5}|public|private|key|keys|only|aes|em|none|raw|[ch]?kdf|mgf1|cbc|"
             r"gcm|ccm|ccm8|chacha20|poly1305|desede|blake2[bs]|whirlpool|ripemd(?:128|256)|kts|kem|kws|kex|sig|enc|gost3411|inp1363(?:format)?|"
-            r"2001|2002",
+            r"2001|2002|psk|anon|null|export|camellia|aria|seed|idea|rc[24]|arcfour|des(?:40)?|ede",
 }
 _PIECE = {k: re.compile(v) for k, v in TABLE.items()}
 _SEP = re.compile(r"[-_.]")

@@ -52,8 +52,10 @@ class Table(unittest.TestCase):
     def test_the_kind_of_a_name(self):
         rows = {"sig": "DSA dsa KC-DSA KC_DSA EC-KCDSA ECKCDSA ssh-dss RSA2048 SHA256withRSA SHA1withDSA rsa_pss_rsae_sha256 Ed25519ph SM2 ES256K "
                        "RSASSA-PKCS1-v1_5 SM9-KEX ECGOST3410-2012-512 id-ecPublicKeyRSA",
-                "dh": "DH dh DHE FFDH FFDHE ffdhe2048 FFMQV X3DH Diffie-Hellman diffie-hellman-group14-sha256 gss-group14-sha256 DHKEM",
-                "half": "X25519 x448 XDH ECDH ecdhe ECMQV curve25519-sha256",
+                "dh": "DH dh DHE FFDH FFDHE ffdhe1024 FFMQV X3DH Diffie-Hellman diffie-hellman-group14-sha256 gss-group14-sha256 DHKEM "
+                      "TLS_DH_anon_WITH_AES_128_CBC_SHA TLS_DHE_PSK_WITH_AES_128_GCM_SHA256 TLS_DHE_DSS_WITH_SEED_CBC_SHA DHE-PSK-NULL-SHA "
+                      "TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384 TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA TLS_DH_anon_EXPORT_WITH_DES40_CBC_SHA",
+                "half": "X25519 x448 XDH ECDH ecdhe ECMQV curve25519-sha256 ffdhe2048 FFDHE3072 ffdhe4096 ffdhe6144 ffdhe8192 TLS_ECDH_anon_WITH_NULL_SHA",
                 "pqweak": "ML-KEM-512 mldsa44 slh_dsa_pure_sha2_128f slh_dsa_sha3_256_prehash_shake_128s SLHDSAParameters.sha2_128f falcon512 "
                           "slh_dsa_shake_128_prehash_sha2_192s",
                 "pq": "ML-KEM-768 ml_dsa_65 SLH-DSA-SHA2-192s slh_dsa_pure_shake_256f slh_dsa_sha2_512_256_prehash_sha2_192s FN-DSA-1024",
@@ -66,7 +68,8 @@ class Table(unittest.TestCase):
 
     def test_a_name_with_an_unknown_part_is_not_read(self):
         for name in ("MyRSAHelper", "acme-dh-v2", "dhcp", "adh", "universal", "rsaKeyCache", "Dh", "Rsa", "dSa", "policies", "ies", "rs1", "dhl",
-                     "x" * 90, "slh_dsa_sha2_192x", "sha256", "TLS_AES_128_GCM_SHA256", "AES-256-GCM"):
+                     "x" * 90, "slh_dsa_sha2_192x", "sha256", "TLS_AES_128_GCM_SHA256", "AES-256-GCM", "TLS_PSK_WITH_ARIA_128_GCM_SHA256", "SEED",
+                     "camellia", "null", "anon", "DES-CBC3-SHA", "RC4-MD5", "seeds", "export"):
             with self.subTest(name=name):
                 self.assertFalse(names.kinds(name) & {"sig", "dh", "half", "pqweak", "composite"}, names.kinds(name))
 
@@ -139,13 +142,29 @@ class Reader(unittest.TestCase):
 class Rows(unittest.TestCase):
     def test_a_hybrid_does_not_cover_signature_and_dh_names(self):
         kem = 'k = "ML-KEM-768"\n'
-        for name, stays in (("KCDSA", True), ("DH", True), ("FFDH", True), ("ML-KEM-512", True), ("X25519", False), ("ECDH", False)):
+        for name, stays in (("KCDSA", True), ("DH", True), ("FFDH", True), ("ML-KEM-512", True), ("X25519", False), ("ECDH", False),
+                            ("ffdhe2048", False), ("ffdhe8192", False), ("ffdhe1024", True)):
             with self.subTest(name=name):
                 got = blocks({"a.py": kem + f'c = "{name}"\n'})
                 self.assertEqual("a.py:2" in got, stays, got)
         self.assertEqual(blocks({"a.py": kem + 'c = ["X25519", "DH"]\n'}), {"a.py:2": "DH,X25519"})
         self.assertEqual(line('c = ["MLDSA65-ECDSA-P256", "KCDSA"]'), "KCDSA", "the review of a composite signature must not cover another name")
         self.assertEqual(blocks({"a.py": 'c = "ECMQV"\n'}), {"a.py:1": "ECMQV"})
+
+    def test_named_ffdhe_groups_are_fallbacks_like_x25519(self):
+        default = "X25519MLKEM768:X25519:secp256r1:X448:secp384r1:secp521r1:ffdhe2048:ffdhe3072"  # OpenSSL 3.5
+        listed = 'g = [\n "X25519MLKEM768",\n "X25519",\n "%s",\n]\n'
+        for scope in ("all", "kex"):
+            for text, path in ((f'g = "{default}"', "a.py"), (f"Groups = {default}", "a.conf"), ('g = ["X25519MLKEM768", "ffdhe4096"]', "a.py")):
+                with self.subTest(text=text, scope=scope):
+                    self.assertIsNone(line(text, path, scope))
+            for name, stays in (("ffdhe2048", False), ("ffdhe3072", False), ("DH", True), ("DHE", True), ("ffdhe1024", True), ("dh-1024", True),
+                                ("diffie-hellman-group14-sha256", True)):
+                with self.subTest(name=name, scope=scope):
+                    self.assertEqual("a.py:4" in blocks({"a.py": listed % name}, scope), stays)
+                    self.assertEqual(line(f'g = ["X25519MLKEM768", "{name}"]', scope=scope) is not None, stays)
+                    self.assertIsNotNone(line(f'g = "{name}"', scope=scope), "no hybrid near it")
+            self.assertIsNotNone(line('g = ["ffdhe2048", "ffdhe3072"]', scope=scope))
 
     def test_scope_kex_takes_key_exchange_names_only(self):
         rows = {"DH": True, "X3DH": True, "X448": True, "ML-KEM-512": True, "KCDSA": False, "RSA": False, "ML-DSA-44": False}

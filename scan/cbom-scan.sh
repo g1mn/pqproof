@@ -133,7 +133,7 @@ SSHKX="mlkem768x25519-sha256(OpenSSH 9.9+) · sntrup761x25519-sha512@openssh.com
 SSHRP="kex 하이브리드 먼저(서명은 소급 위험 없음) · 호스트키 ssh-mldsa44-ed25519(OpenSSH 10.6+ 기본 활성 · 10.4~10.5는 실험용 …@openssh.com 이름·기본 꺼짐, 그 키는 10.6에서 재생성: OpenSSH 릴리스 노트) · ML-DSA-44 는 NIST 보안레벨 2라 PQ-Proof c-classic 은 막는다"
 NISTRP="NIST IR 8547 최종(2026-10): RSA·ECDSA·EdDSA·ECDH·DH 2030 이후 비권장·2035 이후 금지"
 
-lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+lc() { case "$1" in *[[:upper:]]*) printf '%s' "$1" | tr '[:upper:]' '[:lower:]';; *) printf '%s' "$1";; esac; }
 trim() { local s=$1; s=${s#"${s%%[![:space:]]*}"}; s=${s%"${s##*[![:space:]]}"}; printf '%s' "$s"; }
 note() { local o="" x; for x in "$@"; do [ -n "$x" ] && o="${o:+$o · }$x"; done; printf '%s' "$o"; }
 # first line of a man page: roff or mdoc source, or the NAME(section) header of a formatted page (same test as residue.sh manlike)
@@ -853,7 +853,7 @@ scan_generic() {
     tk=$(printf '%s\n' "$txt" | grep -o -i -E "$RE" | sed -E 's/^[^A-Za-z0-9]+//; s/[^A-Za-z0-9]+$//' | awk '!s[tolower($0)]++' | tr '\n' ',' | sed 's/,$//')
     [ -z "$tk" ] && continue
     local u t k b=9 bu bt bp br pq="" w; verdict "$(autouse "${tk%%,*}")" "$tk"; w=$WN
-    for t in $(printf '%s' "$tk" | tr ',' ' '); do
+    for t in ${tk//,/ }; do
       u=$(autouse "$t"); verdict "$u" "$t"; [ "$TH" = "안전(PQC)" ] && pq=1
       case "$PR" in P1) k=1;; P2) k=2;; P3) k=3;; 확인) k=4;; *) k=5;; esac
       [ $k -lt $b ] && { b=$k; bu=$u; bt=$TH; bp=$PR; br=$RP; }

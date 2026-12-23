@@ -19,9 +19,10 @@ Names that block now (fail where the run passed before, or one more blocking loc
 | Name in a string or on a configuration line | Now |
 |---|---|
 | A classical signature name or finite-field Diffie-Hellman name that the older patterns left out, in any spelling the name table resolves: `KC-DSA`, `"ML-DSA-65,DSA"`, `"ML-DSA-65,DH"`, `FFDH`, `FFMQV`, `X3DH` | `a-cbom` fails |
+| A TLS cipher suite with finite-field Diffie-Hellman that the older patterns left out: `TLS_DH_anon_WITH_AES_128_CBC_SHA`, `TLS_DHE_PSK_WITH_AES_128_GCM_SHA256`, `TLS_DHE_DSS_WITH_SEED_CBC_SHA` | `a-cbom` fails |
 | Such a name beside a hybrid pair: `["ML-KEM-768", "X25519", "KCDSA"]` | the hybrid rule no longer covers the line, `a-cbom` fails |
-| A finite-field Diffie-Hellman group offered as a fallback next to a hybrid group: `mlkem768x25519-sha256,diffie-hellman-group14-sha256`, `[X25519MLKEM768, X25519, ffdhe2048]` | `a-cbom` fails. `X25519` and `ECDH` there stay allowed. Take the group out, or keep it with an allowlist entry |
-| `X448`, `XDH`, `ECMQV` and other names that can be the classical half of a hybrid, with no ML-KEM code near them | `a-cbom` fails |
+| A finite-field Diffie-Hellman group offered as a fallback next to a hybrid group: `mlkem768x25519-sha256,diffie-hellman-group14-sha256`, `[X25519MLKEM768, X25519, DHE]` | `a-cbom` fails. `X25519`, `ECDH` and the named groups `ffdhe2048` to `ffdhe8192` there still pass, so the default group list of OpenSSL 3.5 does. Take the group out, or keep it with an allowlist entry |
+| `X448`, `XDH`, `ECMQV`, `ffdhe2048` and other names that can be the classical half of a hybrid, with no ML-KEM code near them | `a-cbom` fails |
 | A key exchange name under `SCOPE=kex` that only a string or a setting holds: `"X448"`, `"DH"`, `diffie-hellman-group14-sha256` | `a-cbom` fails |
 | SLH-DSA names of liboqs and Bouncy Castle with a 128 parameter set: `slh_dsa_pure_sha2_128f`, `slh_dsa_sha2_256_prehash_sha2_128f`, `SLHDSAParameters.sha2_128f`. The hash of a pre-hash name is no longer read as the parameter set | below category 3: `c-classic` fails, and the name does not count in `E-SLHDSA` |
 
