@@ -133,6 +133,7 @@ MUTANTS = [
     ("n15", "pqlite/names.py", "if not plain and (bare", "if False and (bare", "같은 줄의 둘째 호출을 두고도 풂", NAME_TESTS),
     ("n16", "pqlite/names.py", 'if any(re.search(r"\\w", rest(x))', 'if any(False and re.search(r"\\w", rest(x))', "모르는 이름이 옆에 있어도 풂", NAME_TESTS),
     ("n17", "scan/cbom-scan.sh", '"$TH" = "안전(PQC)" ]; then  # the sed', '"$TH" = "-" ]; then  # the sed', "같은 규칙의 앞쪽 고전 호출을 못 봄", NAME_TESTS),
+    ("n18", "scan/cbom-scan.sh", '&& [ "$bt" != "쇼어로 깨짐" ] && continue', "&& continue", "양자내성 호출이 있는 줄에서 일반 이름을 건너뜀", NAME_TESTS),
     ("n14", "pqlite/names.py", 'r"(?i)rsa|dsa|dss|dh|', 'r"(?i)dsa|dss|dh|', "이름 일부로 남은 rsa 를 못 봄", NAME_TESTS),
 ]
 

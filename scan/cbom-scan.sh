@@ -267,7 +267,7 @@ refine() {
 }
 
 # A post-quantum call must not hide a classical call after it on the line, so it does not claim the line for the other call rules
-# ('pq' + location in SEEN keeps scan_generic from a second row). PQFREE has the names pqlite/names.py releases: nothing is claimed.
+# ('pq' + location in SEEN keeps scan_generic to rows for a classical name). PQFREE has the names pqlite/names.py releases: nothing is claimed.
 PQFREE='^(ml_dsa_(65|87)(-[0-9]+)?|slh[-_]?dsa.*(192|256)[sf])$'
 each() {
   local h f rest ln txt r v use alg n oT oP oR claim o
@@ -860,7 +860,7 @@ scan_generic() {
   RE="(^|[^A-Za-z0-9_])($CORE)([^A-Za-z0-9_]|\$)|(^|[^A-Za-z0-9_])(tlsv1(\\.[01])?)([^.0-9A-Za-z_]|\$)|(ec[-_]?)?kc[-_]?dsa"
   G -i $CODE $CFG $NOLOCK -e "$RE" | while IFS= read -r h; do
     local f=${h%%:*} rest=${h#*:} ln txt r tk; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
-    { seen "$r:$ln" || seen "pq $r:$ln"; } && continue
+    seen "$r:$ln" && continue
     tk=$(printf '%s\n' "$txt" | grep -o -i -E "$RE" | sed -E 's/^[^A-Za-z0-9]+//; s/[^A-Za-z0-9]+$//' | awk '!s[tolower($0)]++' | tr '\n' ',' | sed 's/,$//')
     [ -z "$tk" ] && continue
     local u t k b=9 bu bt bp br pq="" w; verdict "$(autouse "${tk%%,*}")" "$tk"; w=$WN
@@ -869,6 +869,7 @@ scan_generic() {
       case "$PR" in P1) k=1;; P2) k=2;; P3) k=3;; 확인) k=4;; *) k=5;; esac
       [ $k -lt $b ] && { b=$k; bu=$u; bt=$TH; bp=$PR; br=$RP; }
     done
+    seen "pq $r:$ln" && [ "$bt" != "쇼어로 깨짐" ] && continue
     [ -n "$pq" ] && [ $b -lt 5 ] && pq="PQC 이름도 함께 있음(전환·하이브리드 코드일 수 있음)" || pq=""
     local lt; lt=$(lc "$txt")
     if [[ $lt =~ $COMPRE ]] && ! [[ $lt =~ $WEAKPQ ]]; then bu=서명; bt=$COMPTH; bp=P2; br=$COMPRP; pq=""; fi

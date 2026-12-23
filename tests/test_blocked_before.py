@@ -114,8 +114,9 @@ class BlockedBefore(unittest.TestCase):
 
     def test_a_classical_call_before_a_post_quantum_call_of_the_same_kind_blocks(self):
         cases = [("generateKeyPairSync('ec', o); generateKeyPairSync('ml-dsa-65');", "js"), ("generateKeyPairSync('ec', o); generateKeyPairSync('ml_dsa_65');", "js"),
-                 ("generateKeyPairSync('ml-dsa-65'); generateKeyPairSync('ml-kem-768');", "js")]
-        self.assertEqual([bool(w) for w in blocked(cases)], [True, True, False])
+                 ("generateKeyPairSync('ml-dsa-65'); x = DSA.generate(1024);", "js"), ("x = DSA.generate(1024); generateKeyPairSync('ml-dsa-65');", "js"),
+                 ("generateKeyPairSync('ml-dsa-65'); generateKeyPairSync('ml-kem-768');", "js"), ('Signature.getInstance("ML-DSA-65"); // replaces ECDSA', "java")]
+        self.assertEqual([bool(w) for w in blocked(cases)], [True] * 4 + [False] * 2)
 
 
 if __name__ == "__main__":

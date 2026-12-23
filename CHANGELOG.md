@@ -19,7 +19,7 @@ Names that block now (fail where the run passed before, or one more blocking loc
 | Name in a string or on a configuration line | Now |
 |---|---|
 | A classical signature name or finite-field Diffie-Hellman name that the older patterns left out, in any spelling the name table resolves: `KC-DSA`, `"ML-DSA-65,DSA"`, `"ML-DSA-65,DH"`, `FFDH`, `FFMQV`, `X3DH` | `a-cbom` fails |
-| A classical call on the same line as a post-quantum call, in either order: `generateKeyPairSync('ml-dsa-65'); publicEncrypt(...)`. The first call used to hide the others | `a-cbom` fails |
+| A classical call or name on the same line as a post-quantum call, in either order: `generateKeyPairSync('ml-dsa-65'); publicEncrypt(...)`. One call used to hide the others | `a-cbom` fails |
 | A TLS cipher suite with finite-field Diffie-Hellman that the older patterns left out: `TLS_DH_anon_WITH_AES_128_CBC_SHA`, `TLS_DHE_PSK_WITH_AES_128_GCM_SHA256`, `TLS_DHE_DSS_WITH_SEED_CBC_SHA` | `a-cbom` fails |
 | Such a name beside a hybrid pair: `["ML-KEM-768", "X25519", "KCDSA"]` | the hybrid rule no longer covers the line, `a-cbom` fails |
 | A finite-field Diffie-Hellman group offered as a fallback next to a hybrid group: `mlkem768x25519-sha256,diffie-hellman-group14-sha256`, `[X25519MLKEM768, X25519, DHE]` | `a-cbom` fails. `X25519`, `ECDH` and the named groups `ffdhe2048` to `ffdhe8192` there still pass, so the default group list of OpenSSL 3.5 does. Take the group out, or keep it with an allowlist entry |

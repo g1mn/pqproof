@@ -12,7 +12,7 @@ import re
 _PREHASH = r"(?:sha2(?:224|256|384|512(?:224|256)?)|sha3(?:224|256|384|512)|shake256)prehash"
 TABLE = {
     "pqweak": r"mlkem512|(?:hash)?mldsa44|hashslhdsa(?:sha2|shake)128[sf]|slhdsa(?:parameters)?(?:pure|" + _PREHASH + r")?(?:sha2|shake)128[sf]?|"
-              r"slhdsa(?:parameters)?shake128prehash(?:sha2|shake)(?:128|192|256)[sf]?|kyber512|dilithium2|falcon(?:padded)?512|fndsa(?:padded)?512",
+              r"slhdsa128[sf]|slhdsa(?:parameters)?shake128prehash(?:sha2|shake)(?:128|192|256)[sf]?|kyber512|dilithium2|falcon(?:padded)?512|fndsa(?:padded)?512",
     "pq": r"mlkem(?:768|1024)|mldsa(?:65|87)|slhdsa(?:parameters)?(?:pure|" + _PREHASH + r")?(?:sha2|shake)(?:192|256)[sf]|"
           r"kyber(?:768|1024)|dilithium[35]|falcon(?:padded)?1024|fndsa(?:padded)?1024|sntrup761|xmss(?:mt)?|lms|hss|haetae[35]|"
           r"aimer(?:192|256)?[sf]?|smaugt[35]?|ntruplus\d*",
