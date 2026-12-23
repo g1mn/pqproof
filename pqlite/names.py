@@ -115,6 +115,8 @@ def read(text):
 # The file kinds scan/cbom-scan.sh greps (CODE, CFG, NOLOCK there; tests/test_names.py compares the lists) and .kts, which pqlite/scan.py reads
 CODE = frozenset("java kt kts scala groovy py js mjs cjs ts jsx tsx go rb php cs c h cc cpp rs swift".split())
 CFG = frozenset("yml yaml properties toml ini env tf tfvars xml json conf cfg cnf sh bash".split())
+# The files scan_ssh of cbom-scan.sh reads, without the manual pages (sshd_config.5)
+SSH_FILE = re.compile(r"(?:^|/)(?:sshd_config(?!\.[0-9])[^/]*|ssh_config|sshd?_config\.d/[^/]+|\.ssh/config)$")
 NOLOCK = re.compile(r"(?:package-lock\.json|yarn\.lock|pnpm-lock\.yaml|.*\.min\.js|.*\.lock)")
 C_LIKE = frozenset("jsx tsx cs c h cc cpp rs swift php tf tfvars".split())  # kinds with C comments that the language tokenizer does not read
 HASH_TOO = (".php", ".tf", ".tfvars")  # '#' starts a comment there as well
@@ -144,7 +146,7 @@ def file_kind(path):
         return None
     if ext in CODE:
         return "code"
-    return "config" if ext in CFG or name.startswith((".env", "Dockerfile")) or name == "Makefile" else None
+    return "config" if ext in CFG or name.startswith((".env", "Dockerfile")) or name == "Makefile" or SSH_FILE.search(path) else None
 
 
 def uncommented(path, text):

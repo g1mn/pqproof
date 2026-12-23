@@ -115,7 +115,9 @@ class Table(unittest.TestCase):
             self.assertIsNone(names.file_kind(g.replace("*", "x")), g)
         self.assertEqual({f"*.{x}" for x in names.CODE - {"kts"}}, {g for g in globs("CODE", "include")})
         self.assertEqual({f"*.{x}" for x in names.CFG}, {g for g in globs("CFG", "include") if g.startswith("*.")})
-        for path in ("a.md", "a.txt", "Dockerfile.md.bak~x/readme", "notes"):
+        for path in ("sshd_config", "a/ssh_config", "sshd_config.d/10-kex", ".ssh/config"):
+            self.assertEqual(names.file_kind(path), "config", path)
+        for path in ("sshd_config.5", "my_ssh_config", "config", "a.md", "a.txt", "Dockerfile.md.bak~x/readme", "notes"):
             self.assertIsNone(names.file_kind(path), path)
 
 
@@ -131,7 +133,10 @@ class Reader(unittest.TestCase):
                 ('tls = { enabled = true, groups = ["ffdhe2048"], fallback = "DHE" }', "a.toml"), ("K = 'FFDH'", "a.cc"), (r'c = "x\nDH"', "a.py"), ("{dh: 2048}", "a.yml"),
                 ("fn f<'a>(x: &'a str) { let k = \"KCDSA\"; let c = 'z'; }", "a.rs"), ("tls = { enabled = true, mode = strict, alg = FFDH }", "a.toml"),
                 ('c = "SHA256withSM2"', "a.py"), ('c = "SM2withSM3"', "a.py"), ('c = "MLDSA65-SM2"', "a.py"), ('c = "ML-DSA-65-ffdhe2048"', "a.py"),
-                ('c = "MLKEM768-SM2"', "a.py"), ('disabledAlgorithms = "FFDH"', "a.py"), ("<?php $a = 'FFDH'; // name", "a.php"), ("KEX := DH", "Makefile"), ("don't \"FFDH\"", "a.c")]
+                ('c = "MLKEM768-SM2"', "a.py"), ('disabledAlgorithms = "FFDH"', "a.py"), ("<?php $a = 'FFDH'; // name", "a.php"), ("KEX := DH", "Makefile"), ("don't \"FFDH\"", "a.c"),
+                ('c = "slh_dsa_128f"', "a.py"), ("fn f(x: &'a str) { let k = \"FFDH\"; let c = 'z'; }", "a.rs"),
+                ("KexAlgorithms mlkem768x25519-sha256,diffie-hellman-group14-sha256", "etc/ssh/sshd_config"),
+                ("  KexAlgorithms mlkem768x25519-sha256,diffie-hellman-group14-sha256", ".ssh/config")]
         for text, path in rows:
             with self.subTest(text=text):
                 self.assertIsNotNone(line(text, path))
@@ -164,6 +169,7 @@ class Reader(unittest.TestCase):
                          {"a.xml:4": "FFDH", "a.c:4": "FFDH", "a.php:4": "FFDH", "a.tf:4": "FFDH"})
         self.assertEqual(blocks({"a.c": 'char *p = "/*";\nchar *a = "FFDH";\n', "b.c": 'x("%s/*", y); // "DH"\nchar *a = "FFDH"; /* "DH"\n'}),
                          {"a.c:2": "FFDH", "b.c:2": "FFDH,DH"}, "a comment without an end is read as code")
+        self.assertEqual(blocks({"a.rs": 'let x: &\'a str = "\' /*";\nlet k = "FFDH";\nlet y = "*/";\n'}), {"a.rs:2": "FFDH"}, "' is no quote in Rust")
 
     def test_known_misses(self):
         # guide/names.md "What it misses". A change here is an improvement: move the row and the sentence.
@@ -186,6 +192,7 @@ class Rows(unittest.TestCase):
         self.assertEqual(blocks({"a.py": kem + 'c = ["X25519", "DH"]\n'}), {"a.py:2": "DH,X25519"})
         self.assertEqual(line('c = ["MLDSA65-ECDSA-P256", "KCDSA"]'), "KCDSA", "the review of a composite signature must not cover another name")
         self.assertEqual(blocks({"a.py": 'c = "ECMQV"\n'}), {"a.py:1": "ECMQV"})
+        self.assertIn("a.go:3", blocks({"a.go": 'package p\nimport (\n\t"ffdh"\n)\nfunc f() { _ = "ML-KEM-768"; _ = ffdh.X; _ = "X25519" }\n'}), "an import of a DH name")
         for other in ("ML-DSA-65", "mayo", "MLDSA65-ECDSA-P256"):
             self.assertIn("ffdhe2048", line(f'c = ["{other}", "ffdhe2048"]') or "", "only a KEM makes a hybrid")
         self.assertIsNotNone(line('MLDSA65_ECDSA_P256 = "ffdhe2048"'), "the review of a composite signature must not cover a group")

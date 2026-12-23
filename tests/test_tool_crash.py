@@ -60,9 +60,31 @@ class CrashedTool(unittest.TestCase):
     def test_a_colon_in_a_path_is_not_a_crash(self):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, "tree", "logs"))
-            pathlib.Path(d, "tree", "logs", "2026-12-23T10:00:00.js").write_text("crypto.generateKeyPairSync('ml-kem-768');\n", encoding="utf-8")
+            text = "crypto.generateKeyPairSync('ml-kem-768');\n// Wallet.createRandom() was here\nimport * as n from 'tweetnacl'; n.sign(m, k);\n"
+            pathlib.Path(d, "tree", "logs", "2026-12-23T10:00:00.js").write_text(text, encoding="utf-8")
+            pathlib.Path(d, "tree", "logs", "2026-12-23T10:00:00.go").write_text('package p\nimport "github.com/ethereum/go-ethereum/crypto"\n', encoding="utf-8")
             r = self.run_scan(d, "cbom-scan.sh", os.environ["PATH"])
             self.assertEqual(r.returncode, 0, r.stderr[-300:])
+
+    def test_one_file_that_grep_could_not_read_is_not_left_out(self):
+        for end in ("exit 139", "echo 'grep: b.py: Input/output error' >&2; exit 2"):
+            with self.subTest(end=end), tempfile.TemporaryDirectory() as d:
+                path, hit = self.stub(d, "grep", "-Iq*/b.py", end)
+                pathlib.Path(d, "tree", "a.py").write_text('x = "ML-KEM-768"\n', encoding="utf-8")
+                pathlib.Path(d, "tree", "b.py").write_text('x = "RSA"\n', encoding="utf-8")
+                r = self.run_scan(d, "residue.sh", path)
+                self.assertTrue(hit.exists(), "the call this case kills is gone: pick another one")
+                self.assertIsNone(rules.parse_residue(r.stdout), r.stdout[-300:])
+
+    def test_a_post_quantum_key_command_is_not_a_crash(self):
+        """The pattern of these two rules starts with '-'. The classical call before the post-quantum one still blocks."""
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, "tree"))
+            pathlib.Path(d, "tree", "a.sh").write_text("ssh-keygen -t ml-dsa-65\nkeytool -genkeypair -keyalg MLDSA\nssh-keygen -t ecdsa; ssh-keygen -t ml-dsa-65\n", encoding="utf-8")
+            r = self.run_scan(d, "cbom-scan.sh", os.environ["PATH"])
+            self.assertEqual(r.returncode, 0, r.stderr[-300:])
+            table = next(pathlib.Path(d, "out").glob("cbom-*.csv")).read_text(encoding="utf-8")
+            self.assertRegex(table, r'"a\.sh:3".*쇼어로 깨짐')
 
     @unittest.skipIf(os.geteuid() == 0, "root reads every file")
     def test_an_unreadable_file_is_not_a_crash(self):

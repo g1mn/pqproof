@@ -16,14 +16,16 @@ The first column says what a name does when it stands in a string of a code file
 | Blocks: post-quantum below category 3 | `ML-KEM-512`, `ML-DSA-44`, `SLH-DSA-SHA2-128s`, `slh_dsa_sha2_256_prehash_sha2_128f`, `slh_dsa_sha2_256_prehash_sha2_192s` (the hash is too short for the parameter set, FIPS 205 section 10.2.2), `Kyber512`, `Dilithium2`, `Falcon-512`, `FN-DSA-512` |
 | Never blocks by itself | `ML-KEM-768`, `ML-KEM-1024`, `ML-DSA-65`, `ML-DSA-87`, `SLH-DSA-SHA2-192s`, `slh_dsa_pure_shake_256f`, `FN-DSA-1024` |
 
-A name that joins a post-quantum and a classical part (`X25519MLKEM768`, `MLDSA65-ECDSA-P256`) adds no row. The hybrid and composite rules decide on it. It blocks when a part is below category 3 (`X25519MLKEM512`) or plain Diffie-Hellman, and when those rules do not know the pair (`MLDSA65-SM2`). Curve names (`secp256r1`, `P-256`) and `EC` add no row either, because they do not say what they are used for. A TLS cipher suite name is one name: `TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384` is read as `DHE` and `RSA`.
+A name that joins a post-quantum and a classical part (`X25519MLKEM768`, `MLDSA65-ECDSA-P256`) adds no row. The hybrid and composite rules decide on it. It blocks when a part is below category 3 (`X25519MLKEM512`) or plain Diffie-Hellman, and when no such pair exists in those rules (`MLDSA65-SM2`). Curve names (`secp256r1`, `P-256`) and `EC` add no row either, because they do not say what they are used for. A TLS cipher suite name is one name: `TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384` is read as `DHE` and `RSA`.
 
-The pattern rules read `ml_dsa_65` and `ml_dsa_87` as classical DSA when they are the argument of a signature call, and `SLHDSA-SHA2-192s` in any string. The table does not lift that: keep the line with an [allowlist](allowlist.md) entry, or write the name as the standard does (`ML-DSA-65`).
+`ml_dsa_65` and `ml_dsa_87` as the argument of a signature or key generation call (`Signature.getInstance("ml_dsa_65")`), and `SLHDSA-SHA2-192s` or `HashML-DSA-87` in any string, are read as classical DSA and block. The table does not lift that. Write the name as the standard does (`ML-DSA-65`) where you can, or keep the line with an [allowlist](allowlist.md) entry: `{"where": "src/Sign.java:12", "why": "ml_dsa_65 is ML-DSA-65, not DSA", "kind": "false-positive"}`.
 
 ## What it misses
 
 - Families that are not in the table: BLS signatures, SRP, SPAKE2, J-PAKE, OPAQUE, the OpenSSL short form `ADH` for anonymous Diffie-Hellman, and any name nobody has added yet. A name with one unknown part (`MyRSAHelper`, `acme-dh-v2`) is not read at all. The pattern rules may still find it.
 - Names in code that are not inside a string on one line, such as identifiers and strings over several lines. The pattern rules read those.
+- A post-quantum and a classical signature name joined without the separator or the parameter set that the composite rule expects (`MLDSA65ECDSA`, `MLDSAECDSA`), and an unknown key exchange pair in a signature call (`sign("MLKEM768-ECMQV")`).
+- A pre-hash SLH-DSA name with a short hash outside a string (`SLHDSAParameters.sha2_256_prehash_sha2_192s`) or with a slash in the hash name (`SHA2-512/256-prehash`).
 - Object identifiers written as numbers, `PSS` alone and rare curve names. The pattern rules know the most common identifiers.
 - Files over the size limit (`MAX_FILE_MIB`, 1 MiB by default). The shell scanners still read those.
 - A string, or the unquoted part of a configuration line, with three or more plain words that are not in the table is read as a sentence and adds nothing. A shell command with several plain arguments can read as one.

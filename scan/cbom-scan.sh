@@ -255,6 +255,7 @@ verdict() {
 }
 
 # A path with a ':' is cut short by the callers. Such a file is not there, which is no failed tool.
+stripc() { [ -f "$2" ] || return 0; awk -v mode="$1" "$STRIPC" "$2" 2>/dev/null; }
 win() { [ -e "$1" ] || return 0; sed -n "$2,$(( $2 + 3 ))p" "$1" 2>/dev/null; }
 refine() {
   local a=$3 la w n c; la=$(lc "$a")
@@ -285,7 +286,7 @@ each() {
       while IFS= read -r o; do
         refine "$f" "$ln" "$(trim "${2//@/$o}")"; use=$1; [ "$use" = auto ] && use=$(autouse "$ALG"); verdict "$use" "$ALG"
         case "$TH" in 쇼어*|보안레벨*) alg=$ALG; break;; esac
-      done < <(printf '%s\n' "$txt" | grep -o -E "$3" | sed -n -E "s#.*$3.*#\\1#p")
+      done < <(printf '%s\n' "$txt" | grep -o -E -e "$3" | sed -n -E "s#.*$3.*#\\1#p")
       [ "$alg" = "$ALG" ] || { use=$1; [ "$use" = auto ] && use=$(autouse "$alg"); verdict "$use" "$alg"; }
     fi
     [ -n "$oT" ] && TH=$oT; [ -n "$oP" ] && PR=$oP; [ -n "$oR" ] && RP=$oR
@@ -367,15 +368,15 @@ impre() { printf '%s' "^[[:space:]]*(import[^\"'\`]*[[:space:]]from|\\}[[:space:
 GOETH_HASH='Keccak256|Keccak256Hash|Keccak512|NewKeccakState|KeccakState|HashData|CreateAddress|CreateAddress2|DigestLength'
 # keep the grep hits whose file has (with=1) or lacks (with=0) an import of library $2
 in_files() { local h re; re=$(impre "$2"); while IFS= read -r h; do
-  if awk -v mode=c "$STRIPC" "${h%%:*}" 2>/dev/null | grep -qE -- "$re"; then [ "$1" = 1 ] && printf '%s\n' "$h"; else [ "$1" = 0 ] && printf '%s\n' "$h"; fi
+  if stripc c "${h%%:*}" | grep -qE -- "$re"; then [ "$1" = 1 ] && printf '%s\n' "$h"; else [ "$1" = 0 ] && printf '%s\n' "$h"; fi
   done; return 0; }
 # keep the grep hits whose code view (mode $1) still matches $2
 code_only() { local h f ln; while IFS= read -r h; do f=${h%%:*}; ln=${h#*:}; ln=${ln%%:*}
-  awk -v mode="$1" "$STRIPC" "$f" 2>/dev/null | sed -n "${ln}p" | grep -qE -- "$2" && printf '%s\n' "$h"; done; return 0; }
+  stripc "$1" "$f" | sed -n "${ln}p" | grep -qE -- "$2" && printf '%s\n' "$h"; done; return 0; }
 # keep the hits whose prefix (X in X.Name) is bound to library $1 by `import * as X from` or `X = require(`
 ns_ok() { local h t x f names; while IFS= read -r h; do f=${h%%:*}; t=${h#*:}; t=${t#*:}
   x=$(codeof c "$t" | grep -o -E "[A-Za-z_\$][A-Za-z0-9_\$]*\.($2)" | head -1); x=${x%%.*}
-  names=$(awk -v mode=c "$STRIPC" "$f" 2>/dev/null | sed -n -E "s#^[[:space:]]*import[[:space:]]*\\*[[:space:]]*as[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]+from[[:space:]]*${Q}($1)${Q}.*#\\1#p; s#^[[:space:]]*(export[[:space:]]+)?(const|let|var)[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]*=[[:space:]]*(await[[:space:]]+)?(require|import)\\([[:space:]]*${Q}($1)${Q}.*#\\3#p" | tr '\n' ' ')
+  names=$(stripc c "$f" | sed -n -E "s#^[[:space:]]*import[[:space:]]*\\*[[:space:]]*as[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]+from[[:space:]]*${Q}($1)${Q}.*#\\1#p; s#^[[:space:]]*(export[[:space:]]+)?(const|let|var)[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]*=[[:space:]]*(await[[:space:]]+)?(require|import)\\([[:space:]]*${Q}($1)${Q}.*#\\3#p" | tr '\n' ' ')
   case " $names " in *" $x "*) [ -n "$x" ] && printf '%s\n' "$h";; esac; done; return 0; }
 # drop declarations of a function or method under one of the names $1 (a definition is not a call)
 not_decl() { local h c; while IFS= read -r h; do c=$(codeof c "${h#*:*:}")
@@ -387,7 +388,7 @@ h_goeth() {
   if [ "$pth" = ethereum/go-ethereum/crypto ]; then
     al=$(printf '%s\n' "$c" | sed -n -E 's#^[[:space:]]*(import[[:space:]]*\(?[[:space:]]*)?([A-Za-z_.][A-Za-z0-9_]*)[[:space:]]+"github.*#\2#p'); [ "$al" = import ] && al=""; al=${al:-crypto}
     if [ "$al" != . ]; then
-      uses=$(awk -v mode=c "$STRIPC" "$1" 2>/dev/null | grep -o -E "(^|[^A-Za-z0-9_.])$al\.[A-Z][A-Za-z0-9_]*" | sed -E 's#.*\.##' | sort -u)
+      uses=$(stripc c "$1" | grep -o -E "(^|[^A-Za-z0-9_.])$al\.[A-Z][A-Za-z0-9_]*" | sed -E 's#.*\.##' | sort -u)
       if [ -n "$uses" ] && ! printf '%s\n' "$uses" | grep -qvxE "$GOETH_HASH"; then
         oT="해당 없음(해시만)"; oP=참고; oR="해시(Keccak256 등)만 쓰면 대상 아님 · 키·서명을 쓰면 $CHAINRP"; n="go-ethereum crypto 를 해시에만 씀"; return; fi
     fi
