@@ -32,6 +32,7 @@ Names that block now (fail where the run passed before, or one more blocking loc
 | A name that only the table knows on a `legacy` line: `legacy_kex = "FFMQV"` | allowed by the `legacy` rule like any other row, so `r-allow` is `review`, and fails with `REQUIRE_REVIEW=1` |
 | `ffdhe1024` and other `ffdhe` or `ffdh` names that state fewer than 2048 bits | an allowlist entry no longer keeps them (112-bit floor) |
 | A file of the original that only the name table finds something in, and that the fix deleted | `a-input` is `review` (exit 5 with `FAIL_ON_REVIEW=1`). An allowlist entry for that file counts as unused: `r-allow` fails with `REQUIRE_REVIEW=1` |
+| Wallet and chain code (`ethers`, `viem`, `web3.js`, Solana, `eth_account`, `k256`, `go-ethereum/crypto`) in a file whose path has a `:`, such as `logs/2026-12-23T10:00:00.go` or `v1:prod/app.py`. `cbom-scan.sh` cut the path at the first `:`, did not find the file, and still ended as complete | `a-cbom` fails. Rows for such files now carry the full path and the line number, so an allowlist entry that names the cut path needs an update |
 
 Known false alarm: `ml_dsa_65` and `ml_dsa_87` as the argument of a signature or key generation call (`Signature.getInstance("ml_dsa_65")`), other SLH-DSA names of liboqs and Bouncy Castle there (`slh_dsa_pure_sha2_192s`, `SLHDSAParameters.sha2_192s`), and `SLHDSA-SHA2-192s`, `slhdsa.SHA2_192s`, `HashML-DSA-87` or `HashSLH-DSA-SHA2-192s` in any string, are read as classical DSA and block. 0.15.0 did the same, except that a `HashML-DSA` or `HashSLH-DSA` name as the argument of such a call (`Signature.getInstance("HashML-DSA-65")`) passed and blocks now. Write the name as the standard does (`ML-DSA-65`) where you can, or keep the line with an allowlist entry: `{"where": "src/Sign.java:12", "why": "ml_dsa_65 is ML-DSA-65, not DSA", "kind": "false-positive"}`.
 
@@ -53,6 +54,7 @@ The shell scanners are slower: `cbom-scan.sh` by about 15% (7.6 to 8.8 seconds) 
 ### Fixed
 
 - `scan/cbom-scan.sh` and `scan/residue.sh` end as unfinished (`a-cbom` or `c-classic` undecided) when `grep`, `find`, `awk`, `sed`, `sort`, `tr`, `cut`, `head`, `tail` or `wc` crashes or ends with an error.
+- `scan/cbom-scan.sh` reads files whose path has a `:`.
 
 ### Changed
 

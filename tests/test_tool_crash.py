@@ -66,6 +66,22 @@ class CrashedTool(unittest.TestCase):
             r = self.run_scan(d, "cbom-scan.sh", os.environ["PATH"])
             self.assertEqual(r.returncode, 0, r.stderr[-300:])
 
+    def test_a_colon_in_a_path_hides_no_wallet_code(self):
+        """The rules that open the file again must open that file, not the part of its name before the ':'."""
+        go = 'package p\nimport "github.com/ethereum/go-ethereum/crypto"\nfunc f() { _ = crypto.GenerateKey }\n'
+        js = "import { Wallet } from 'ethers';\nconst w = Wallet.createRandom();\n"
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d, "job:123")
+            for name, text in {"10:00:00.go": go, "a:1.go": go, "a": "// nothing\n", "v1:prod/w.js": js, "plain.js": js}.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8")
+            os.symlink(root, os.path.join(d, "tree"))
+            r = self.run_scan(d, "cbom-scan.sh", os.environ["PATH"])
+            self.assertEqual(r.returncode, 0, r.stderr[-300:])
+            table = next(pathlib.Path(d, "out").glob("cbom-*.csv")).read_text(encoding="utf-8")
+            for where in ("10:00:00.go:2", "a:1.go:2", "v1:prod/w.js:2", "plain.js:2"):
+                self.assertRegex(table, f'"{where}".*쇼어로 깨짐')
+
     def test_one_file_that_grep_could_not_read_is_not_left_out(self):
         for end in ("exit 139", "echo 'grep: b.py: Input/output error' >&2; exit 2"):
             with self.subTest(end=end), tempfile.TemporaryDirectory() as d:

@@ -187,7 +187,10 @@ snip() { local s; s=$(trim "$1" | sed -E 's#[A-Za-z0-9+/=]{40,}#<가림>#g' | aw
 # cd into ROOT and search '.': GNU grep --exclude-dir also matches a directory named on the command line (e.g. a root called build).
 # GX is a list of --exclude-dir=name words (set -f, no spaces or globs)
 # shellcheck disable=SC2086
-G() { ( cd "$ROOT" && grep -rnIE "$@" $GX --exclude=cbom-scan.sh . 2>/dev/null ) |
+# G prints path, $FS, line number, ':' and text: a ':' in a path must not cut the path short. GL is for -l (paths only).
+FS=$(printf '\034')
+G() { GL --null "$@"; }
+GL() { ( cd "$ROOT" && grep -rnIE "$@" $GX --exclude=cbom-scan.sh . 2>/dev/null ) | tr '\000' "$FS" |
   awk -v r="$ROOT" 'substr($0,1,2)=="./" {$0 = r substr($0,2)} {print}' | skip_out "$SKIPL"; }
 seen() { grep -Fxq -- "$1" "$SEEN"; }
 add() {
@@ -256,9 +259,8 @@ verdict() {
   TH="미확인"; PR="확인"; RP="수동 확인"
 }
 
-# A path with a ':' is cut short by the callers. Such a file is not there, which is no failed tool.
-stripc() { [ -f "$2" ] || return 0; awk -v mode="$1" "$STRIPC" "$2" 2>/dev/null; }
-win() { [ -e "$1" ] && [ "$2" -gt 0 ] 2>/dev/null || return 0; sed -n "$2,$(( 10#$2 + 3 ))p" "$1" 2>/dev/null; }
+stripc() { awk -v mode="$1" "$STRIPC" "$2" 2>/dev/null; }
+win() { sed -n "$2,$(( $2 + 3 ))p" "$1" 2>/dev/null; }
 refine() {
   local a=$3 la w n c; la=$(lc "$a")
   w=$(win "$1" "$2")
@@ -276,7 +278,7 @@ refine() {
 each() {
   local h f rest ln txt r v use alg n oT oP oR claim o
   while IFS= read -r h; do
-    f=${h%%:*}; rest=${h#*:}; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
+    f=${h%%$FS*}; rest=${h#*$FS}; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
     seen "$r:$ln" && continue
     v=""; [ -n "$3" ] && v=$(printf '%s\n' "$txt" | sed -n -E "s#.*$3.*#\\1#p" | head -1)
     alg=$(trim "${2//@/$v}"); use=$1; n=""; oT=""; oP=""; oR=""
@@ -370,19 +372,18 @@ impre() { printf '%s' "^[[:space:]]*(import[^\"'\`]*[[:space:]]from|\\}[[:space:
 GOETH_HASH='Keccak256|Keccak256Hash|Keccak512|NewKeccakState|KeccakState|HashData|CreateAddress|CreateAddress2|DigestLength'
 # keep the grep hits whose file has (with=1) or lacks (with=0) an import of library $2
 in_files() { local h re; re=$(impre "$2"); while IFS= read -r h; do
-  if stripc c "${h%%:*}" | grep -qE -- "$re"; then [ "$1" = 1 ] && printf '%s\n' "$h"; else [ "$1" = 0 ] && printf '%s\n' "$h"; fi
+  if stripc c "${h%%$FS*}" | grep -qE -- "$re"; then [ "$1" = 1 ] && printf '%s\n' "$h"; else [ "$1" = 0 ] && printf '%s\n' "$h"; fi
   done; return 0; }
 # keep the grep hits whose code view (mode $1) still matches $2
-code_only() { local h f ln; while IFS= read -r h; do f=${h%%:*}; ln=${h#*:}; ln=${ln%%:*}
-  [ "$ln" -gt 0 ] 2>/dev/null || continue  # GNU sed takes line 0 as an error
+code_only() { local h f ln; while IFS= read -r h; do f=${h%%$FS*}; ln=${h#*$FS}; ln=${ln%%:*}
   stripc "$1" "$f" | sed -n "${ln}p" | grep -qE -- "$2" && printf '%s\n' "$h"; done; return 0; }
 # keep the hits whose prefix (X in X.Name) is bound to library $1 by `import * as X from` or `X = require(`
-ns_ok() { local h t x f names; while IFS= read -r h; do f=${h%%:*}; t=${h#*:}; t=${t#*:}
+ns_ok() { local h t x f names; while IFS= read -r h; do f=${h%%$FS*}; t=${h#*$FS}; t=${t#*:}
   x=$(codeof c "$t" | grep -o -E "[A-Za-z_\$][A-Za-z0-9_\$]*\.($2)" | head -1); x=${x%%.*}
   names=$(stripc c "$f" | sed -n -E "s#^[[:space:]]*import[[:space:]]*\\*[[:space:]]*as[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]+from[[:space:]]*${Q}($1)${Q}.*#\\1#p; s#^[[:space:]]*(export[[:space:]]+)?(const|let|var)[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]*=[[:space:]]*(await[[:space:]]+)?(require|import)\\([[:space:]]*${Q}($1)${Q}.*#\\3#p" | tr '\n' ' ')
   case " $names " in *" $x "*) [ -n "$x" ] && printf '%s\n' "$h";; esac; done; return 0; }
 # drop declarations of a function or method under one of the names $1 (a definition is not a call)
-not_decl() { local h c; while IFS= read -r h; do c=$(codeof c "${h#*:*:}")
+not_decl() { local h c; while IFS= read -r h; do c=$(codeof c "${h#*$FS*:}")
   printf '%s\n' "$c" | grep -qE -- "(^|[^A-Za-z0-9_\$.])function\\*?[[:space:]]+($1)[[:space:]]*\\(|(^|\\{|;)[[:space:]]*((public|private|protected|static|readonly|async|override|export|default|get)[[:space:]]+)*\\*?($1)[[:space:]]*\\([^)]*\\)[[:space:]]*(:[^={;]*)?\\{" || printf '%s\n' "$h"; done; return 0; }
 h_noimp() { oT="미확인"; oP=확인; oR="같은 파일이 지갑 라이브러리를 쓰는지 확인"; n="지갑 라이브러리 import 없음: 이름만 맞음, 프로젝트 자체 클래스일 수 있음"; }
 h_goeth() {
@@ -523,7 +524,7 @@ scan_code() {
   G $GO -e 'tls\.VersionTLS1[01]' | each 프로토콜 'tls.Version@' 'tls\.Version(TLS1[01])'
   G $GO -e 'golang\.org/x/crypto/ssh"' | each 키교환·서명 'SSH(x/crypto/ssh)' '' h_xssh
   G $JS $PY -e "ecdhCurve[[:space:]]*:|set_ecdh_curve\\(" | while IFS= read -r h; do
-    local f=${h%%:*} rest=${h#*:} ln txt r v; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}; seen "$r:$ln" && continue
+    local f=${h%%$FS*} rest=${h#*$FS} ln txt r v; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}; seen "$r:$ln" && continue
     flag_of "$r" "$txt"
     if printf '%s\n' "$txt" | grep -q -E "(ecdhCurve[[:space:]]*:|set_ecdh_curve\\()[[:space:]]*${Q}"; then
       v=$(printf '%s\n' "$txt" | sed -n -E "s#.*(ecdhCurve[[:space:]]*:|set_ecdh_curve\\()[[:space:]]*${Q}([^'\"]*).*#\\2#p" | head -1)
@@ -622,18 +623,18 @@ scan_tls() {
     G -i --include=*.properties --include=*.yml --include=*.yaml --include=*.toml --include=*.ini --include=*.env --include=*.json --include=*.conf --include=*.cfg \
       -e "^[[:space:]]*[\"']?[A-Za-z0-9_.-]*protocols[\"']?[[:space:]]*[:=][^#]*tlsv1"; } |
   while IFS= read -r h; do
-    f=${h%%:*}; rest=${h#*:}; ln=${rest%%:*}; r=${f#"$ROOT"/}; seen "$r:$ln" && continue
+    f=${h%%$FS*}; rest=${h#*$FS}; ln=${rest%%:*}; r=${f#"$ROOT"/}; seen "$r:$ln" && continue
     flag_of "$r" "${rest#*:}"; tls_line "$r:$ln" "${rest#*:}" "$FL"
   done
   local ON='^[[:space:]]*(ssl_certificate[[:space:]]|sslengine[[:space:]]+on|sslcertificatefile[[:space:]]|listen[^#;]*[[:space:]]ssl)|^[[:space:]]*bind[[:space:]].*[[:space:]]ssl([[:space:]]|$)'
-  G -l -i --exclude=*.md --exclude=*.html -e "$ON" | while IFS= read -r f; do
+  GL -l -i --exclude=*.md --exclude=*.html -e "$ON" | while IFS= read -r f; do
     grep -q -i -E '^[[:space:]]*(ssl_ecdh_curve|ssl_groups|ssl_conf_command[[:space:]]+(groups|curves)|sslopensslconfcmd[[:space:]]+(groups|curves)|ssl-default-bind-curves)|[[:space:]]curves[[:space:]]' "$f" && continue
     ln=$(grep -n -i -E "$ON" "$f" | head -1 | cut -d: -f1); r=${f#"$ROOT"/}
     flag_of "$r" ""; add "$r:$ln" 키교환 "그룹 미지정 → 링크된 OpenSSL 기본값" "미확인(OpenSSL 버전 의존)" P1 "$DEFRP" "$(note "$FL" "TLS 서버인데 그룹 지시어 없음")"
   done
   # Certificates outside DIR are not opened (only a check row), so the verdict is the same on every machine; HOST_FILES=1 reads them for standalone runs.
   G -i -e '^[[:space:]]*(ssl_certificate|sslcertificatefile|ssl_trusted_certificate)[[:space:]]+/' | while IFS= read -r h; do
-    f=${h%%:*}; rest=${h#*:}; ln=${rest%%:*}; r=${f#"$ROOT"/}
+    f=${h%%$FS*}; rest=${h#*$FS}; ln=${rest%%:*}; r=${f#"$ROOT"/}
     x=$(trim "${rest#*:}"); x=${x#*[[:space:]]}; x=$(trim "${x%%;*}")
     case "$x" in "$ROOT"/*) continue;; esac
     if [ "${HOST_FILES:-0}" = 1 ]; then [ -r "$x" ] && scan_file "$x" "$x" "참조: $r:$ln"
@@ -803,7 +804,7 @@ scan_keys() {
   { find "$ROOT" $PRUNE -type f \( -name '*.pem' -o -name '*.crt' -o -name '*.cer' -o -name '*.der' -o -name '*.key' -o -name '*.p8' -o -name '*.pk8' \
       -o -name '*.csr' -o -name '*.pub' -o -name 'id_rsa' -o -name 'id_ecdsa' -o -name 'id_ed25519' -o -name 'id_dsa' -o -name 'authorized_keys' -o -name 'ssh_host_*' \
       -o -name 'known_hosts' -o -name 'known_hosts2' -o -name 'ssh_known_hosts' \) -print 2>/dev/null | skip_out "$SKIPL"
-    G -l -e '^[[:space:]]*-----BEGIN '; } | sort -u | while IFS= read -r f; do flag_of "${f#"$ROOT"/}" ""; scan_file "$f" "${f#"$ROOT"/}" "$FL"; done
+    GL -l -e '^[[:space:]]*-----BEGIN '; } | sort -u | while IFS= read -r f; do flag_of "${f#"$ROOT"/}" ""; scan_file "$f" "${f#"$ROOT"/}" "$FL"; done
   find "$ROOT" $PRUNE -type f \( -name '*.jks' -o -name '*.keystore' -o -name '*.truststore' -o -name '*.p12' -o -name '*.pfx' -o -name '*.jceks' -o -name '*.bks' \) -print 2>/dev/null | skip_out "$SKIPL" |
   while IFS= read -r f; do flag_of "${f#"$ROOT"/}" ""; scan_store "$f" "${f#"$ROOT"/}" "$FL"; done
 }
@@ -851,7 +852,7 @@ scan_store() {  # passwords go in env vars, not argv, so ps cannot show them
 
 scan_embedded() {
   G $CODE $CFG $NOLOCK -e '[^[:space:]].*-----BEGIN [A-Z0-9 ]+-----' | while IFS= read -r h; do
-    local f=${h%%:*} rest=${h#*:} ln r; ln=${rest%%:*}; r=${f#"$ROOT"/}; seen "$r:$ln" && continue
+    local f=${h%%$FS*} rest=${h#*$FS} ln r; ln=${rest%%:*}; r=${f#"$ROOT"/}; seen "$r:$ln" && continue
     printf '%s\n' "$r:$ln" >> "$SEEN" || lost; flag_of "$r" "${rest#*:}"
     printf '%s\n' "${rest#*:}" | awk '{gsub(/\\r/,""); gsub(/\\n/,"\n"); gsub(/-----BEGIN /,"\n-----BEGIN "); gsub(/-----END [A-Z0-9 ]+-----/,"&\n"); print}' > "$TMP/emb.pem"
     pem_blocks "$TMP/emb.pem" "$r" "$(note "$FL" "문자열 속 PEM")" "$r:$ln"; rm -f "$TMP/emb.pem"
@@ -863,7 +864,7 @@ scan_generic() {
   # TLSv1, 1.0 and 1.1 only: their own end boundary keeps TLSv1.2 and 1.3 (a '.' or digit follows) from matching
   RE="(^|[^A-Za-z0-9_])($CORE)([^A-Za-z0-9_]|\$)|(^|[^A-Za-z0-9_])(tlsv1(\\.[01])?)([^.0-9A-Za-z_]|\$)|(ec[-_]?)?kc[-_]?dsa"
   G -i $CODE $CFG $NOLOCK -e "$RE" | while IFS= read -r h; do
-    local f=${h%%:*} rest=${h#*:} ln txt r tk; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
+    local f=${h%%$FS*} rest=${h#*$FS} ln txt r tk; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
     seen "$r:$ln" && continue
     tk=$(printf '%s\n' "$txt" | grep -o -i -E "$RE" | sed -E 's/^[^A-Za-z0-9]+//; s/[^A-Za-z0-9]+$//' | awk '!s[tolower($0)]++' | tr '\n' ',' | sed 's/,$//')
     [ -z "$tk" ] && continue

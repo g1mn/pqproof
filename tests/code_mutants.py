@@ -135,6 +135,7 @@ MUTANTS = [
     ("n11", "scan/cbom-scan.sh", 'claim="pq $claim"', ":", "양자내성 호출이 같은 줄의 다른 고전 호출을 가림", NAME_TESTS),
     ("n12", "pqlite/rules.py", "                    allow.by_names.discard(loc)\n", "", "다른 규칙이 쓰던 허용 항목을 새로 쓰임으로 알림", NAME_TESTS),
     ("n13", "pqlite/rules.py", 'it["alg"], it["tool"] == NAMES):', 'it["alg"]):', "하이브리드 옆의 ffdhe2048 을 막음", NAME_TESTS),
+    ("n23", "scan/cbom-scan.sh", '"${h%%$FS*}" | grep', '"$(printf %s "${h%%$FS*}" | sed s/:.*//)" | grep', "콜론이 든 경로를 잘라 다른 파일을 읽음", ("test_tool_crash",)),
     ("n14", "scan/cbom-scan.sh", '2) denied grep "$@" || lost;;', "2) ;;", "grep 의 읽기 오류를 '없음'으로 읽음", ("test_tool_crash",)),
     ("n15", "scan/cbom-scan.sh", "     tmp_ok || { rm -f", "     true || { rm -f", "표를 확인하던 도구가 죽어도 완료로 봄", ("test_tool_crash",)),
     ("n16", "pqlite/names.py", 'got & {"pqweak", "dh"} or', 'got & {"pqweak"} or', "양자내성 이름에 붙은 DH 를 하이브리드로 봄", NAME_TESTS),
