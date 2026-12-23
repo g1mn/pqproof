@@ -43,6 +43,8 @@ Three checks other than the search for classical names are looser (fail or undec
 
 A run in which a text tool of the shell scanners crashes is undecided.
 
+The shell scanners are slower: `cbom-scan.sh` by about 15% (7.6 to 8.8 seconds) and `residue.sh` by about 25% (5.0 to 6.3 seconds), three runs each on the `pqlite` folder of 0.15.0 on a Linux server with two cores. A tree with a post-quantum call on each of 3,000 lines took about three times as long on a laptop, because those lines are now searched for classical names too.
+
 ### Added
 
 - `pqlite/names.py`: one table of algorithm names, read name by name in the strings of code files and on the lines of configuration files. It only adds rows to the CBOM tables. They block, unless an allow rule or `SCOPE` covers them, and have the source `이름표` (name table), and `receipt.json` keeps its fields and format (5). An original tree in which only this table finds something is still not a basis for a verdict: `a-input` stays undecided.

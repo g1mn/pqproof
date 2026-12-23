@@ -258,7 +258,7 @@ verdict() {
 
 # A path with a ':' is cut short by the callers. Such a file is not there, which is no failed tool.
 stripc() { [ -f "$2" ] || return 0; awk -v mode="$1" "$STRIPC" "$2" 2>/dev/null; }
-win() { [ -e "$1" ] || return 0; sed -n "$2,$(( $2 + 3 ))p" "$1" 2>/dev/null; }
+win() { [ -e "$1" ] && [ "$2" -gt 0 ] 2>/dev/null || return 0; sed -n "$2,$(( 10#$2 + 3 ))p" "$1" 2>/dev/null; }
 refine() {
   local a=$3 la w n c; la=$(lc "$a")
   w=$(win "$1" "$2")
@@ -374,6 +374,7 @@ in_files() { local h re; re=$(impre "$2"); while IFS= read -r h; do
   done; return 0; }
 # keep the grep hits whose code view (mode $1) still matches $2
 code_only() { local h f ln; while IFS= read -r h; do f=${h%%:*}; ln=${h#*:}; ln=${ln%%:*}
+  [ "$ln" -gt 0 ] 2>/dev/null || continue  # GNU sed takes line 0 as an error
   stripc "$1" "$f" | sed -n "${ln}p" | grep -qE -- "$2" && printf '%s\n' "$h"; done; return 0; }
 # keep the hits whose prefix (X in X.Name) is bound to library $1 by `import * as X from` or `X = require(`
 ns_ok() { local h t x f names; while IFS= read -r h; do f=${h%%:*}; t=${h#*:}; t=${t#*:}
