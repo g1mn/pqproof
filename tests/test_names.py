@@ -59,7 +59,7 @@ class Table(unittest.TestCase):
                       "ML-DSA-65-DH MLKEM768-DH EDH-RSA-DES-CBC3-SHA",
                 "half": "X25519 x448 XDH ECDH ecdhe ECMQV curve25519-sha256 ffdhe2048 FFDHE3072 ffdhe4096 ffdhe6144 ffdhe8192",
                 "pqweak": "ML-KEM-512 mldsa44 slh_dsa_pure_sha2_128f slh_dsa_sha3_256_prehash_shake_128s SLHDSAParameters.sha2_128f falcon512 "
-                          "slh_dsa_shake_128_prehash_sha2_192s slh_dsa_sha2_256_prehash_sha2_192s slh_dsa_sha2_512_224_prehash_sha2_256f slh_dsa_sha3_384_prehash_shake_256s HashML-DSA-44 HashSLH-DSA-SHA2-128s X25519MLKEM512 SecP256r1MLKEM512 MLDSA44-ECDSA-P256",
+                          "slh_dsa_shake_128_prehash_sha2_192s slh_dsa_sha2_256_prehash_sha2_192s slh_dsa_sha2_512_224_prehash_sha2_256f slh_dsa_sha3_384_prehash_shake_256s slh_dsa_sha2_224_prehash_sha2_192s slh_dsa_sha2_512_256_prehash_sha2_192s slh_dsa_sha3_224_prehash_shake_192f slh_dsa_sha2_384_prehash_sha2_256s HashML-DSA-44 HashSLH-DSA-SHA2-128s X25519MLKEM512 SecP256r1MLKEM512 MLDSA44-ECDSA-P256",
                 "pq": "ML-KEM-768 ml_dsa_65 SLH-DSA-SHA2-192s slh_dsa_pure_shake_256f slh_dsa_sha3_384_prehash_sha2_192s slh_dsa_shake_256_prehash_sha2_256f SLHDSAParameters.sha2_512_prehash_shake_256s FN-DSA-1024",
                 "pqfam": "ML-KEM SLH-DSA kyber",
                 "composite": "X25519MLKEM768 SecP256r1MLKEM768-ECDH MLDSA65-ECDSA-P256 mldsa65-rsa3072"}
@@ -89,6 +89,36 @@ class Table(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             rules.Lines(write(d, {"a.c": "\n" * 40000, "a.xml": "<!--\n" * 20000})).named()
         self.assertLess(time.perf_counter() - start, 5, "quadratic patterns take minutes here")
+
+    def test_an_ssh_setting_is_read_for_diffie_hellman_only(self):
+        for text in ("KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256", "HostKeyAlgorithms ssh-ed25519", "IdentityFile ~/.ssh/id_rsa",
+                     "KexAlgorithms -diffie-hellman-group14-sha256", "# diffie-hellman-group14-sha256"):
+            with self.subTest(text=text):
+                self.assertIsNone(line(text, "etc/ssh/sshd_config"))
+
+    def test_twice_the_text_takes_about_twice_the_time(self):
+        def best(text, path):
+            return min(self.seconds(text, path) for _ in range(3))
+        for path in ("a.yml", "a.json", "a.sh", "a.py", "a.rs"):
+            for text in ('"' + '\\"' * 10000, "'" + "\\'" * 10000, '`' + '\\`' * 10000, '"a" "' + '\\"' * 10000):
+                with self.subTest(path=path, text=text[:6]):
+                    # 0.2 s is the noise of a busy machine. With quadratic reading the second text takes seconds.
+                    self.assertLess(best(text * 2, path), 3 * best(text, path) + 0.2)
+
+    @staticmethod
+    def seconds(text, path):
+        start = time.perf_counter()
+        names.texts(path, text)
+        return time.perf_counter() - start
+
+    def test_a_weak_name_in_a_comment_keeps_the_review_of_a_composite_signature(self):
+        with tempfile.TemporaryDirectory() as d:
+            tree = write(pathlib.Path(d, "tree"), {"A.java": 'x = pick("mldsa65_ed25519", md5); // slh_dsa_pure_sha2_128f\n'})
+            ok, _, rows = prove.run_cbom_scan(prove.CBOM_SCAN, tree, os.path.join(d, "cbom"), prove.default_openssl())
+            self.assertTrue(ok)
+            for scope in ("all", "kex"):
+                got = rules.merge_cbom(rows, [], rules.Lines(tree), False, scope)[0]
+                self.assertIn("review", {it["status"] for it in got}, scope)
 
     def test_the_guide_lists_what_the_table_does(self):
         text = (PROOF / "guide" / "names.md").read_text(encoding="utf-8")

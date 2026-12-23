@@ -220,6 +220,8 @@ autouse() { case "$(lc "$1")" in
   *) echo 암호화;; esac; }
 
 WEAKPQ='ml[-_]?kem[-_]?512|ml[-_]?dsa[-_]?44|kyber[-_]?512|dilithium[-_]?2([^0-9]|$)|slh[-_]?dsa(parameters)?[-_.]?(pure[-_]?|(sha2[-_]?(224|256|384|512([-_/]?(224|256))?)|sha3[-_]?(224|256|384|512)|shake[-_]?(128|256))[-_]?prehash[-_.]?)?(sha2|shake)[-_]?128|(^|[^a-z0-9])(falcon[-_]?(padded[-_]?)?|fn[-_]?dsa[-_]?)512([^0-9]|$)'
+# scan_generic drops the review of a composite signature for these names only. WEAKPQ knows more names, and one of them in a comment must not take the review away.
+NOCOMP='ml[-_]?kem[-_]?512|ml[-_]?dsa[-_]?44|kyber[-_]?512|dilithium[-_]?2([^0-9]|$)|slh[-_]?dsa[-_]?(sha2|shake)[-_]?128|(^|[^a-z0-9])(falcon[-_]?(padded[-_]?)?|fn[-_]?dsa[-_]?)512([^0-9]|$)'
 COMPRE='ml[-_]?dsa[-_]?(44|65|87)[-_](rsa|ecdsa|ed25519|ed448)'
 COMPTH="복합 서명(PQC+고전)"; COMPRP="복합 서명은 허용 여부를 정책으로 정하고 사람이 확인(목표는 ML-DSA-65 단독)"
 verdict() {
@@ -286,7 +288,7 @@ each() {
       while IFS= read -r o; do
         refine "$f" "$ln" "$(trim "${2//@/$o}")"; use=$1; [ "$use" = auto ] && use=$(autouse "$ALG"); verdict "$use" "$ALG"
         case "$TH" in 쇼어*|보안레벨*) alg=$ALG; break;; esac
-      done < <(printf '%s\n' "$txt" | grep -o -E -e "$3" | sed -n -E "s#.*$3.*#\\1#p")
+      done < <(printf '%s\n' "$txt" | grep -o -E -e "$3" | sed -n -E "s#.*$3.*#\\1#p" | awk '!s[$0]++')
       [ "$alg" = "$ALG" ] || { use=$1; [ "$use" = auto ] && use=$(autouse "$alg"); verdict "$use" "$alg"; }
     fi
     [ -n "$oT" ] && TH=$oT; [ -n "$oP" ] && PR=$oP; [ -n "$oR" ] && RP=$oR
@@ -873,7 +875,7 @@ scan_generic() {
     seen "pq $r:$ln" && [ "$bt" != "쇼어로 깨짐" ] && continue
     [ -n "$pq" ] && [ $b -lt 5 ] && pq="PQC 이름도 함께 있음(전환·하이브리드 코드일 수 있음)" || pq=""
     local lt; lt=$(lc "$txt")
-    if [[ $lt =~ $COMPRE ]] && ! [[ $lt =~ $WEAKPQ ]]; then bu=서명; bt=$COMPTH; bp=P2; br=$COMPRP; pq=""; fi
+    if [[ $lt =~ $COMPRE ]] && ! [[ $lt =~ $NOCOMP ]]; then bu=서명; bt=$COMPTH; bp=P2; br=$COMPRP; pq=""; fi
     flag_of "$r" "$txt"
     add "$r:$ln" "$bu" "$tk" "$bt" "$bp" "$br" "$(note "$FL" "일반 패턴: 문맥 확인" "$pq" "$w" "$(snip "$txt")")"
   done

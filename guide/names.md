@@ -18,7 +18,7 @@ The first column says what a name does when it stands in a string of a code file
 
 A name that joins a post-quantum and a classical part (`X25519MLKEM768`, `MLDSA65-ECDSA-P256`) adds no row. The hybrid and composite rules decide on it. It blocks when a part is below category 3 (`X25519MLKEM512`) or plain Diffie-Hellman, and when no such pair exists in those rules (`MLDSA65-SM2`). Curve names (`secp256r1`, `P-256`) and `EC` add no row either, because they do not say what they are used for. A TLS cipher suite name is one name: `TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384` is read as `DHE` and `RSA`.
 
-`ml_dsa_65` and `ml_dsa_87` as the argument of a signature or key generation call (`Signature.getInstance("ml_dsa_65")`), and `SLHDSA-SHA2-192s` or `HashML-DSA-87` in any string, are read as classical DSA and block. The table does not lift that. Write the name as the standard does (`ML-DSA-65`) where you can, or keep the line with an [allowlist](allowlist.md) entry: `{"where": "src/Sign.java:12", "why": "ml_dsa_65 is ML-DSA-65, not DSA", "kind": "false-positive"}`.
+`ml_dsa_65` and `ml_dsa_87` as the argument of a signature or key generation call (`Signature.getInstance("ml_dsa_65")`), other SLH-DSA names of liboqs and Bouncy Castle there (`slh_dsa_pure_sha2_192s`, `SLHDSAParameters.sha2_192s`), and `SLHDSA-SHA2-192s`, `slhdsa.SHA2_192s`, `HashML-DSA-87` or `HashSLH-DSA-SHA2-192s` in any string, are read as classical DSA and block. The table does not lift that. Write the name as the standard does (`ML-DSA-65`) where you can, or keep the line with an [allowlist](allowlist.md) entry: `{"where": "src/Sign.java:12", "why": "ml_dsa_65 is ML-DSA-65, not DSA", "kind": "false-positive"}`.
 
 ## What it misses
 
@@ -36,6 +36,6 @@ A name that joins a post-quantum and a classical part (`X25519MLKEM768`, `MLDSA6
 
 ## What it reads by mistake
 
-`DH`, `IES`, `RS1` and `SM2` can mean something else: a host or user name (`dh-1`), an amount (`120 DH`), a size (`dh: 200`, `SM2`), a base64 value without `=` at its end. Such a string blocks. Rename it, or keep it as below.
+`DH`, `IES`, `RS1`, `SM2` and `SM9` can mean something else: a host or user name (`dh-1`), an amount (`120 DH`), a size (`dh: 200`, `SM2`), a base64 value without `=` at its end. Such a string blocks. Rename it, or keep it as below.
 
 If a name blocks and you must keep it, write it in an [allowlist](allowlist.md) with the reason.

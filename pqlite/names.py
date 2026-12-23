@@ -176,13 +176,13 @@ def uncommented(path, text):
     return "".join(out) + text[done:]
 
 
-def strings(code, quotes="\"'`"):
-    """The strings of a line. A quote without an end is skipped, and so is every later one of its kind: that keeps the time linear."""
+def strings(code, quotes="\"'`", rx=STRING):
+    """The matches of the strings of a line. A quote without an end is skipped, and so is every later one of its kind: that keeps the time linear."""
     pos, found = 0, []
     while quotes and (m := re.compile(f"[{quotes}]").search(code, pos)):
-        s = STRING.match(code, m.start())
+        s = rx.match(code, m.start())
         if s:
-            found.append(s[0][1:-1])
+            found.append(s)
         else:
             quotes = quotes.replace(m[0], "")
         pos = (s or m).end()
@@ -199,12 +199,17 @@ def texts(path, code):
         code = PROPERTIES_COMMENT.sub("", code) if path.endswith(".properties") else code
         if SSH_REMOVES.match(code):
             return []
+        if SSH_FILE.search(path):  # scan_ssh decides on these files, except that it lets any fallback stand beside a hybrid
+            return [n for n, k in read(code) if "dh" in k]
         if SHELL.search(path):
             code = ASSIGNED.sub(" ", DEBHELPER.sub(" ", code))
         # Each quoted value by itself, or the keys of a one-line JSON or XML element make it a sentence
-        return [m[0][1:-1] for m in QUOTED.finditer(code) if not TURNED_OFF.match(code, m.end() - 1)] + [KEY.sub(" ", QUOTED.sub('""', code))]
+        quoted = strings(code, "\"'", QUOTED)
+        ends = [0] + [m.end() for m in quoted]
+        rest = '""'.join(code[a:b] for a, b in zip(ends, [m.start() for m in quoted] + [len(code)]))
+        return [m[0][1:-1] for m in quoted if not TURNED_OFF.match(code, m.end() - 1)] + [KEY.sub(" ", rest)]
     code = MODULE.sub(" ", DIGITS.sub("", code))
-    return strings(code, '"' if path.endswith(".rs") else "\"'`")  # ' starts a lifetime in Rust
+    return [m[0][1:-1] for m in strings(code, '"' if path.endswith(".rs") else "\"'`")]  # ' starts a lifetime in Rust
 
 
 KEM = re.compile(r"(?i)ml[-_.]?kem|kyber|sntrup|ntru|smaug|hqc|bike|frodo|mceliece")

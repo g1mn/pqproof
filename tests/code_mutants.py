@@ -127,6 +127,8 @@ MUTANTS = [
     ("n04", "pqlite/rules.py", '        elif level != "weak":\n            reason = allow_reason', "        else:\n            reason = allow_reason", "보안레벨 3 미만 이름에 legacy 허용을 줌", NAME_TESTS),
     ("n05", "pqlite/names.py", 'and all(COMPOSITE_SIG.fullmatch(p) for k, p in pieces if k == "sig")', "", "MLDSA65-SM2 를 복합 서명으로 봄", NAME_TESTS),
     ("n19", "scan/residue.sh", '[ "$LOST" = 0 ] && [ ! -e "$TMPD/werr" ] ||', "true ||", "파일 하나를 못 읽어도 완료로 봄", ("test_tool_crash",)),
+    ("n21", "scan/cbom-scan.sh", "[[ $lt =~ $NOCOMP ]]", "[[ $lt =~ $WEAKPQ ]]", "주석의 약한 이름이 복합 서명의 사람 확인을 지움", NAME_TESTS),
+    ("n22", "pqlite/names.py", 'quotes = quotes.replace(m[0], "")', "pass", "닫히지 않은 따옴표에서 제곱 시간", NAME_TESTS),
     ("n20", "scan/cbom-scan.sh", 'grep -o -E -e "$3"', 'grep -o -E "$3"', "ssh-keygen -t ml-dsa-65 에서 멈춤", ("test_tool_crash",)),
     ("n06", "pqlite/names.py", '"mlkem" in s and "sig" not in got', '"mlkem" in s', "MLKEM768-SM2 를 하이브리드로 봄", NAME_TESTS),
     ("n07", "pqlite/names.py", 'FORMAT.sub("q0q", VARIABLE.sub("q0q", text))', 'VARIABLE.sub("q0q", text)', "%dh 를 DH 로 읽음", NAME_TESTS),
