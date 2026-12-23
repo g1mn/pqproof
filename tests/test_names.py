@@ -56,7 +56,7 @@ class Table(unittest.TestCase):
                 "dh": "DH dh DHE FFDH FFDHE ffdhe1024 FFMQV X3DH Diffie-Hellman diffie-hellman-group14-sha256 gss-group14-sha256 DHKEM "
                       "TLS_DH_anon_WITH_AES_128_CBC_SHA TLS_DHE_PSK_WITH_AES_128_GCM_SHA256 TLS_DHE_DSS_WITH_SEED_CBC_SHA DHE-PSK-NULL-SHA "
                       "TLS_DHE_RSA_WITH_ARIA_256_GCM_SHA384 TLS_DHE_RSA_WITH_CAMELLIA_128_CBC_SHA TLS_DH_anon_EXPORT_WITH_DES40_CBC_SHA TLS_ECDH_anon_WITH_NULL_SHA "
-                      "ML-DSA-65-DH MLKEM768-DH EDH-RSA-DES-CBC3-SHA",
+                      "ML-DSA-65-DH MLKEM768-DH X25519MLKEM768-DH EDH-RSA-DES-CBC3-SHA",
                 "half": "X25519 x448 XDH ECDH ecdhe ECMQV curve25519-sha256 ffdhe2048 FFDHE3072 ffdhe4096 ffdhe6144 ffdhe8192",
                 "pqweak": "ML-KEM-512 mldsa44 slh_dsa_pure_sha2_128f slh_dsa_sha3_256_prehash_shake_128s SLHDSAParameters.sha2_128f falcon512 "
                           "slh_dsa_shake_128_prehash_sha2_192s slh_dsa_sha2_256_prehash_sha2_192s slh_dsa_sha2_512_224_prehash_sha2_256f slh_dsa_sha3_384_prehash_shake_256s slh_dsa_sha2_224_prehash_sha2_192s slh_dsa_sha2_512_256_prehash_sha2_192s slh_dsa_sha3_224_prehash_shake_192f slh_dsa_sha2_384_prehash_sha2_256s HashML-DSA-44 HashSLH-DSA-SHA2-128s X25519MLKEM512 SecP256r1MLKEM512 MLDSA44-ECDSA-P256",
