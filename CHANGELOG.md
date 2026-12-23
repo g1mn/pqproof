@@ -10,7 +10,9 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
-## [Unreleased]
+## [0.16.0] - 2026-12-24
+
+Tool 0.16.0 (a rule change, so MINOR), ruleset 15 (new), evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged).
 
 **Verdict impact (판정 영향): yes, only for trees with one of the names or calls below** (ruleset 15). No golden case moves.
 
@@ -44,7 +46,7 @@ Three checks other than the search for classical names are looser (fail or undec
 
 A run in which a text tool of the shell scanners crashes is undecided.
 
-The shell scanners are slower: `cbom-scan.sh` by about 15% (7.6 to 8.8 seconds) and `residue.sh` by about 25% (5.0 to 6.3 seconds), three runs each on the `pqlite` folder of 0.15.0 on a Linux server with two cores. A tree with a post-quantum call on each of 3,000 lines took about three times as long on a laptop, because those lines are now searched for classical names too.
+The shell scanners are slower: `cbom-scan.sh` by about 16% (7.6 to 8.9 seconds) and `residue.sh` by about 25% (5.1 to 6.3 seconds), three runs each on the `pqlite` folder of 0.15.0 on a Linux server with two cores. A tree with a post-quantum call on each of 3,000 lines took about three times as long on a laptop, because those lines are now searched for classical names too.
 
 ### Added
 
@@ -55,6 +57,15 @@ The shell scanners are slower: `cbom-scan.sh` by about 15% (7.6 to 8.8 seconds) 
 
 - `scan/cbom-scan.sh` and `scan/residue.sh` end as unfinished (`a-cbom` or `c-classic` undecided) when `grep`, `find`, `awk`, `sed`, `sort`, `tr`, `cut`, `head`, `tail` or `wc` crashes or ends with an error.
 - `scan/cbom-scan.sh` reads files whose path has a `:`.
+
+### Security
+
+Run the check again with 0.16.0 on every tree that passed with an older version. An evidence folder made before keeps its verdict, and `--verify` still accepts it, because `--verify` only checks that the folder is unchanged.
+
+- A tree that still used classical public-key crypto could pass, with the default settings, in 0.1.0 to 0.15.0. A classical name was missed when it shared a line with a post-quantum name or another algorithm name (`"ML-DSA-65,DSA"`, `"md5 DH"`), when a post-quantum call or another call of the same function stood on its line, and when it was an old Diffie-Hellman group next to a hybrid group (`mlkem768x25519-sha256,diffie-hellman-group14-sha256`). SLH-DSA names with a 128 parameter set, which are below category 3, passed in the Bouncy Castle spelling.
+- Wallet signing code in a file whose path has a `:` was not read in 0.14.0 and 0.15.0, the two versions that look for wallet code.
+- When a text tool of the shell scanners crashed, the lines it would have found were left out and the run could pass, in 0.2.0 to 0.15.0. This was seen only by making `grep` crash on purpose; how often it happens in practice is not known. If you doubt an earlier result, run it once more with this version.
+- No code or secret leaves the machine through any of these. The harm is a wrong verdict: believing that a migration is complete when it is not. A GitHub security advisory follows this release.
 
 ### Changed
 

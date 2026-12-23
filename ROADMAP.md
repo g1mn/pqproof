@@ -63,6 +63,12 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 - The GitHub Action gets `mode: inventory`, a CI entry with no verdict for a team that has not migrated yet.
 - Without `--lang` or `PQPROOF_LANG`, the screen follows the locale (English outside a Korean, C or POSIX locale).
 
+## 0.16.0
+
+- Algorithm names are read from one table ([guide/names.md](guide/names.md)), name by name, so a classical name on the line of a post-quantum name or call is no longer missed (ruleset 15).
+- A scan in which a text tool of the shell scanners crashes is undecided, and files whose path has a `:` are read.
+- Next: fewer false alarms for post-quantum names used as call arguments (`HashML-DSA-65`, `ml_dsa_65`), and a faster scan of trees with thousands of post-quantum calls.
+
 ## KISA PQC migration guide (draft)
 
 The Ministry of Science and ICT and KISA posted a draft PQC migration guide for the private sector on [2026-12-09](https://www.kisa.or.kr/2060305/form?postSeq=15). `mappings/kisa-pqc-guide.json` maps 25 of its items, each quoting the draft and marked covered, partial or gap. 0.13.0 covers K23 (the certificate checked apart from the key exchange) and K24 (the negotiated method on a combined offer) and helps with K3 and K7, which stay partial; the site shows the table.
