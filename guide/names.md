@@ -24,6 +24,7 @@ These names used to be read as classical DSA and no longer block, if nothing cla
 
 - Families that are not in the table: BLS signatures, SRP, SPAKE2, J-PAKE, OPAQUE, and any name nobody has added yet. A name with one unknown part (`MyRSAHelper`, `acme-dh-v2`) is not read at all. The pattern rules may still find it.
 - Names in code that are not inside a string on one line, such as identifiers and strings over several lines. The pattern rules read those.
+- Object identifiers written as numbers, `PSS` alone and rare curve names. The pattern rules know the most common identifiers.
 - Files over the size limit (`MAX_FILE_MIB`, 1 MiB by default). The shell scanners still read those.
 - A line with three or more plain words that are not in the table is read as a sentence and adds nothing.
 - `DH` in a list with three or more other two-letter codes (countries, processor registers), `!DH` and `:-DH` in an OpenSSL cipher string, and format specifiers such as `%dh` are not taken for Diffie-Hellman.
