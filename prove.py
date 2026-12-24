@@ -524,9 +524,9 @@ def run_residue(script, root, test_paths=None, skip_dirs=None):
             env["TEST_PATHS"] = test_paths
         if skip_dirs:
             env["SKIP_DIRS"] = skip_dirs
-        r = subprocess.run(["bash", script, root], capture_output=True, text=True, errors="replace", timeout=600, stdin=subprocess.DEVNULL,
-                           env=env)
-        return r.returncode, f"$ bash {script} {root}\n{r.stdout}{r.stderr}\n# exit={r.returncode}\n"
+        r = subprocess.run(["bash", script, root], capture_output=True, timeout=600, stdin=subprocess.DEVNULL, env=env)
+        out = (r.stdout + r.stderr).decode("utf-8", "replace")  # not text=True: it turns a carriage return in a scanned line into a new line
+        return r.returncode, f"$ bash {script} {root}\n{out}\n# exit={r.returncode}\n"
     except subprocess.TimeoutExpired:
         return None, "timeout after 600s\n"
 
