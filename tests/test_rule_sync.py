@@ -306,8 +306,15 @@ class SkipDirs(unittest.TestCase):
         self.assertNotIn("svc-a/.venv", got)
         self.assertIn("app/.tox/ 파일 1 · 코드 1", info["skipped"])
 
+    def test_design_lists_the_file_types_the_scanner_reads(self):
+        scan, design = ((PROOF / p).read_text(encoding="utf-8") for p in ("scan/cbom-scan.sh", "DESIGN.md"))
+        line = re.search(r"(?m)^- \*\*Files read\.\*\*.*$", design)[0]
+        for var in ("CODE", "CFG"):
+            for name in re.findall(r"--include=([^\s']+)", re.search(rf"(?m)^{var}='.*'", scan)[0]):
+                self.assertIn("`" + (name[1:] if name.startswith("*.") else name) + "`", line, f"{var}: DESIGN.md does not list {name}")
+
     def test_residue_sees_the_same_files(self):
-        parsed = rules.parse_residue(prove.run_residue(prove.GENERIC_RESIDUE, self.root)[1])
+        parsed = rules.parse_residue(prove.run_residue(prove.GENERIC_RESIDUE, self.root, code=prove.more_code(self.root, rc.tree_files(self.root)))[1])
         got = sorted(x["path"] for x in parsed["rules"]["G-RSA"]["lines"])
         self.assertEqual(got, self.WANT, "the skipped-folder rule is written three times: pqlite/skipdirs.py and the skip_dirs functions of scan/residue.sh and scan/cbom-scan.sh; change all three together")
 

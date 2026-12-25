@@ -67,6 +67,11 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 
 - A security fix: the names of files and folders in a scanned tree are data for the shell scanners and nothing else (ruleset 15).
 
+## 0.17.0
+
+- A security fix: files with the line ends listed in the CHANGELOG, and source files with a NUL byte, are undecided; code after a comment mark inside a regular expression or a string over several lines is counted in more cases (ruleset 16).
+- A setting for the scanners' time limit, and a clear message when a scanner reaches it.
+
 ## KISA PQC migration guide (draft)
 
 The Ministry of Science and ICT and KISA posted a draft PQC migration guide for the private sector on [2026-12-09](https://www.kisa.or.kr/2060305/form?postSeq=15). `mappings/kisa-pqc-guide.json` maps 25 of its items, each quoting the draft and marked covered, partial or gap. 0.13.0 covers K23 (the certificate checked apart from the key exchange) and K24 (the negotiated method on a combined offer) and helps with K3 and K7, which stay partial; the site shows the table.

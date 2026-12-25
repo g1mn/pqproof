@@ -1,12 +1,15 @@
 """Verdict rules of PQ-Proof: classical families, allow rules, hybrid window, residue reading and the checks."""
 import json
+import mmap
 import os
 import posixpath
 import re
 import stat
 
 from . import allowlist as al
+from . import ccomments
 from . import impl
+from . import oldread
 from . import scan as scanmod
 from . import tlsprobe
 from . import verify
@@ -56,6 +59,97 @@ def read_text(root, rel):
     if b"\0" in data[:8192]:
         return None
     return data.decode("utf-8", errors="replace")
+
+
+# What ends a line, a comment or a string for the language and not for this tool, which splits at line feeds: JLS 3.3 and 3.4, ECMA-262 12.3, the Python
+# reference 2.1.2 and 2.1.4, the C# specification 6.3.2, YAML 1.1 4.2 (libyaml, PyYAML and SnakeYAML follow it, not 1.2), C 5.1.1.2, java.util.Properties, the
+# Solidity scanner. Go, Rust, Ruby, shell, TOML and nginx end a line only at a line feed. tests/test_time_and_lines.py compares this list with residue.sh.
+LINE_ENDS = [(re.compile(name, re.I), re.compile(what), why) for name, what, why in (
+    (r"\.(?:java|kts?|scala|groovy|gradle|py|[mc]?[jt]s|[jt]sx|jsonc|vue|svelte|astro|cs|swift|dart|sol|php|sql|[ch]|cc|cpp|cxx|hpp|hh|hxx|mm?|ya?ml|properties|ini|cfg|env)$"
+     r"|(?:^|/)(?:Jenkinsfile[^/]*|java\.security|\.env[^/]*)$", rb"\r(?!\n)", "줄바꿈 없이 CR 만 있는 줄 끝"),
+    (r"\.(?:java|groovy|gradle|scala)$|(?:^|/)Jenkinsfile[^/]*$", rb"(?<!\\)(?:\\\\)*\\u+00(?:0[aAdD]|2[27aAfF]|5[cC])",
+     "줄 끝이나 따옴표, 주석 표시를 유니코드 이스케이프로 적음"),
+    (r"\.(?:[mc]?[jt]s|[jt]sx|jsonc|vue|svelte|astro|cs|sol|ya?ml)$", rb"\xe2\x80[\xa8\xa9]", "U+2028 이나 U+2029 가 있음"),
+    (r"\.(?:cs|ya?ml)$", rb"\xc2\x85", "U+0085 가 있음"),
+    (r"\.sol$", rb"[\x0b\x0c]", "세로 탭이나 폼 피드가 있음"),
+    (r"\.(?:[ch]|cc|cpp|cxx|hpp|hh|hxx|mm?)$", rb"\*(?:\\[ \t\f\v]*\r?\n)+/|\?\?/", "주석 끝을 줄 이음으로 나누거나 세 글자 표기 ??/ 를 씀"),
+    # grep -I leaves out a file with a NUL byte, and so do both scanners: UTF-16 text has one at every line end
+    (r"\.(?:java|kts?|scala|groovy|gradle|pyi?|[mc]?[jt]s|[jt]sx|jsonc?|vue|svelte|astro|cs|vb|fs|swift|dart|sol|php|sql|[ch]|cc|cpp|cxx|hpp|hh|hxx|mm?|go|rs|rb|sh|bash|zsh"
+     r"|ps1|psm1|bat|cmd|pl|pm|lua|exs?|erl|r|tf|tfvars|hcl|ya?ml|toml|properties|ini|cfg|cnf|conf|config|env|xml|html?)$"
+     r"|(?:^|/)(?:Jenkinsfile[^/]*|Dockerfile[^/]*|Containerfile[^/]*|Makefile|java\.security|\.env[^/]*)$|\.Dockerfile$", rb"\0", "NUL 바이트나 UTF-16 이라 읽지 않음"),
+    # an encoding whose line feed or # is not the ASCII byte (utf-7, the escape codecs, EBCDIC), or in which the byte of \ can end a letter (Shift JIS, GBK, Big5)
+    (r"\.py$", rb"\A(?:[^\n]*\n)?[ \t\f]*#[^\n]*?coding[:=][ \t]*(?!(?i:utf[-_]?8(?:-[-\w.]*)?|(?:us-)?ascii|latin[-_]?1(?:-[-\w.]*)?|iso[-_]?8859[-_]\d+|(?:cp|windows-)125\d|"
+     rb"koi8[-_][ru]|euc[-_]?(?:kr|jp|cn)|cp949|uhc|gb2312)(?![-\w.]))[-\w.]", "줄 끝이 달라지는 인코딩 선언"))]
+
+
+def odd_line_end(root, rel):
+    """Why the lines of this file are not the lines its language sees, or '': a comment here can be code there."""
+    want = [(what, why) for name, what, why in LINE_ENDS if name.search(rel)]
+    path = os.path.join(root, *rel.split("/"))
+    if not want or not os.path.getsize(path):  # mmap refuses an empty file
+        return ""
+    with open(path, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        return next((why for what, why in want if what.search(data)), "")
+
+
+PY_TOKENS = re.compile(r"#[^\n]*|\"\"\"(?:\\.|[^\\])*?(?:\"\"\"|\Z)|'''(?:\\.|[^\\])*?(?:'''|\Z)|"
+                       r"\"(?:\\\r\n|\\.|[^\"\\\n])*(?:\"|$)|'(?:\\\r\n|\\.|[^'\\\n])*(?:'|$)", re.S | re.M)
+
+
+def python_code(text):
+    """text without comments and docstrings, every line and column kept. A docstring is a string of three quotes that starts its line; oldread.DOCSTRING also
+    takes the quotes that end a string over lines for one."""
+    early = -1  # where a string token ended too soon and code goes on: f"{d[" # "]}"
+
+    def keep(m):
+        nonlocal early
+        t = m[0]
+        if t[0] == "#" and early >= 0 and text.find("\n", early, m.start()) < 0:
+            return t
+        if t[0] in "\"'" and t[:3] not in ('"""', "\'\'\'") and re.search(r"(?i)(?<!\w)(?:f|rf|fr)$", text[max(0, m.start() - 3):m.start()]):
+            bare = t.replace("{{", "").replace("}}", "")
+            if bare.count("{") > bare.count("}"):
+                early = m.start()
+        if t[0] == "#" or t[:3] in ('"""', "'''") and re.fullmatch(r"[ \t]*[rRuUbB]?", text[text.rfind("\n", 0, m.start()) + 1:m.start()]):
+            return re.sub(r"[^\n]", " ", t)
+        return t
+    return PY_TOKENS.sub(keep, text)
+
+
+def python_not_comments(data):
+    """As ccomments.not_comments(), for splitpy(): the three quotes that end a string over lines open no docstring, and in one a # opens no comment."""
+    text = data.decode("latin-1")
+    out, inside = [], ""
+    for no, (line, code) in enumerate(zip(text.split("\n"), python_code(text).split("\n")), 1):
+        head, taken = re.sub(r"^[rRuUbB]", "", line.lstrip(" \t").rstrip(" \t\r")), 0
+        if inside or head[:3] in ('"""', "'''"):
+            if inside:
+                inside = "" if inside in line else inside
+            elif head[:3] not in head[3:]:
+                inside = head[:3]
+        elif m := re.search(r"(?:^|[ \t])#", line):
+            taken = m.start()
+        else:
+            continue
+        if re.search(r"\w", code[taken:]):
+            out.append((no, code.encode("latin-1")))
+    return out
+
+
+def not_comments(root, files):
+    """The list residue.sh reads as RES_CODE: two lines for each line whose code it would take for a comment, `<number> <path>` and the code."""
+    out = []
+    for rel in files:
+        read = python_not_comments if rel.endswith(".py") else (lambda data, rel=rel: ccomments.not_comments(data, rel)) if ccomments.kind_of(rel) else None
+        if read:
+            with open(os.path.join(root, *rel.split("/")), "rb") as f:
+                out += [b"%d %s\n%s\n" % (no, os.fsencode(rel), code) for no, code in read(f.read())]
+    return b"".join(out)
+
+
+def line_ends_text(ends):
+    return (f"언어와 다른 줄로 읽히는 파일 {len(ends)}개라 판정할 수 없다(줄 끝은 LF 로, 이스케이프는 글자로, 인코딩은 UTF-8 로 바꾸고 다시 돌린다. "
+            "소스가 아니면 검사할 폴더 밖으로 옮긴다): " + ", ".join(f"{p}({why})" for p, why in ends[:4]) + (" 외" if len(ends) > 4 else ""))
 
 
 DOC = re.compile(r"\.(?:md|txt|adoc|rst|html?|svg|csv|json|lock)$", re.I)
@@ -168,7 +262,6 @@ def in_scope(scope, tool, use):
     return bool(KEX_USE.search(use or "")) if tool == "cbom-scan" else use in KEX_KINDS
 
 
-DOCSTRING = re.compile(r"(?m)^([ \t]*)[rRuUbB]?(\"\"\"|\'\'\')[\s\S]*?(?:\2|\Z)")
 CODE_KINDS = (verify.GO, verify.JS, verify.PY, verify.JAVA)
 PQC_TOKEN = re.compile(r"(?i)ml-?kem|ml-?dsa|kyber|dilithium|slh-?dsa|sphincs|falcon|fn[-_]?dsa")
 # A name below category 3 blocks, so it stays a token to look for in the code part.
@@ -176,11 +269,15 @@ WEAK_TOKEN = re.compile(r"(?i)ml[-_]?kem[-_]?512(?![0-9])|ml[-_]?dsa[-_]?44(?![0
                         r"slh[-_]?dsa[-_.]?(?:sha2|shake)[-_]?128|(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)512(?![0-9])")
 
 
-class Lines:
-    """트리 파일의 줄(허용 규칙용). 파일마다 한 번만 읽는다."""
+# A file type ccomments.py does not know: a line that is a comment to its end is dropped, one with code after its first comments keeps that code.
+HEAD_COMMENT = re.compile(r"(?m)^[ \t]*(?:(?:/\*(?:(?!\*/).)*\*/|<!--(?:(?!-->).)*-->)[ \t]*)+((?![ \t]|//|/\*|<!--|#).*)$|^[ \t]*(?://|/\*|<!--|#|--|;|\*).*$")
 
-    def __init__(self, root):
-        self.root, self.cache, self.views = root, {}, {}
+
+class Lines:
+    """트리 파일의 줄(허용 규칙용). 파일마다 한 번만 읽는다. simple: comments as 0.16.0 read them."""
+
+    def __init__(self, root, simple=False):
+        self.root, self.cache, self.views, self.bare, self.simple = root, {}, {}, {}, simple
 
     def code(self, path, line):
         """그 줄의 코드 부분: 언어 토크나이저(pqlite/verify.py)로 주석을 지우고 파이썬 독스트링도 지운 글. Go·JS·TS·Python·Java·Kotlin
@@ -190,12 +287,26 @@ class Lines:
             if text is None or kind not in CODE_KINDS:
                 self.views[path] = None
             else:
-                v = verify.views(text, kind, keep_positions=True)[0]
-                if kind == verify.PY:
-                    v = DOCSTRING.sub(lambda m: m[1] + re.sub(r"[^\n]", " ", m[0][len(m[1]):]), v)
-                self.views[path] = v.split("\n")
+                v = oldread.code_lines(text, kind)
+                if not self.simple:
+                    more = python_code(text) if kind == verify.PY else verify.views(text, kind, keep_positions=True, path=path)[0]
+                    v = [verify.either(a, b) for a, b in zip(v, more.split("\n"))]
+                self.views[path] = v
         v = self.views[path]
         return v[line - 1] if v is not None and line and 1 <= line <= len(v) else None
+
+    def has_code(self, path, line):
+        """Is there code on this line outside its comments? cbom-scan.sh flags the whole line when it starts with a comment mark: `/* x */ f();`, and
+        `*p = f();` in C."""
+        if path not in self.bare:
+            full, text = os.path.join(self.root, *path.split("/")), ""
+            if os.path.isfile(full) and not os.path.islink(full):
+                with open(full, "rb") as f:  # of any size, as cbom-scan.sh reads it
+                    text = f.read().decode("latin-1")
+            found = ccomments.spans(text, path)
+            self.bare[path] = (python_code(text) if path.endswith(".py") else verify.blank(text, found[0]) if found else HEAD_COMMENT.sub(lambda m: m[1] or "", text)).split("\n")
+        v = self.bare[path]
+        return 0 < (line or 0) <= len(v) and bool(re.search(r"\w", v[line - 1]))
 
     def all(self, path):
         if path not in self.cache:
@@ -500,7 +611,10 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         path, line = split_loc(loc)
         threat, note, alg = r.get("양자 위협", ""), r.get("근거·비고", ""), r.get("알고리즘·키 길이", "")
         reason = None
-        comment = threat in ("쇼어로 깨짐", CBOM_WEAK_PQC, CBOM_COMPOSITE) and (cbom_flags(note) or in_comment(lines, path, line, alg, note))
+        flags = cbom_flags(note)
+        if "주석" in flags and not lines.simple and lines.has_code(path, line):
+            flags.discard("주석")
+        comment = threat in ("쇼어로 깨짐", CBOM_WEAK_PQC, CBOM_COMPOSITE) and (flags or in_comment(lines, path, line, alg, note))
         if threat == CBOM_COMPOSITE:
             status, reason = ("comment", None) if comment else ("review", COMPOSITE_REASON)
         elif threat in ("쇼어로 깨짐", CBOM_WEAK_PQC):
@@ -515,7 +629,7 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
             else:
                 reason = allow_reason(path, lines.get(path, line) if line else None, alg, lines, line, r.get("용도", ""), CHAIN_NOTE in note)
                 status = "allow" if reason else "block"
-        elif threat == "미확인" and UNRESOLVED_USE.search(r.get("용도", "")) and UNRESOLVED_ALG.search(alg) and not cbom_flags(note):
+        elif threat == "미확인" and UNRESOLVED_USE.search(r.get("용도", "")) and UNRESOLVED_ALG.search(alg) and not flags:
             status, reason = "review", UNRESOLVED_KEY
         elif threat == "미확인":
             status = "check"
@@ -852,7 +966,8 @@ def tls_status(t_results, problem, sig_f, tls):
 def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o, sig_f, tls, problem, deny, changed, review,
           allow, allow_path, derive_verdict, inputs_extra=None):
     """(checks, verdict, pending, unused, live, name_only). derive_verdict 는 pqlite/receipt.py 의 것(증적 형식의 판정식)을 받는다.
-    inputs_extra: prove.prepare_input 의 입력 정보 {"orig"|"fixed": {links, skipped_output}}(고친 판만 본다).
+    inputs_extra: prove.prepare_input 의 입력 정보 {"orig"|"fixed": {links, skipped_output, oversize, line_ends}}(고친 판만 본다)와
+    시간 초과 문구 {"slow": {"cbom"|"residue": [문구]}}.
     name_only: 이름 규칙(Legacy*.java·코드의 legacy)으로만 허용하고 허용 목록 항목이 없는 위치(CBOM, SCOPE=all 이면 residue 도)."""
     checks = []
 
@@ -900,7 +1015,8 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     out_links = [x for x in fx["links"] if x["outside"]]
     code_links = [x for x in out_links if x["code"]]
     skip_code = [x for x in fx["skipped_output"] if x["code"]]
-    oversize = fx.get("oversize") or []
+    oversize, ends = fx.get("oversize") or [], fx.get("line_ends") or []
+    slow = {k: next((x for x in v if x), "") for k, v in ((inputs_extra or {}).get("slow") or {}).items()}
     if out_links:
         in_act += (f" · 검사 밖을 가리키는 링크 {len(out_links)}개(이 도구는 따라가지 않고 빌드 도구는 따라간다): "
                    + ", ".join(f"{x['path']} -> {x['target'][:60]}({x['why']})" for x in out_links[:4]) + (" 외" if len(out_links) > 4 else ""))
@@ -919,6 +1035,10 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
             in_st = "undecided"
     elif (out_links or skip_code or oversize) and in_st in ("pass", "na"):
         in_st = "review"
+    if ends:
+        in_act += " · " + line_ends_text(ends)
+        if in_st != "fail":
+            in_st = "undecided"
     check("a-input", "입력 확인(같은 서비스의 전·후, 원본에서 전환 대상을 찾음)", in_st,
           f"공통 파일 {int(MIN_COMMON * 100)}% 이상, 원본 막는 위치·공개키 code·TLS 실측 중 하나 이상, "
           "검사 밖을 가리키는 링크, 코드 파일이 든 건너뛴 폴더, 크기 한도를 넘은 코드 파일 없음", in_act)
@@ -934,6 +1054,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
           + f" · 확인 {cf['check']}"
           + (f" · 검토 필요 {cf['review']}(" + review_kinds(cbom_items["fixed"]) + ")" if cf["review"] else "")
           + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if scan_ok else " · 원본 cbom-scan 실패" if cf["cbom_scan_ok"] and not single else " · cbom-scan 실패")
+          + (" · " + slow["cbom"] if slow.get("cbom") else "")
           + (f" · 112비트 미만 고전 키 {len(floor_locs)}곳(허용 안 함)" if floor_locs else "")
           + (f" · PQ/PQ 하이브리드 {len(pqpq_locs)}곳" if pqpq_locs else "")
           + (" · REQUIRE_RESOLVED=1" if cf.get("unresolved") and getattr(params, "require_resolved", False) else ""))
@@ -968,9 +1089,10 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
         orig_left = sum(v["code"] for v in java_rec["orig"]["families"].values()) if java_rec["orig"] else None
         check("c-classic", "고전 공개키 9계열 code 0, 보안레벨 3 미만 PQC 0, 레거시 쓰기 0", "na",
               "SCOPE=kex라 판정에 안 씀(서명·암호화까지 보려면 SCOPE=all)",
-              f"범위 밖 · 참고로 공개키 code {left}(원본 {orig_left})")
+              f"범위 밖 · 참고로 공개키 code {left}(원본 {orig_left})" + (" · " + slow["residue"] if slow.get("residue") else ""))
     elif jf is None:
-        check("c-classic", "고전 공개키 9계열 code 0", "undecided", "residue 출력", "residue를 못 돌림")
+        check("c-classic", "고전 공개키 9계열 code 0", "undecided", "residue 출력",
+              "residue를 못 돌림" + (" · " + slow["residue"] if slow.get("residue") else ""))
     else:
         lst = jf.get("listed") or {}
         raw = sum(v["code"] for v in jf["families"].values())
@@ -1069,6 +1191,22 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
               " · ".join(x for x in (head, unused_txt, exp_txt, name_txt, exc_txt) if x))
     verdict = derive_verdict(checks)
     return checks, verdict, pending, unused, live, name_only
+
+
+STRICT = {"na": 0, "pass": 0, "review": 1, "undecided": 2, "fail": 3}
+
+
+def hold(checks, old):
+    """Keep what the checks made from the comments of 0.16.0 alone (old) stop: where one of them is stricter than its twin in checks, the input check takes its
+    status. The input check, because --verify compares the others with the counts of the receipt."""
+    now = {c["id"]: c["status"] for c in checks}
+    worse = [(o["id"], o["status"]) for o in old if STRICT[o["status"]] > STRICT[now[o["id"]]]]
+    if worse:
+        first = checks[0]
+        first["status"] = max([first["status"], *(st for _, st in worse)], key=STRICT.get)
+        first["actual"] += (f" · 주석을 0.16.0 처럼 읽으면 더 엄한 검사 {len(worse)}개: " + ", ".join(f"{cid} {STATUS_KO[st]}" for cid, st in worse)
+                            + "(이 판은 그때 막던 것을 풀지 않는다, 까닭은 artifacts/checks-0.16.0-comments.json)")
+    return bool(worse)
 
 
 def judge_impl(results, control, problem, derive_verdict, nist=None, answered=True):

@@ -95,7 +95,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -195,7 +195,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -295,7 +295,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 2,
@@ -395,7 +395,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -495,7 +495,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 2,
@@ -595,7 +595,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 3,
@@ -699,7 +699,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -803,7 +803,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -907,7 +907,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -1007,7 +1007,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -1107,7 +1107,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -1209,7 +1209,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -1311,7 +1311,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -1411,7 +1411,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -1511,7 +1511,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -1611,7 +1611,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -1711,7 +1711,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -1811,7 +1811,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -1911,7 +1911,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -2011,7 +2011,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -2111,7 +2111,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -2211,7 +2211,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 2,
@@ -2311,7 +2311,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -2411,7 +2411,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -2511,7 +2511,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -2611,7 +2611,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -2711,7 +2711,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -2811,7 +2811,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 1,
@@ -2911,7 +2911,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -3011,7 +3011,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -3111,7 +3111,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -3211,7 +3211,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -3311,7 +3311,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -3411,7 +3411,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -3511,7 +3511,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -3611,7 +3611,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -3711,7 +3711,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -3811,7 +3811,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "undecided",
    "weakening": {
     "deny": 0,
@@ -3911,7 +3911,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -4011,7 +4011,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -4111,7 +4111,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -4211,7 +4211,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -4311,7 +4311,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -4411,7 +4411,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -4511,7 +4511,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,
@@ -4611,7 +4611,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "pass",
    "weakening": {
     "deny": 0,
@@ -4711,7 +4711,7 @@
      "weak_pqc": 0
     }
    },
-   "ruleset_version": "15",
+   "ruleset_version": "16",
    "verdict": "fail",
    "weakening": {
     "deny": 0,

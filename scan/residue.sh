@@ -198,6 +198,15 @@ function ftype(b, f) {
   if (b ~ /^(README|CHANGES|CHANGELOG|ChangeLog|NEWS|HISTORY|AUTHORS|CREDITS|LICENSE|LICENCE|COPYING|OVERVIEW|PROTOCOL)$/ && f !~ /^#!/) return "doc"
   return "code"
 }
+# The status of rule r on a line whose code is c, or "". One call per reading of the comments: neither sees what the other calls code.
+function judged(r, c,   wr) {
+  if (c !~ RE[r]) return ""
+  wr = (c ~ WRITEOPS)
+  if (COMPOSITE != "" && ID[r] != "G-WEAK-PQC" && ID[r] != "G-AES128" && c ~ COMPOSITE) return "ALLOW"   # 복합 서명(X26)
+  if ((ISLEG || c ~ ALLOWLINE) && c !~ ALLOWWR && ID[r] != "G-WEAK-PQC") return "ALLOW"   # names below category 3 are never allowed
+  if (!wr && ALW[r] != "" && c ~ ALW[r]) return "ALLOW"   # 같은 줄 ML-KEM 도 코드에서만(주석 속 이름은 아님, X58)
+  return "LEFT"
+}
 function splitc(s,   i, n, c, two, code, com, instr, q) {
   code = ""; com = ""; instr = 0; n = length(s); i = 1
   while (i <= n) {
@@ -251,6 +260,11 @@ BEGIN {
   if (NL != NLIST) { print "residue: the file list was lost (" NL " of " NLIST ")" > "/dev/stderr"; LOST = 1; exit 2 }
   # 파일 목록은 임시 파일로 받는다(인자 한도, 교차 리뷰 X08)
   close(RES_LIST)
+  # prove.py reads comments the way each language does (pqlite/ccomments.py) and lists the lines splitc() below gets wrong. Without the list, run alone, they stay comments.
+  if (ENVIRON["RES_CODE"] != "") {
+    while ((got = (getline f < ENVIRON["RES_CODE"])) > 0) { if ((getline g < ENVIRON["RES_CODE"]) > 0) NOTCOM[f] = g }
+    if (got < 0) { print "residue: cannot read the list of code lines" > "/dev/stderr"; LOST = 1; exit 2 }
+  }
   ROOT = ENVIRON["RES_ROOT"]; ALLOWLINE = ENVIRON["RES_ALLOWLINE"]; COMPOSITE = ENVIRON["RES_COMPOSITE"]; WRITEOPS = ENVIRON["RES_WRITEOPS"]; ALLOWWR = ENVIRON["RES_ALLOW_WRITEOPS"]; TESTRE = ENVIRON["RES_TESTRE"]; MAINRE = ENVIRON["RES_MAINRE"]; MAXD = 100000
   n = split(ENVIRON["RES_RULES"], LN, "\n"); NRULE = 0
   for (i = 1; i <= n; i++) {
@@ -275,19 +289,18 @@ FNR == 1 {
   else if (TYP == "sql") { if (substr(trim(s), 1, 2) == "--") { CODE = ""; COM = s } else { CODE = s; COM = "" } }
   else if (TYP == "doc") { CODE = ""; COM = s }
   else { CODE = s; COM = "" }
+  # Each reading judges the line by itself and the stricter status stays, so a mistake in the list can block more, never less.
+  MORE = ((FNR " " REL) in NOTCOM) ? NOTCOM[FNR " " REL] : ""
   for (r = 1; r <= NRULE; r++) {
     k = KIND[r]
     if (k == "SITE" && BASE != FG[r]) continue
     if (k == "LWRITE" && !ISLEG) continue
     if (k == "EXPECT") { if (!ISTEST && CODE ~ RE[r]) add(r, "P", FNR, s); continue }
-    if (CODE ~ RE[r]) {
+    ST = judged(r, CODE); if (MORE != "" && (st = judged(r, MORE)) != "" && ST != "LEFT") ST = st
+    if (ST != "") {
       if (ISTEST) { add(r, "TEST", FNR, s); continue }
       if (k == "LWRITE") { add(r, "LEFT", FNR, s); continue }
-      wr = (CODE ~ WRITEOPS)
-      if (COMPOSITE != "" && ID[r] != "G-WEAK-PQC" && ID[r] != "G-AES128" && CODE ~ COMPOSITE) add(r, "ALLOW", FNR, s)   # 복합 서명(X26)
-      else if ((ISLEG || CODE ~ ALLOWLINE) && CODE !~ ALLOWWR && ID[r] != "G-WEAK-PQC") add(r, "ALLOW", FNR, s)   # names below category 3 are never allowed
-      else if (!wr && ALW[r] != "" && CODE ~ ALW[r]) add(r, "ALLOW", FNR, s)   # 같은 줄 ML-KEM 도 코드에서만(주석 속 이름은 아님, X58)
-      else add(r, "LEFT", FNR, s)
+      add(r, ST, FNR, s)
     } else if (COM != "" && COM ~ RE[r]) add(r, "COMMENT", FNR, s)
   }
 }

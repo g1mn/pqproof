@@ -318,7 +318,7 @@ def write_tree(root, files):
 
 
 def residue(root):
-    code, out = prove.run_residue(prove.GENERIC_RESIDUE, root)
+    code, out = prove.run_residue(prove.GENERIC_RESIDUE, root, code=prove.more_code(root, rc.tree_files(root)))
     parsed = rules.parse_residue(out)
     if parsed is None:
         raise AssertionError(f"residue.sh gave no SUMMARY (exit {code}):\n{out[-2000:]}")
@@ -724,13 +724,14 @@ class KnownGapsOutsideResidue(unittest.TestCase):
     def test_weak_pqc_from_cbom_scan_blocks_and_is_never_allowed(self):
         tmp = tempfile.mkdtemp(prefix="pqproof-x07-")
         try:
-            write_tree(tmp, {"web/kem.js": "const legacyKem = crypto.generateKeyPairSync('ml-kem-512');"})
+            write_tree(tmp, {"web/kem.js": "const legacyKem = crypto.generateKeyPairSync('ml-kem-512');\n// ml-kem-512\n"})
             row = {"위치": "web/kem.js:1", "양자 위협": rules.CBOM_WEAK_PQC, "알고리즘·키 길이": "ml-kem-512", "용도": "키교환",
                    "근거·비고": "`const legacyKem = crypto.generateKeyPairSync('ml-kem-512');`"}
             items, counts, _ = rules.merge_cbom([row], [], rules.Lines(tmp), False)
             self.assertEqual((items[0]["status"], counts["block"]), ("block", 1))
-            items, _, _ = rules.merge_cbom([dict(row, **{"근거·비고": "주석 · `// ml-kem-512`"})], [], rules.Lines(tmp), False)
-            self.assertEqual(items[0]["status"], "comment")
+            for loc, want in (("web/kem.js:2", "comment"), ("web/kem.js:1", "block")):  # the flag counts only where the line holds no code
+                items, _, _ = rules.merge_cbom([dict(row, **{"위치": loc, "근거·비고": "주석 · `// ml-kem-512`"})], [], rules.Lines(tmp), False)
+                self.assertEqual(items[0]["status"], want, loc)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -756,14 +757,15 @@ class KnownGapsOutsideResidue(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="pqproof-x06-")
         try:
             line = "const kp = crypto.generateKeyPairSync('ed25519'); // 운영·테스트 서버 공통 키 형식"
-            write_tree(tmp, {"web/keys.js": line})
+            write_tree(tmp, {"web/keys.js": f"{line}\n// {line}\n"})
             row = {"위치": "web/keys.js:1", "양자 위협": "쇼어로 깨짐", "알고리즘·키 길이": "Ed25519", "용도": "서명"}
             items, _, _ = rules.merge_cbom([dict(row, **{"근거·비고": f"`{line}`"})], [], rules.Lines(tmp), False)
             self.assertEqual(items[0]["status"], "block")
-            for flag in ("주석", "테스트·예제", "주석 · 테스트·예제"):
-                with self.subTest(flag=flag):
-                    items, counts, _ = rules.merge_cbom([dict(row, **{"근거·비고": f"{flag} · `{line}`"})], [], rules.Lines(tmp), False)
-                    self.assertEqual(items[0]["status"], "comment")
+            for flag, no, want in (("주석", 2, "comment"), ("주석", 1, "block"), ("테스트·예제", 1, "comment"), ("테스트·예제", 2, "comment"),
+                                   ("주석 · 테스트·예제", 1, "comment"), ("주석 · 테스트·예제", 2, "comment")):
+                with self.subTest(flag=flag, line=no):
+                    items, counts, _ = rules.merge_cbom([dict(row, **{"위치": f"web/keys.js:{no}", "근거·비고": f"{flag} · `{line}`"})], [], rules.Lines(tmp), False)
+                    self.assertEqual(items[0]["status"], want)
                     self.assertEqual(counts["tests"], int("테스트" in flag))
             self.assertEqual(rules.cbom_flags("라이브러리 기본값 · 테스트·예제"), set())  # a flag counts only at the start of the note
         finally:
@@ -904,7 +906,7 @@ class Bypasses(unittest.TestCase):
                 f.write("plain\n")
         write_tree(root, {"K.java": 'KeyFactory kf = KeyFactory.getInstance("RSA");'})
         self.assertGreater(n * each, limit)
-        code, out = prove.run_residue(prove.GENERIC_RESIDUE, root)
+        code, out = prove.run_residue(prove.GENERIC_RESIDUE, root, code=prove.more_code(root, rc.tree_files(root)))
         parsed = rules.parse_residue(out)
         self.assertIsNotNone(parsed, out[-800:])
         self.assertIn(f"INFO 검사 파일 {n + 1}개", out)
