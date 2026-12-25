@@ -1,7 +1,7 @@
 #!/bin/bash
 # Read-only. Key, DB and secret-like files are counted by name only: never read their contents.
 # Exit: 0 = CLEAN, 1 = RESIDUE, 2 = usage error. Must stay compatible with bash 3.2 and BWK awk.
-ROOT=${1:?사용법: bash residue.sh <폴더>}
+GIVEN=${1:?사용법: bash residue.sh <폴더>}; ROOT=$GIVEN
 ROOT=${ROOT%/}
 [ -d "$ROOT" ] || { echo "폴더 없음: $ROOT" >&2; exit 2; }
 case "$ROOT" in /*) ;; *) ROOT=$(cd "$ROOT" && pwd) ;; esac  # absolute, so awk cannot read a file name as a var=value assignment
@@ -66,6 +66,19 @@ skip_out() {
   LC_ALL=C awk -v L="$1" 'BEGIN { while ((getline l < L) > 0) if (l != "") p[++n] = l "/"; close(L) }
     { for (i = 1; i <= n; i++) if (index($0, p[i]) == 1) next; print }'
 }
+odd_names() {
+  # The scanners read names line by line, cut them at tabs and \034, and a name is input nobody trusts: one with such a character
+  # can hide a file, fill the cells of a row or stand where a line number belongs. pqlite/rules.py cuts residue rows at ':12: ', so a name
+  # with that in it would pass its lines off as another file's. $1 is the root as given: $(pwd) drops line breaks at the end.
+  local c=$'\t\n\034' r o
+  r=$(cd "$1" 2>/dev/null && pwd && echo .); r=${r%$'\n.'}
+  case "$r" in *["$c"]*) ;; *) r=$(cd "$1" 2>/dev/null && pwd -P && echo .); r=${r%$'\n.'};; esac  # the folder a link leads to
+  # shellcheck disable=SC2086
+  case "$r" in *["$c"]*) o=$(printf '%s' "$r" | LC_ALL=C tr '\001-\037\177' '[?*]');;
+    *) o=$(LC_ALL=C find "$1/" -mindepth 1 -type d \( $SK_PRUNEX \) -prune -o \( -name "*[$c]*" -o -name "*:[0-9]*: *" \) -print0 2>/dev/null | LC_ALL=C tr '\000\n' '\n\001' |
+      LC_ALL=C awk '{n = $0; sub(/.*\//, "", n)} n ~ /[\001\t\034]/ || n ~ /:[0-9]+: /' | LC_ALL=C tr '\001-\011\013-\037\177' '[?*]');; esac
+  [ -z "$o" ] || { printf 'a name in the tree has a tab, a line break, \\034 or a number between two colons and a space: %s\nscan stopped, rename it and run again\n' "${o%%$'\n'*}" >&2; return 1; }
+}
 # --- skip-dirs end
 
 IFS= read -r -d '' RES_RULES <<'RULES'
@@ -101,8 +114,8 @@ export RES_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKe
 export RES_ALLOW_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair|\.sign[[:space:]]*\(|(^|[^A-Za-z0-9_])Sign(PKCS1v15|PSS|ASN1)?[[:space:]]*\(|\.encrypt[[:space:]]*\(|(^|[^A-Za-z0-9_])Encrypt(OAEP|PKCS1v15)[[:space:]]*\(|generate_private_key|(^|[^A-Za-z0-9_])GenerateKey[[:space:]]*\(|\.generate[[:space:]]*\(|createSign[[:space:]]*\(|publicEncrypt[[:space:]]*\(|generateKeyPair(Sync)?[[:space:]]*\(|(^|[^A-Za-z0-9_])jwt\.encode[[:space:]]*\(|\.SignedString[[:space:]]*\(|\.signWith[[:space:]]*\(|(^|[^A-Za-z0-9_])CreateCertificate[[:space:]]*\(|(^|[^A-Za-z0-9_])(createRandom|fromPhrase|fromMnemonic|fromEncryptedJson(Sync)?|privateKeyToAccount|mnemonicToAccount|hdKeyToAccount|generatePrivateKey|makeRandom|fromWIF|fromSecretKey|fromSeed|signTransaction|sign_transaction|signMessage|sign_message|signTypedData|sign_typed_data|from_key)[[:space:]]*\(|[Aa]ccounts?\.create[[:space:]]*\(|coincurve\.PrivateKey[[:space:]]*\(|new[[:space:]]+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)[[:space:]]*\(|(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)[[:space:]]*\(|Keypair\.random[[:space:]]*\(|accounts\.wallet\.(create|add)[[:space:]]*\(|\.eth\.account\.decrypt[[:space:]]*\('
 
 skip_load || exit 2
+skip_names "$ROOT"; odd_names "$GIVEN" || exit 2
 skip_dirs "$ROOT" > "$TMPD/skip" || exit 2
-skip_names "$ROOT"
 find_files() {
   # SK_PRUNEX is a '-name x -o ...' list that must split (names hold no spaces or globs)
   # shellcheck disable=SC2086
@@ -121,7 +134,7 @@ done < <(find_files)
 
 echo "== residue $ROOT  ($(date '+%F %T %Z'))"
 echo "INFO 검사 파일 ${#FILES[@]}개 · 건너뛴 키·DB·비밀 모양 파일 ${SKIP}개(내용 미열람)${SKIPN:+:$SKIPN}"
-LC=$(grep -rnE '[Ll]egacy[A-Z][A-Za-z]*\(' "$ROOT/src" 2>/dev/null | grep -v '^Binary' | sed "s#^$ROOT/##" | head -20)
+LC=$(grep -rnE '[Ll]egacy[A-Z][A-Za-z]*\(' "$ROOT/src" 2>/dev/null | grep -v '^Binary' | R="$ROOT/" awk 'index($0, ENVIRON["R"]) == 1 { $0 = substr($0, length(ENVIRON["R"]) + 1) } { print }' | head -20)
 if [ -n "$LC" ]; then echo "INFO 레거시 호출처(쓰기 경로에서 부르면 안 됨, 사람이 확인):"; echo "$LC" | sed 's/^/      /'; else echo "INFO 레거시 호출처 없음"; fi
 [ ${#FILES[@]} -gt 0 ] || { echo "검사할 파일 없음"; exit 2; }
 printf '%s\n' "${FILES[@]}" > "$TMPD/files" || exit 2

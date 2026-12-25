@@ -343,9 +343,8 @@ class ResidueRules(unittest.TestCase):
         write_tree(er, EXPECT_TREE)
         cls.expect, _ = residue(er)
         g = os.path.join(cls.tmp, "g")
-        write_tree(g, {"L5.java": 'String a = "ML-KEM-1024";\nString b = "ML-DSA-87";\n',
-                       "c/a\nb.java": 'KeyFactory kf = KeyFactory.getInstance("RSA");\n'})
-        cls.gaps, cls.gaps_out = residue(g)
+        write_tree(g, {"L5.java": 'String a = "ML-KEM-1024";\nString b = "ML-DSA-87";\n'})
+        cls.gaps, _ = residue(g)
 
     @classmethod
     def tearDownClass(cls):
@@ -423,10 +422,13 @@ class ResidueRules(unittest.TestCase):
         self.assertEqual(self.gaps["expect"], {"E-MLKEM768": 0, "E-MLKEM1024": 1, "E-MLDSA65": 0, "E-MLDSA87": 1, "E-SLHDSA": 0,
                                                "E-KPQC-KEM": 0, "E-KPQC-SIG": 0, "E-FNDSA1024": 0, "E-HBS": 0})
 
-    def test_x21_residue_alone_misses_a_newline_name_so_prove_refuses_it(self):
-        # residue.sh reads the file list line by line, hence the miss.
-        self.assertIn("INFO 검사 파일 1개", self.gaps_out)
-        g = os.path.join(self.tmp, "g")
+    def test_x21_residue_alone_stops_at_a_newline_name_and_prove_refuses_it(self):
+        g = os.path.join(self.tmp, "n")
+        write_tree(g, {"a.java": "int a;\n", "c/a\nb.java": 'KeyFactory kf = KeyFactory.getInstance("RSA");\n'})
+        r = subprocess.run(["bash", str(PROOF / "scan" / "residue.sh"), g], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout[-800:])
+        self.assertIn("a name in the tree has", r.stderr)
+        self.assertNotIn("SUMMARY", r.stdout)
         with self.assertRaisesRegex(prove.UsageError, "제어 문자"):
             prove.prepare_input(g, os.path.join(self.tmp, "x21-out"), "fixed")
 

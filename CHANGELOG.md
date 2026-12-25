@@ -10,9 +10,32 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
-## [Unreleased]
+## [0.16.0] - 2026-12-25
 
-**Verdict impact (판정 영향): none.** Only descriptions change.
+Tool 0.16.0 (a security fix that can move a verdict, so MINOR), ruleset 15, evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged).
+
+**Verdict impact (판정 영향): yes, only for the trees and machines in this table.** Everything else gets the same rows, counts and verdict as with 0.15.0.
+
+| Tree | 0.15.0 | 0.16.0 |
+|---|---|---|
+| A path with a `:` in it, such as `v1:prod/wallet.js` | wallet and chain code (`ethers`, `viem`, `web3.js`, Solana, `eth_account`, `k256`, `go-ethereum/crypto`) in that file was not found, a TLS setting in it could be a row to check and not a blocking location, and table rows for the file carried a cut path | the file is read like any other, and rows carry the full path and the line number. An allowlist entry that names the cut path needs an update |
+| A name with a tab, a line break or `\034` in it, inside an output folder such as `build`, or inside a skipped folder such as `node_modules` when `src/main` has a folder of that name too | read, and it could hide other lines | undecided (exit 3). The `run.log` under `artifacts/` names the file: rename it and run again. Outside an output folder such a name was refused before, and still is |
+| A tree whose own path has a tab, a line break or `\034` in it | read like any other | undecided (exit 3): move or rename the folder |
+| A name with a number between two colons and then a space in it | its lines could be counted for another file | undecided (exit 3): rename it |
+| A code line with a carriage return in the middle, followed by text that looks like a result row | the row could be read as a result | read as part of the line |
+| A setting with a tab between two values, such as a cipher or key-exchange list | the row could be counted as a note and not as a blocking location | the same row as with a space |
+| A key store entry with an empty name | the cells of its row were shifted, so the algorithm could be read wrong | read like any other entry |
+| `HostKey` or a certificate directive with `..` in its path | the file was read even when it was outside the tree, or the line gave no row | the file is not opened, and the line is a row to check |
+| Any tree, on a machine whose `grep` has no `--null`, `--include` or `--exclude-dir` (BusyBox) | the scan could find nothing and still finish | undecided, and the message says to install GNU or BSD grep |
+
+### Security
+
+- A file name, a folder name or the path of a scanned tree could make the shell scanners run a command or write a file, with the rights of the person or CI job that runs PQ-Proof. **All releases before 0.16.0 are affected. Upgrade if you check trees that someone else can change**, such as pull requests from forks, vendor drops or downloaded archives. A name could be read as a command. Now names are data only.
+- A `HostKey` line with `..` in its path could make PQ-Proof read the key type of a file outside the tree. Such a file is no longer opened.
+
+### Fixed
+
+- The other rows of the table above: a tab between values, an empty key store entry name, `..` in a certificate path, and a `grep` without the options the scan needs, a number between two colons in a name, and a carriage return inside a line.
 
 ### Changed
 
