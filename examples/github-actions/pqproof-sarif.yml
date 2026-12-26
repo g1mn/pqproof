@@ -49,7 +49,7 @@ jobs:
 
       - name: PQ-Proof
         id: pqproof
-        uses: g1mn/pqproof@a502eba27d0661b8dd1a42966c2bc4450ba789c3  # v0.16.0
+        uses: g1mn/pqproof@e8add893645c5bd73e9a411629d532f79b613423  # v0.17.0
         with:
           original: ${{ runner.temp }}/original
           converted: .
