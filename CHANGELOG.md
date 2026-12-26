@@ -10,6 +10,35 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [0.17.0] - 2026-12-26
+
+Tool 0.17.0 (a security fix that can move a verdict and a new setting, so MINOR), ruleset 16, evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged).
+
+**Verdict impact (판정 영향): yes, only for trees with a file in this table.** Everything else gets the same rows, counts and verdict as with 0.16.0. Each line is judged once by the way 0.16.0 read comments and once by the new way, and the stricter answer stays. So the new reading can add blocks, and it cannot remove one or fill `EXPECT`. All checks are also made from the comments of 0.16.0 alone, and where one of them is stricter, `a-input` takes its status and says so. An allowlist entry therefore counts as used only when it covers a line that was code for 0.16.0 too.
+
+| Tree | 0.16.0 | 0.17.0 |
+|---|---|---|
+| A source or config file outside the test paths in which its language ends a line, a comment or a string where this tool does not: a carriage return without a line feed (every file type whose comments the tool leaves out, except languages that end a line only at a line feed: Go, Rust, Ruby, R, shell, TOML, HCL, CSS, `.conf`; XML, HTML, Dockerfiles and Makefiles are not looked at), U+2028 or U+2029 (JavaScript, TypeScript, C#, YAML, Solidity), U+0085 (C#, YAML), a vertical tab or form feed (Solidity), a line end, quote, `*`, `/` or backslash written as a Unicode escape (Java, Scala, Groovy, Jenkinsfile), a comment end split by a line continuation, or the trigraph `??/` (C, C++, Objective-C), or an encoding declaration such as `utf-7` or `shift_jis` (Python) | code after a comment could be read as part of the comment, and the run could pass | `a-input` is undecided (exit 3) and names the file. Write line ends as LF, the escape as the character and the file as UTF-8, then run again |
+| A source or config file outside the test paths with a NUL byte in it, UTF-16 text included, next to files that can be read | the file was left out without a word, and the run could pass | `a-input` is undecided (exit 3) and names the file. Save it as UTF-8, or move it out of the tree when it is not source |
+| A C-like source file with `/*` or `//` inside a regular expression (`/[/*]/`) or inside a string that spans lines (`include conf.d/*.conf;`), or with code after a one-line comment that ends at `?>` (PHP) | the text up to the next `*/`, or to the end of the file, could be counted as a comment, and names in it did not block | code in these places can now count as code, so new rows can block. Where the tool sees that a slash or a backtick can be read two ways and the comments after it depend on it, nothing in the file counts as a comment in this reading, so a name in a real comment can block too |
+| A Python file with a string over several lines that ends in `"""` or `'''` at the start of a line, or with `#` inside such a string | all code after it, up to the next such quotes or the end of the file, was counted as a docstring, and no name in it blocked (from 0.2.0) | the code after such a string can now count as code, so new rows can block |
+| A line that starts with a comment mark and has code on it (`/* x */ f();`, or `*p = f();` in C) | the whole line counted as a comment | the code on the line can now count as code, so the row can block |
+
+### Security
+
+- The rows above: a tree that still uses classical public-key code could get a pass. **All releases before 0.17.0 are affected.** Upgrade if you check trees that someone else can change, if you have JavaScript with regular expressions, Python with strings over several lines, C or Go code that writes through a pointer, or source files saved as UTF-16. Comments are still found by patterns, not by a full parser for each language, so a pass is a help for a review and not a proof.
+
+### Added
+
+- `SCAN_TIMEOUT` sets the time limit of both scanners in seconds. Without it the limits stay 900 seconds for `cbom-scan.sh` and 600 for `residue.sh`.
+
+### Fixed
+
+- When a scanner reaches its time limit, the check line and the next steps say so and name `SCAN_TIMEOUT`. Before, they said only that the scan had failed. Such a check was undecided already.
+- The programs a scanner started now end with it, and its temporary folder is removed. Before, `awk` or `grep` could keep running after the time limit or Ctrl-C.
+- `DESIGN.md` lists the file types the scanners read. A pass speaks only for those files.
+- `--inventory` names files it could not read right and scanners that reached their time limit.
+
 ## [0.16.0] - 2026-12-25
 
 Tool 0.16.0 (a security fix that can move a verdict, so MINOR), ruleset 15, evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged).

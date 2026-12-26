@@ -67,7 +67,7 @@ class UsageError(Exception):
 SETTINGS = ("OUT", "TLS_TARGETS", "TLS_TARGETS_ORIG", "TLS_VIA", "CLASSIC", "EXPECT", "SCOPE", "RESIDUE", "EXTRA_EV", "OPENSSL",
             "CBOM_SCAN", "ALLOW", "EXCLUDE", "RECON", "EV_NAME", "REQUIRE_REVIEW", "PROBE_BIN_DIR", "PROFILE", "FAIL_ON_REVIEW",
             "EXPECT_FROM", "REVIEW_MAX_AGE_DAYS", "MAX_FILE_MIB", "REQUIRE_RESOLVED", "PQ_VERIFY", "PQ_VERIFY_TIMEOUT", "PQPROOF_LANG",
-            "SYSTEMS")
+            "SYSTEMS", "SCAN_TIMEOUT")
 EXIT_TOOL_ERROR = 4
 EXIT_REVIEW = 5
 OTHER_ENV = ("PYTHON", "STRICT", "SELFTEST_DIR", "KEEP", "ORDERS_EDGE", "TEST_PATHS", "SARIF_SCHEMA", "PQPROOF_HOME",
@@ -197,6 +197,7 @@ class Params:
             raise UsageError(f"EXPECT_FROM은 names 또는 api: {self.expect_from!r}")
         self.review_max_age_days = number(env, "REVIEW_MAX_AGE_DAYS", None, 1, 36500)
         self.max_file_bytes = number(env, "MAX_FILE_MIB", 1, 1, 64) << 20
+        self.scan_timeout = number(env, "SCAN_TIMEOUT", None, 1, 86400)
         self.pq_verify = (env.get("PQ_VERIFY") or "").strip() or None
         self.pq_verify_timeout = number(env, "PQ_VERIFY_TIMEOUT", 1800, 1, 86400)
         if self.ev and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", self.ev):
@@ -414,7 +415,8 @@ def prepare_input(path, out, side, skip_rules=None, max_bytes=rules.MAX_TEXT):
             "skipped": sorted({r.rsplit("/", 1)[-1] for r, k in skips if k == "any"} | quiet_any) + shown[:MAX_SKIPPED]
             + ([f"외 {len(shown) - MAX_SKIPPED}곳"] if len(shown) > MAX_SKIPPED else []),
             "oversize": big[:MAX_SKIPPED] + ([f"외 {len(big) - MAX_SKIPPED}개"] if len(big) > MAX_SKIPPED else [])}
-    return info, root, files, {"links": links, "skipped_output": skip_out, "oversize": big}
+    ends = [(r, w) for r, d, _ in files if not d.startswith("symlink:") and not scanmod.is_test(r) for w in [rules.odd_line_end(root, r)] if w]
+    return info, root, files, {"links": links, "skipped_output": skip_out, "oversize": big, "line_ends": ends}
 
 
 def changed_files(o_files, f_files):
@@ -423,7 +425,51 @@ def changed_files(o_files, f_files):
     return (sorted(set(f) - set(o)), sorted(set(o) - set(f)), sorted(k for k in set(o) & set(f) if o[k] != f[k]))
 
 
-def run_cbom_scan(script, root, outdir, openssl, cache=None, tree=None, test_paths=None, skip_dirs=None):
+def _stopped(sig, _frame):
+    raise SystemExit(128 + sig)
+
+
+def run_scanner(script, root, env, timeout):
+    """bash <script> <root> in a process group of its own, so that the grep and awk it started end with it: past the time limit, on Ctrl-C, and on
+    SIGTERM or SIGHUP, which a CI job or a closed terminal sends to this process's group only."""
+    import threading
+    old = {}
+    if threading.current_thread() is threading.main_thread():
+        for sig in (signal.SIGTERM, getattr(signal, "SIGHUP", signal.SIGTERM)):
+            if signal.getsignal(sig) is signal.SIG_DFL:
+                old[sig] = signal.signal(sig, _stopped)
+    p = None
+    try:
+        p = subprocess.Popen(["bash", script, root], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             start_new_session=os.name != "nt")
+        out, err = p.communicate(timeout=timeout)
+    except BaseException:
+        if p:
+            if os.name != "nt":
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)  # its EXIT trap removes its temporary folder, which can hold a key from a source string
+                    p.communicate(timeout=2)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            _kill_group(p)
+            try:
+                p.communicate(timeout=10)  # a child that left the group can hold the pipes open
+            except subprocess.TimeoutExpired:
+                pass
+        raise
+    finally:
+        for sig, handler in old.items():
+            signal.signal(sig, handler)
+    return p.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+
+
+def timed_out(script, text):
+    """What the check line says when text is the log of a scanner that was stopped at its time limit, else ''."""
+    m = re.match(r"timeout after (\d+)s", text)
+    return f"시간 초과: {os.path.basename(script)} 가 {m[1]}초를 넘겨 멈춤(SCAN_TIMEOUT 으로 제한 시간을 늘린다)" if m else ""
+
+
+def run_cbom_scan(script, root, outdir, openssl, cache=None, tree=None, test_paths=None, skip_dirs=None, timeout=None):
     """cbom-scan.sh를 돌려 (ok, csv 경로, 행 목록). cache는 셀프 시험에서 같은 트리를 두 번 안 재려고 쓴다.
     test_paths·skip_dirs: 시험 경로 목록·건너뛰는 폴더 목록 파일(증적에 남긴 사본). residue.sh 와 같은 파일을 준다.
     HOST_FILES(트리 밖 인증서·호스트 키를 읽는 단독 실행용 설정)는 넘기지 않는다: 판정은 머신과 상관없이 같아야 한다(교차 리뷰 X05)."""
@@ -441,11 +487,10 @@ def run_cbom_scan(script, root, outdir, openssl, cache=None, tree=None, test_pat
         if openssl:
             env["OPENSSL"] = openssl
         try:
-            r = subprocess.run(["bash", script, root], env=env, capture_output=True, text=True, errors="replace", timeout=900,
-                               stdin=subprocess.DEVNULL)
-            log = f"$ bash {script} {root}\n# exit={r.returncode}\n{r.stdout}\n{r.stderr}"
+            code, stdout, stderr = run_scanner(script, root, env, timeout or 900)
+            log = f"$ bash {script} {root}\n# exit={code}\n{stdout}\n{stderr}"
         except subprocess.TimeoutExpired:
-            log = "timeout after 900s"
+            log = f"timeout after {timeout or 900}s"
         with open(os.path.join(outdir, "run.log"), "x", encoding="utf-8") as f:
             f.write(log)
         if cache is not None:
@@ -517,18 +562,52 @@ def write_cdx(art, path, items, meta):
     return art.add_json(path, cdx.build([dict(i, note=redact(i["note"])[0]) for i in items], meta))
 
 
-def run_residue(script, root, test_paths=None, skip_dirs=None):
-    try:
-        env = dict(os.environ)
-        if test_paths:
-            env["TEST_PATHS"] = test_paths
-        if skip_dirs:
-            env["SKIP_DIRS"] = skip_dirs
-        r = subprocess.run(["bash", script, root], capture_output=True, timeout=600, stdin=subprocess.DEVNULL, env=env)
-        out = (r.stdout + r.stderr).decode("utf-8", "replace")  # not text=True: it turns a carriage return in a scanned line into a new line
-        return r.returncode, f"$ bash {script} {root}\n{out}\n# exit={r.returncode}\n"
-    except subprocess.TimeoutExpired:
-        return None, "timeout after 600s\n"
+def run_residue(script, root, test_paths=None, skip_dirs=None, timeout=None, code=b""):
+    """code: rules.not_comments(), the lines the script by itself would take for comments. Without it the script judges as in 0.16.0."""
+    env = dict(os.environ)
+    if test_paths:
+        env["TEST_PATHS"] = test_paths
+    if skip_dirs:
+        env["SKIP_DIRS"] = skip_dirs
+    with tempfile.NamedTemporaryFile(prefix="pqproof-", suffix=".txt") as lines:  # source lines, secrets included: never part of the evidence
+        lines.write(code)
+        lines.flush()
+        env["RES_CODE"] = lines.name
+        try:
+            rcode, stdout, stderr = run_scanner(script, root, env, timeout or 600)
+        except subprocess.TimeoutExpired:
+            return None, f"timeout after {timeout or 600}s\n"
+    return rcode, f"$ bash {script} {root}\n{stdout}{stderr}\n# exit={rcode}\n"
+
+
+def more_code(root, files, excluded=()):
+    out = set(excluded)
+    return rules.not_comments(root, [r for r, d, _ in files if r not in out and not d.startswith("symlink:")])
+
+
+def java_side(parsed, lines, allow, more=None):
+    """The residue counts judge() reads. lines, allow: the converted tree's, None for the original."""
+    if parsed is None:
+        return None
+    return {"families": parsed["families"], "expect": parsed["expect"], "weak_pqc": parsed["weak_pqc"], "legacy_write": parsed["legacy_write"],
+            "sites_left": parsed["sites_left"], "verdict": parsed["verdict"], "tests": parsed["tests"], **(more or {}),
+            **({"listed": reclass_residue(parsed, lines, allow)} if lines else {})}
+
+
+def classical_places(items, parsed, lines):
+    """Where one tree still has classical cryptography, whatever covers it: `path:line` of its CBOM rows and residue lines."""
+    locs = {it["loc"] for it in items if it["status"] == "block" or (it["status"] == "allow" and it["reason"] in LEGACY_REASONS)}
+    for rid, rule in ((parsed or {}).get("rules") or {}).items():
+        if rule["kind"] == "SITE" or (rule["kind"] == "GEN" and rid in FAMILIES):
+            locs |= {f"{x['path']}:{x['line']}" for x in rule["lines"] if x["type"] == "LEFT"
+                     and not hybrid_ok(lines, x["path"], x["line"], lines.get(x["path"], x["line"]) or x["text"])}
+    return sorted(locs, key=al._loc_key)
+
+
+def cbom_side(ok, items, counts, nloc, more=None):
+    return {"rows": len(items), "locations": nloc, "blocking": counts["block"], "allowed": counts["allow"], "review": counts["review"],
+            "comment_or_test": counts["comment"], "tests": counts["tests"], "check": counts["check"], "info": counts["info"],
+            "out_of_scope": counts["scope"], "unresolved": counts["unresolved"], "cbom_scan_ok": ok, **(more or {})}
 
 
 def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
@@ -1017,6 +1096,8 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         ex_notes.append(f"코드·설정 파일 {len(kept)}개는 제외 글롭에 걸려도 검사한다: " + ", ".join(kept[:6]) + (" 외" if len(kept) > 6 else ""))
     ex_o = sorted(x[0] for x in files_o if excluded(x[0]))
     ex_f = sorted(x[0] for x in files_f if excluded(x[0]))
+    for extra, ex in ((extra_o, set(ex_o)), (extra_f, set(ex_f))):
+        extra["line_ends"] = [x for x in extra["line_ends"] if x[0] not in ex]
     tree_so, tree_sf = in_o["tree_sha256"], in_f["tree_sha256"]
     root_so, root_sf = root_o, root_f
     if ex_o:
@@ -1028,8 +1109,9 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         if not n:
             raise UsageError(f"EXCLUDE·recon 데이터 폴더를 빼니 고친 판에 남는 파일이 0개다: {excl.patterns}")
     fixed_all = [x[0] for x in files_f if not x[1].startswith("symlink:")]
-    allow = al.AllowList.load(allow_path, fixed_all, lambda rel: text_lines(root_f, rel), app_roots, frozenset(ex_f), as_of,
-                              params.review_max_age_days)
+    # Two of the same list: an entry is used or not by each reading of the comments for itself.
+    allow, allow_was = (al.AllowList.load(allow_path, fixed_all, lambda rel: text_lines(root_f, rel), app_roots, frozenset(ex_f), as_of,
+                                          params.review_max_age_days) for _ in range(2))
     # Resolve the same list against the original too (not for the verdict): an entry unused in the fixed tree may cover classical lines there.
     orig_all = [x[0] for x in files_o if not x[1].startswith("symlink:")]
     allow_o = (al.AllowList.load(allow_path, orig_all, lambda rel: text_lines(root_o, rel), app_roots, frozenset(ex_o), as_of,
@@ -1046,7 +1128,8 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     tp_file = os.path.join(out, *tp_art.split("/"))
     sd_art, sd_sha = art.add("artifacts/skip-dirs", slurp(skipdirs.SKIP_FILE))
     sd_file = os.path.join(out, *sd_art.split("/"))
-    scan_o, scan_f = scanmod.scan(root_so), scanmod.scan(root_sf)
+    was = {"orig": scanmod.scan_read(root_so, "simple"), "fixed": scanmod.scan_read(root_sf, "simple")}
+    scan_o, scan_f = scanmod.scan(root_so, was["orig"]), scanmod.scan(root_sf, was["fixed"])
     art.add_json("artifacts/scan-orig.json", [r.to_json() for r in scan_o])
     art.add_json("artifacts/scan-fixed.json", [r.to_json() for r in scan_f])
     sig_o = tls_signals(root_so, scan_o)
@@ -1054,17 +1137,21 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     cbom = {}
     cbom_items = {}
     masked = 0
-    merged = {}
+    merged, merged_was, sig_was = {}, {}, {}
+    slow = {"cbom": [], "residue": []}
     for side, root, rows, sig, lns, tree in (("orig", root_so, scan_o, sig_o, lines_o, tree_so),
                                              ("fixed", root_sf, scan_f, sig_f, lines_f, tree_sf)):
         d = os.path.join(out, "artifacts", f"cbom-{side}")
         t1 = now()
         say(T(f"[2/{len(steps)}] (a) CBOM: cbom-scan.sh {'원본' if side == 'orig' else '고친 판'} (큰 저장소는 몇 분 걸린다)",
               f"[2/{len(steps)}] (a) CBOM: cbom-scan.sh {'original' if side == 'orig' else 'converted'} (a large repository takes a few minutes)"))
-        ok, _, crow = run_cbom_scan(params.cbom_scan, root, d, params.openssl, cache, tree, tp_file, sd_file)
+        ok, _, crow = run_cbom_scan(params.cbom_scan, root, d, params.openssl, cache, tree, tp_file, sd_file, params.scan_timeout)
+        slow["cbom"].append("" if ok else timed_out(params.cbom_scan, slurp(os.path.join(d, "run.log"))))
         say(T(f"  cbom-scan.sh {'원본' if side == 'orig' else '고친 판'} {now() - t1:.1f}초", f"  cbom-scan.sh {'original' if side == 'orig' else 'converted'} {now() - t1:.1f}s"))
         art.register_dir(f"artifacts/cbom-{side}")
         merged[side] = (ok, *merge_cbom(crow, rows, lns, sig[2], params.scope, allow if side == "fixed" else None))
+        sig_was[side] = sig if len(rows) == len(was[side]) else tls_signals(root, was[side])
+        merged_was[side] = (ok, *merge_cbom(crow, was[side], Lines(root, simple=True), sig_was[side][2], params.scope, allow_was if side == "fixed" else None))
     sys_skip, n_rows, n_fixed = [], sum(len(m[1]) for m in merged.values()), len(merged["fixed"][1])
     n_targets = sum(len(e["targets"]) for e in allow.entries) if allow else 0
     if sysdef is not None and rc.glob_work(sysdef, n_rows, n_fixed, n_targets) > rc.MAX_GLOB_WORK:
@@ -1087,10 +1174,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         table, n_masked = cbom_csv(items, sysdef is not None)
         masked += n_masked
         p, s = art.add(f"tables/cbom-{side}.csv", table)
-        cbom[side] = {"rows": len(items), "locations": nloc, "blocking": counts["block"], "allowed": counts["allow"],
-                      "review": counts["review"],
-                      "comment_or_test": counts["comment"], "tests": counts["tests"], "check": counts["check"], "info": counts["info"],
-                      "out_of_scope": counts["scope"], "unresolved": counts["unresolved"], "cbom_scan_ok": ok, "csv": p, "csv_sha256": s}
+        cbom[side] = cbom_side(ok, items, counts, nloc, {"csv": p, "csv_sha256": s})
     phase("(a) CBOM(cbom-scan + scan.py)", t0)
 
     t0 = now()
@@ -1114,30 +1198,30 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         res_art = "artifacts/residue-generic.sh"
     else:
         res_art = None
-    java = {}
-    res_parsed = {}
+    java, java_was = {}, {}
+    res_parsed, res_was, res_done = {}, {}, {}
+    slow_was = {"cbom": slow["cbom"], "residue": []}
     for side, root in (("orig", root_so), ("fixed", root_sf)):
         if not res_script:
-            java[side] = None
+            java[side] = java_was[side] = None
             continue
-        rcode, text = run_residue(res_script, root, tp_file, sd_file)
+        if root not in res_done:  # a check of one tree has it on both sides
+            more = more_code(root, files_o if side == "orig" else files_f, ex_o if side == "orig" else ex_f)
+            got = run_residue(res_script, root, tp_file, sd_file, params.scan_timeout, more)
+            res_done[root] = got, run_residue(res_script, root, tp_file, sd_file, params.scan_timeout) if more else got
+        (rcode, text), (rcode_was, text_was) = res_done[root]
+        slow["residue"].append("" if rcode is not None else timed_out(res_script, text))
+        slow_was["residue"].append("" if rcode_was is not None else timed_out(res_script, text_was))
         p, s = art.add(f"artifacts/residue-{side}.txt", text)
         parsed = parse_residue(text)
         res_parsed[side] = parsed
-        java[side] = None if parsed is None else {
-            "families": parsed["families"], "expect": parsed["expect"], "weak_pqc": parsed["weak_pqc"],
-            "legacy_write": parsed["legacy_write"], "sites_left": parsed["sites_left"], "verdict": parsed["verdict"],
-            "tests": parsed["tests"], "output": p, "output_sha256": s}
-        if side == "fixed" and parsed is not None:
-            java[side]["listed"] = reclass_residue(parsed, lines_f, allow)
-    allow.finish()
-    orig_locs = {it["loc"] for it in cbom_items["orig"]
-                 if it["status"] == "block" or (it["status"] == "allow" and it["reason"] in LEGACY_REASONS)}
-    for rid, rule in ((res_parsed.get("orig") or {}).get("rules") or {}).items():
-        if rule["kind"] == "SITE" or (rule["kind"] == "GEN" and rid in FAMILIES):
-            orig_locs |= {f"{x['path']}:{x['line']}" for x in rule["lines"] if x["type"] == "LEFT"
-                          and not hybrid_ok(lines_o, x["path"], x["line"], lines_o.get(x["path"], x["line"]) or x["text"])}
-    allow.note_other(allow_o, sorted(orig_locs, key=al._loc_key))
+        java[side] = java_side(parsed, lines_f if side == "fixed" else None, allow, {"output": p, "output_sha256": s})
+        res_was[side] = parse_residue(text_was)
+        java_was[side] = java_side(res_was[side], Lines(root, simple=True) if side == "fixed" else None, allow_was)
+    for lst, items, parsed, lns in ((allow, cbom_items["orig"], res_parsed.get("orig"), lines_o),
+                                    (allow_was, merged_was["orig"][1], res_was.get("orig"), Lines(root_so, simple=True))):
+        lst.finish()
+        lst.note_other(allow_o, classical_places(items, parsed, lns))
     usage_rows = [[side, f"{r.path}:{r.line}", r.kind, r.algorithm, r.threat, r.detail]
                   for side, rows in (("원본", scan_o), ("고친 판", scan_f)) for r in rows if r.component == "java"]
     up, us = art.add("tables/java-usage.csv", csv_text(["판", "위치", "종류", "알고리즘", "threat", "비고"], usage_rows))
@@ -1200,7 +1284,16 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
 
     checks, verdict, pending, unused, live, name_only = rules.judge(
         params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o, sig_f, tls, problem, deny, changed, review, allow,
-        allow_path, rc.derive_verdict, {"orig": extra_o, "fixed": extra_f})
+        allow_path, rc.derive_verdict, {"orig": extra_o, "fixed": extra_f, "slow": slow})
+    # deny and review already hold what the comments of 0.16.0 give (verify.READINGS); every other input is made again from those comments only.
+    checks_was = rules.judge(
+        params, {k: cbom_side(*m) for k, m in merged_was.items()}, {k: m[1] for k, m in merged_was.items()}, java_was, files_o, files_f, t_results,
+        sig_was["orig"], sig_was["fixed"], dict(tls, signals=sig_was["fixed"][0], client_signals=sig_was["fixed"][1],
+                                                applicable=bool(sig_was["fixed"][0] or params.tls_targets)),
+        problem, deny, changed, review, allow_was, allow_path, rc.derive_verdict, {"orig": extra_o, "fixed": extra_f, "slow": slow_was})[0]
+    if rules.hold(checks, checks_was):
+        verdict = rc.derive_verdict(checks)
+        art.add_json("artifacts/checks-0.16.0-comments.json", checks_was)
     jf = java_rec["fixed"]
     composite_locs = sorted({it["loc"] for it in cbom_items["fixed"] if it["status"] == "review" and it["reason"] == rules.COMPOSITE_REASON}
                             | set(((jf or {}).get("listed") or {}).get("composite") or []), key=al._loc_key)
@@ -1266,7 +1359,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
              tool("profiles", rules.PROFILES_FILE), tool("kat-kpqc", impl.KAT_FILE), tool("kat-excerpts", os.path.join(HERE, "scan", "kat"))]
     pyfiles = ["prove.py", "prove.sh", "pqlite/scan.py", "pqlite/verify.py", "pqlite/tlsprobe.py", "pqlite/receipt.py",
                "pqlite/allowlist.py", "pqlite/version.py", "pqlite/rules.py", "pqlite/skipdirs.py", "pqlite/impl.py", "pqlite/cdx.py",
-               "pqlite/console.py", "pqlite/systems.py"]
+               "pqlite/console.py", "pqlite/systems.py", "pqlite/ccomments.py", "pqlite/oldread.py"]
     tools += [tool(p, os.path.join(HERE, p)) for p in pyfiles]
     if probe:
         tools.append(probe)
@@ -1347,7 +1440,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     keep = con.keep_values(con.receipt_values(r) + [x[0] for x in files_o + files_f]
                            + [x[1][len("symlink:"):] for x in files_o + files_f if x[1].startswith("symlink:")]
                            + [x[k] for e in (extra_o, extra_f) for x in e["links"] for k in ("path", "target")]
-                           + [x["path"] for e in (extra_o, extra_f) for x in e["skipped_output"]]) if E else ()
+                           + [x["path"] for e in (extra_o, extra_f) for x in e["skipped_output"]] + [p for p, _ in extra_f["line_ends"]]) if E else ()
 
     def tree_line(label, i):
         return (T(f"{label}: {i['path']} ({i['kind']}, 파일 {i['files']}, 트리 {i['tree_sha256'][:16]}",
@@ -1480,7 +1573,8 @@ def inventory(tree, params, out=None, quiet=False):
     rows = scanmod.scan(root)
     art.add_json("artifacts/scan.json", [x.to_json() for x in rows])
     sig = tls_signals(root, rows)
-    ok, _, crow = run_cbom_scan(params.cbom_scan, root, os.path.join(out, "artifacts", "cbom"), params.openssl, None, None, tp_file, sd_file)
+    ok, _, crow = run_cbom_scan(params.cbom_scan, root, os.path.join(out, "artifacts", "cbom"), params.openssl, None, None, tp_file, sd_file,
+                                params.scan_timeout)
     art.register_dir("artifacts/cbom")
     items, counts, nloc = merge_cbom(crow, rows, Lines(root), sig[2], params.scope, None)
     sysdef = params.systems_defs
@@ -1491,7 +1585,7 @@ def inventory(tree, params, out=None, quiet=False):
     sys_art = sys_sha = None
     if sysdef is not None:
         sys_art, sys_sha = art.add("artifacts/systems.json", params.systems_raw)
-    code, text = run_residue(params.residue or GENERIC_RESIDUE, root, tp_file, sd_file)
+    code, text = run_residue(params.residue or GENERIC_RESIDUE, root, tp_file, sd_file, params.scan_timeout, more_code(root, files))
     art.add("artifacts/residue.txt", text)
     parsed = parse_residue(text)
     fams = parsed["families"] if parsed else None
@@ -1528,6 +1622,10 @@ def inventory(tree, params, out=None, quiet=False):
     summary["artifacts"] = art.manifest()
     with open(os.path.join(out, "inventory.json"), "x", encoding="utf-8") as f:
         f.write(json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    slow = [x for x in ("" if ok else timed_out(params.cbom_scan, slurp(os.path.join(out, "artifacts", "cbom", "run.log"))),
+                        timed_out(params.residue or GENERIC_RESIDUE, text)) if x]
+    slow += [rules.line_ends_text(extra["line_ends"])] if extra["line_ends"] else []
+    sys_lines += [con.en(x, [p for p, _ in extra["line_ends"]]) if params.lang == "en" else x for x in slow]
     if not quiet and params.lang == "en":
         c = summary["cbom"]
         print(f"== PQ-Proof {ver.tool_version()} inventory (not a verdict)  {info['path']} (files {info['files']}, tree {info['tree_sha256'][:16]})")
@@ -2123,6 +2221,9 @@ def next_steps(r, fixed_items, out, lang="ko"):
                        "미판정은 통과로 세지 않는다",
                        "next steps: the reason for undecided is in the check lines above (for example, give TLS_TARGETS addresses when "
                        "there is a TLS server signal). Undecided does not count as pass"))
+        if any("SCAN_TIMEOUT" in c["actual"] for c in r["checks"]):
+            lines.append(T("  시간 초과: 제한 시간(초)을 늘려 다시 돌린다. 예: SCAN_TIMEOUT=3600",
+                           "  time limit: run again with a longer limit in seconds, for example SCAN_TIMEOUT=3600"))
     elif any(v == "review" for v in st.values()):
         rev = [k for k, v in st.items() if v == "review"]
         lines.append(T(f"사람이 볼 것(판정은 통과, FAIL_ON_REVIEW=1 이면 종료 5): {', '.join(rev)}",

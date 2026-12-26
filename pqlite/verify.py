@@ -52,50 +52,21 @@ settings in files the patch does not touch).
 """
 import re
 
+from . import ccomments, oldread
+
 GO, GOMOD, NGINX, PY, JS, ANY = "go", "go.mod", "nginx", "python", "js", "any"
 JAVA = "java"
 
-GO_TOKENS = re.compile(r"//[^\n]*|/\*.*?(?:\*/|\Z)|\"(?:\\.|[^\"\\\n])*(?:\"|$)|'(?:\\.|[^'\\\n])*(?:'|$)|`[^`]*(?:`|\Z)",
-                       re.S | re.M)
-GOMOD_TOKENS = re.compile(r"//[^\n]*|\"(?:\\.|[^\"\\\n])*(?:\"|$)|`[^`]*(?:`|\Z)", re.S | re.M)  # go.mod has no /* */
-JS_TOKENS = re.compile(r"//[^\n]*|/\*.*?(?:\*/|\Z)|\"(?:\\.|[^\"\\\n])*(?:\"|$)|'(?:\\.|[^'\\\n])*(?:'|$)|`(?:\\.|[^`\\])*(?:`|\Z)",
-                       re.S | re.M)
-PY_TOKENS = re.compile(r"#[^\n]*|\"\"\"(?:\\.|[^\\])*?(?:\"\"\"|\Z)|'''(?:\\.|[^\\])*?(?:'''|\Z)|"
-                       r"\"(?:\\.|[^\"\\\n])*(?:\"|$)|'(?:\\.|[^'\\\n])*(?:'|$)", re.S | re.M)
-JAVA_TOKENS = re.compile(r"//[^\n]*|/\*.*?(?:\*/|\Z)|\"\"\"(?:\\.|[^\\])*?(?:\"\"\"|\Z)|\"(?:\\.|[^\"\\\n])*(?:\"|$)|"
-                         r"'(?:\\.|[^'\\\n])*(?:'|$)", re.S | re.M)
-LINE_COMMENT = re.compile(r"^[ \t]*#[^\n]*", re.M)
 NGINX_ODD = re.compile(r"[\s;{}\x00]")  # inside a word these would read as a statement boundary
 
 
-def _spaces(t):
-    return re.sub(r"[^\n]", " ", t)
-
-
-def _views(text, tokens, keep_positions=False):
-    """(code, bare): comments removed; bare also empties string and rune literals. With
-    keep_positions, what is removed becomes spaces (newlines kept), so offsets and line numbers
-    stay: the CBOM scanner (scan.py) reads files this way to report lines."""
-    def drop(t):
-        return _spaces(t) if keep_positions else ""
-
-    def code(m):
-        t = m[0]
-        if t.startswith("//"):
-            return t if t.startswith("//go:") else drop(t)
-        if t.startswith("/*"):
-            return _spaces(t) if keep_positions else ("\n" if "\n" in t else " ")
-        if t.startswith("#"):
-            return drop(t)
-        return t
-
-    def bare(m):
-        t = m[0]
-        if t[:1] in "\"'`":
-            q = t[:3] if t[:3] in ('"""', "'''") else t[:1]
-            return q + _spaces(t[len(q):]) if keep_positions else q + q
-        return code(m)
-    return tokens.sub(code, text), tokens.sub(bare, text)
+def blank(text, found):
+    """text with the spans in found (start, end) turned into spaces, line ends kept."""
+    out, at = [], 0
+    for s, e in sorted(found):
+        out += [text[at:s], re.sub(r"[^\n]", " ", text[s:e])]
+        at = e
+    return "".join(out) + text[at:]
 
 
 def nginx_statements(text, with_lines=False):
@@ -184,20 +155,31 @@ def _nginx_view(text):
     return "\n".join(lines) + "\n"
 
 
-def views(text, kind, keep_positions=False):
+def either(a, b):
+    """What a or b, two readings of one text with spaces for what is not code, calls code."""
+    return a if a == b else "".join(x if x != " " else y for x, y in zip(a, b))
+
+
+def views(text, kind, keep_positions=False, path=None, reading=None):
     """(code, bare) of text as kind's parser reads it: what rules count. keep_positions: removed
     text becomes spaces, newlines kept (not for nginx, whose view is one line per statement: use
-    nginx_statements(text, with_lines=True))."""
+    nginx_statements(text, with_lines=True)). path tells the languages of one kind apart (Kotlin and Groovy are read
+    with Java); a comment mark in a regular expression or in a string over several lines opens no comment (ccomments.py),
+    unless reading is "simple", the one of 0.16.0 (oldread.py): then every mark outside a string on one line does. Without a reading, what either of the two calls code is code;
+    "language" is the one of ccomments.py alone."""
     if kind == NGINX:
         if keep_positions:
             raise ValueError("nginx: use nginx_statements(text, with_lines=True)")
         v = _nginx_view(text)
         return v, v
-    if kind in (GO, GOMOD, JS, PY, JAVA):
-        return _views(text, {GO: GO_TOKENS, GOMOD: GOMOD_TOKENS, JS: JS_TOKENS, PY: PY_TOKENS, JAVA: JAVA_TOKENS}[kind],
-                      keep_positions)
-    v = LINE_COMMENT.sub(lambda m: _spaces(m[0]) if keep_positions else "", text)
-    return v, v
+    if kind in (JS, JAVA) and reading != "simple":
+        old = oldread.views(text, kind, True)
+        comments, strings = ccomments.spans(text, path or ("a.ts" if kind == JS else "a.java"))
+        new = [blank(text, comments), blank(text, comments + strings)]
+        both = tuple(new) if reading == "language" else tuple(either(a, b) for a, b in zip(old, new))
+        if keep_positions or both != old:
+            return both
+    return oldread.views(text, kind, keep_positions)
 
 
 def strip_comments(text, kind):
@@ -587,12 +569,49 @@ def _count(pattern, text):
 
 def weakening(changed):
     """Why a patch weakens TLS: ["path: rule (before ..., after ...)"], [] when it does not.
-    changed is {path: (text before, text after)} as loop.apply_edits returns it."""
+    changed is {path: (text before, text after)} as loop.apply_edits returns it.
+    Every reading of comments counts: text that only one of them calls code must not hide a change by being there before."""
+    out = {}
+    for reading in READINGS:
+        for path, name, why in _weakening(changed, reading):
+            out.setdefault((path, name), f"{path}: {name} {why}")
+    for path in sorted(p for p, texts in changed.items() if _reads_apart(*texts, p)):
+        counts = [_counts(path, changed[path], reading) for reading in READINGS]
+        for name, mode, _, _ in counts[0]:
+            before, after = ([n[side] for c in counts for n in c if n[0] == name] for side in (2, 3))
+            b, a = (min(before), max(after)) if mode == "added" else (max(before), min(after))
+            if a > b if mode == "added" else a < b:
+                out.setdefault((path, name), f"{path}: {name} (before {b}, after {a}, read more than one way)")
+    return [out[k] for k in sorted(out, key=lambda k: k[0])]
+
+
+READINGS = ("simple", None, "language")
+
+
+def _reads_apart(before, after, path):
+    """Has the new text a line that the two readings of comments split differently and that the old text did not have? Then no single reading can say
+    what the change did."""
+    def apart(text):
+        old, new = (views(text, kind, keep_positions=True, path=path, reading=r)[0].split("\n") for r in ("simple", "language"))
+        return {line for line, a, b in zip(text.split("\n"), old, new) if a != b}
+    kind = kind_of(path)
+    return kind in (JS, JAVA) and bool(apart(after) - apart(before))
+
+
+def _counts(path, texts, reading):
+    """[(rule, mode, before, after)] of the rules that count."""
+    kind = kind_of(path)
+    (before, bare_before), (after, bare_after) = (views(t, kind, path=path, reading=reading) for t in texts)
+    return [(name, mode, _count(pattern, bare_before if mode == "removed" else before), _count(pattern, bare_after if mode == "removed" else after))
+            for name, rule_kind, mode, pattern in RULES if rule_kind in (kind, ANY) and mode in ("added", "removed")]
+
+
+def _weakening(changed, reading):
     out = []
     for path in sorted(changed):
         kind = kind_of(path)
         raw_before, raw_after = changed[path]
-        (before, bare_before), (after, bare_after) = views(raw_before, kind), views(raw_after, kind)
+        (before, bare_before), (after, bare_after) = (views(t, kind, path=path, reading=reading) for t in (raw_before, raw_after))
         for name, rule_kind, mode, pattern in RULES:
             if rule_kind not in (kind, ANY):
                 continue
@@ -602,16 +621,16 @@ def weakening(changed):
                 b, a = _count(pattern, before), _count(pattern, after)
             if mode == "changed":
                 if a - b:
-                    out.append(f"{path}: {name} (before {_short(b)}, after {_short(a)})")
+                    out.append((path, name, f"(before {_short(b)}, after {_short(a)})"))
             elif mode == "lowered":
                 if b and a and min(a) < min(b):
-                    out.append(f"{path}: {name} (before {_shown(min(b), kind == GOMOD)}, after {_shown(min(a), kind == GOMOD)})")
+                    out.append((path, name, f"(before {_shown(min(b), kind == GOMOD)}, after {_shown(min(a), kind == GOMOD)})"))
             elif (mode == "added" and a > b) or (mode == "removed" and a < b):
-                out.append(f"{path}: {name} (before {b}, after {a})")
+                out.append((path, name, f"(before {b}, after {a})"))
             elif mode == "added" and kind in RAW_TOO:
                 rb, ra = _count(pattern, raw_before), _count(pattern, raw_after)
                 if ra > rb:
-                    out.append(f"{path}: {name} (before {rb}, after {ra}, comments included)")
+                    out.append((path, name, f"(before {rb}, after {ra}, comments included)"))
     return out
 
 
@@ -642,7 +661,15 @@ REVIEW_TOTAL = [("signature verification calls decreased across the patch (initV
 def review(changed):
     """검토 등급 항목 목록. 각 항목은 {path, rule, before, after, detail}. changed는 weakening과 같은 꼴.
     호출 수 감소는 바뀐 파일 전체 합계로 본다(검증 호출을 다른 파일로 옮기는 리팩터링은 걸리지 않게).
-    성공만 돌려주는 verify/isValid/check 메서드는 파일마다 늘었는지 본다."""
+    성공만 돌려주는 verify/isValid/check 메서드는 파일마다 늘었는지 본다. 주석은 weakening 처럼 여러 읽기로 본다."""
+    out = {}
+    for reading in READINGS:
+        for f in _review(changed, reading):
+            out.setdefault((f["path"], f["rule"]), f)
+    return list(out.values())
+
+
+def _review(changed, reading):
     out = []
     for name, table in REVIEW_TOTAL:
         b_total = a_total = 0
@@ -651,7 +678,7 @@ def review(changed):
             kind = kind_of(path)
             if kind not in table:
                 continue
-            before, after = views(changed[path][0], kind)[1], views(changed[path][1], kind)[1]
+            before, after = (views(t, kind, path=path, reading=reading)[1] for t in changed[path])
             b, a = _count(table[kind], before), _count(table[kind], after)
             b_total, a_total = b_total + b, a_total + a
             if a != b:
@@ -662,8 +689,7 @@ def review(changed):
         kind = kind_of(path)
         if kind not in STUB_VERIFY:
             continue
-        b = _count(STUB_VERIFY[kind], views(changed[path][0], kind)[0])
-        a = _count(STUB_VERIFY[kind], views(changed[path][1], kind)[0])
+        b, a = (_count(STUB_VERIFY[kind], views(t, kind, path=path, reading=reading)[0]) for t in changed[path])
         if a > b:
             out.append({"path": path, "rule": "verify/isValid/check method that only returns success", "before": b,
                         "after": a, "detail": "method body is a single return true (or nil)"})

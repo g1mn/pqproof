@@ -183,6 +183,10 @@ _RULE_TABLE: list[tuple] = [
      lambda m: (f"no classical {'key exchange' if m[1] == '키 교환을' else 'public key'} found in the original and no TLS measurement: "
                 "the tool may not see this language or framework (check tables/cbom-orig.csv and artifacts/cbom-orig/ by hand, "
                 "or set SCOPE and TLS_TARGETS)")),
+    (r"주석을 0\.16\.0 처럼 읽으면 더 엄한 검사 " + N + r"개: ([^()]*)\(이 판은 그때 막던 것을 풀지 않는다, 까닭은 artifacts/checks-0\.16\.0-comments\.json\)",
+     lambda m: (f"{m[1]} checks are stricter with comments read as in 0.16.0: "
+                + ", ".join(f"{x.split()[0]} {KO_TO_EN[x.split(None, 1)[1]]}" for x in m[2].split(", "))
+                + " (this version does not let go of what 0.16.0 stopped, see artifacts/checks-0.16.0-comments.json)")),
     (r"원본 막는 위치가 있던 파일 중 고친 판에서 사라진 것 " + N + r"개: ",
      r"files with blocking locations in the original that are gone from the converted tree \1: "),
     (r"\(기능을 지워서 0이 된 것이 아닌지 확인\)", " (check that the count is not 0 because a feature was deleted)"),
@@ -199,6 +203,19 @@ _RULE_TABLE: list[tuple] = [
      r"code and config files over the size limit (\1 bytes) that scan.py, the weakening check and the allowlist check skipped \2 "
      r"(cbom-scan.sh and residue.sh read them; MAX_FILE_MIB raises the limit): "),
     (r" \(" + N + r"바이트\)(?=, | 외|$| · )", r" (\1 bytes)"),
+    (r"언어와 다른 줄로 읽히는 파일 " + N + r"개라 판정할 수 없다\(줄 끝은 LF 로, 이스케이프는 글자로, 인코딩은 UTF-8 로 바꾸고 다시 돌린다\. 소스가 아니면 검사할 폴더 밖으로 옮긴다\): ",
+     lambda m: (f"no verdict is possible, because this tool reads the lines of {_pl(m[1], 'file')} differently from the language (use LF line ends, plain "
+                "characters instead of escapes and UTF-8, then run again; move a file that is not source out of the tree): ")),
+    (r"\(줄바꿈 없이 CR 만 있는 줄 끝\)", " (a CR line end without LF)"),
+    (r"\(줄 끝이나 따옴표, 주석 표시를 유니코드 이스케이프로 적음\)", " (a line end, quote or comment mark written as a Unicode escape)"),
+    (r"\(U\+2028 이나 U\+2029 가 있음\)", " (has U+2028 or U+2029)"),
+    (r"\(U\+0085 가 있음\)", " (has U+0085)"),
+    (r"\(세로 탭이나 폼 피드가 있음\)", " (has a vertical tab or a form feed)"),
+    (r"\(주석 끝을 줄 이음으로 나누거나 세 글자 표기 \?\?/ 를 씀\)", " (a comment end split by a line continuation, or the trigraph ??/)"),
+    (r"\(NUL 바이트나 UTF-16 이라 읽지 않음\)", " (not read: it has a NUL byte or is UTF-16)"),
+    (r"\(줄 끝이 달라지는 인코딩 선언\)", " (an encoding declaration that changes the line ends)"),
+    (r"시간 초과: (.+?) 가 " + N + r"초를 넘겨 멈춤\(SCAN_TIMEOUT 으로 제한 시간을 늘린다\)",
+     r"time limit: \1 was stopped after \2 seconds (raise the limit with SCAN_TIMEOUT)"),
     (r"코드·폴더 링크는 내용을 보지 못해 판정할 수 없다\(대상을 트리에 넣거나 링크를 지운다\)",
      "a code or folder link cannot be judged because its contents are not seen (put the target in the tree or remove the link)"),
     (r"공통 파일 " + N + "/" + N, r"common files \1/\2"),

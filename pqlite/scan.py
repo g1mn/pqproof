@@ -564,19 +564,19 @@ def _unknown_row(path, line, kind, how, provider, names):
                nist="unknown", blocks_hybrid=False, auto_fix=False, threat=UNKNOWN)
 
 
-def java_constants(files):
+def java_constants(files, reading=None):
     """다른 파일이 Class.NAME으로 읽는 문자열 상수 {(파일 이름 = 클래스 이름, NAME): [값]}. 시험 폴더는 뺀다."""
     out = {}
     for path, text in files:
         if path.endswith(JAVA_FILES) and not is_test(path) and "String" in text:
             cls = path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
-            for m in J_CONST.finditer(verify.views(text, verify.JAVA, keep_positions=True)[0]):
+            for m in J_CONST.finditer(verify.views(text, verify.JAVA, keep_positions=True, path=path, reading=reading)[0]):
                 out.setdefault((cls, m[1]), []).append(m[2])
     return out
 
 
-def scan_java(path, text, xconsts=None):
-    code, bare = verify.views(text, verify.JAVA, keep_positions=True)
+def scan_java(path, text, xconsts=None, reading=None):
+    code, bare = verify.views(text, verify.JAVA, keep_positions=True, path=path, reading=reading)
     vals = _JavaValues(code, bare, xconsts or {})
     rows, covered = [], set()
 
@@ -677,11 +677,19 @@ def scan_jdk_groups(path, text, component):
     return rows
 
 
-def scan(root):
-    """CBOM rows for a snapshot directory, in path order."""
+def scan(root, rows=None):
+    """CBOM rows for a snapshot directory, in path order. Comments are read both ways: the second reading adds rows, but none for a PQC name, so it cannot
+    fill EXPECT or settle a row that asks for a person. rows: scan_read(root, "simple") when the caller has it."""
+    rows = scan_read(root, "simple") if rows is None else rows
+    known = set(rows)
+    more = [r for r in scan_read(root, None) if r not in known and r.threat != PQC]
+    return sorted(rows + more, key=lambda r: r.path) if more else rows
+
+
+def scan_read(root, reading):
     rows = []
     files = list(_files(root))
-    xconsts = java_constants(files)
+    xconsts = java_constants(files, reading)
     for path, text in files:
         name = path.rsplit("/", 1)[-1]
         if name.endswith(".conf") and "ssl_" in text:
@@ -693,9 +701,9 @@ def scan(root):
         elif name == "Dockerfile" or name.endswith(".Dockerfile") or name.startswith("Dockerfile."):
             rows += scan_dockerfile(path, text)
         elif name.endswith(JAVA_FILES) and not is_test(path):
-            rows += scan_java(path, text, xconsts)
+            rows += scan_java(path, text, xconsts, reading)
             if "jdk.tls.namedGroups" in text:
-                code = verify.views(text, verify.JAVA, keep_positions=True)[0]
+                code = verify.views(text, verify.JAVA, keep_positions=True, path=path, reading=reading)[0]
                 rows += scan_jdk_groups(path, code, "java")
         if GODEBUG_FILES.fullmatch(name) and "GODEBUG" in text:
             rows += scan_godebug_var(path, text)

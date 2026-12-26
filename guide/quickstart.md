@@ -77,6 +77,8 @@ pqproof --verify proof-out-20261119-101500
 
 It recomputes the evidence hash (`receipt_id`) and every file hash and rebuilds the page. It needs only Python. Do not add files to the folder; an unlisted file fails the check.
 
+A pass speaks only for the files that were read; [DESIGN.md](../DESIGN.md) lists the file types under "Files read".
+
 Exit codes: 0 pass, 1 fail, 2 usage or input error, 3 undecided, 4 tool error, and 5 for a pass that needs review under `FAIL_ON_REVIEW=1`. `--verify` gives 0 or 1, 2 when the folder or its `receipt.json` is missing, and 4 on a tool error.
 
 To look at one tree without an original, `pqproof check <tree>` judges it as it is now and `pqproof inventory <tree>` lists what it finds with no verdict ([ci.md](ci.md)). To check a KpqC implementation against pinned reference KATs, use `pqproof impl` ([impl.md](impl.md)).

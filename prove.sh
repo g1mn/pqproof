@@ -34,6 +34,7 @@
 #   EXTRA_EV="파일 ..."    검증 증적 묶음에 같이 넣을 다른 증거 파일(시험 로그 등)
 #   OPENSSL=<openssl 3.5+> cbom-scan·교차 확인용. 기본: 찾은 것 중 3.5 이상, 없으면 처음 찾은 것
 #   CBOM_SCAN=<cbom-scan.sh>   기본: scan/cbom-scan.sh
+#   SCAN_TIMEOUT=N         스캐너 한 번의 시간 한도(초). 기본은 cbom-scan.sh 900, residue.sh 600. 넘으면 프로세스 묶음째 멈추고 그 결과를 쓰는 검사는 미판정
 #   ALLOW=<unconverted.json>|none   허용 목록(where '파일:시작-끝'·why·kind, 선택 reviewed_by·reviewed_at). 그 줄의 고전은 사유와 함께
 #                          '허용'으로 세고, 목록 밖 고전·없는 파일·범위 밖 줄은 허용하지 않는다(guide/allowlist.md, 예시 examples/allowlist/). 비우면 원본이 <W>/orig 일 때 <W>/notes/ 에서 찾는다
 #   SYSTEMS=<systems.json>  경로 글롭·TLS 주소를 정보시스템 이름으로 묶는다({"systems": [{"name", "paths", "tls", "owner", "plan"}]}).

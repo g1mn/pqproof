@@ -27,11 +27,13 @@ TOOL_NAMES = {
     "pqlite/impl.py": "pqlite/impl.py",
     "scan/kat-kpqc.json": "kat-kpqc",
     "scan/kat": "kat-excerpts",
+    "pqlite/ccomments.py": "pqlite/ccomments.py",
+    "pqlite/oldread.py": "pqlite/oldread.py",
 }
 RULESET_FILES = tuple((p, TOOL_NAMES[p]) for p in (
     "scan/cbom-scan.sh", "scan/residue.sh", "scan/test-paths.ere", "pqlite/scan.py", "pqlite/verify.py", "pqlite/allowlist.py",
     "pqlite/rules.py", "pqlite/tlsprobe.py", "pqlite/skipdirs.py", "scan/skip-dirs", "scan/profiles.json", "pqlite/impl.py",
-    "scan/kat-kpqc.json", "scan/kat"))
+    "scan/kat-kpqc.json", "scan/kat", "pqlite/ccomments.py", "pqlite/oldread.py"))
 RULESET_JSON = os.path.join(ROOT, "scan", "ruleset.json")
 _VERSION_RE = re.compile(r'^__version__\s*=\s*"([^"]+)"', re.M)
 
