@@ -53,6 +53,16 @@
             "pattern": "^[0-9a-f]{16}$",
             "description": "first 16 hex digits printed by the run; optional on an entry"
           },
+          "names_digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "approves the names listed for the one file in where, as they stand; the run prints the value beside them (0.18.0)"
+          },
+          "tests_digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$",
+            "description": "approves the lines listed for the test code of the tree, as they stand; where is then free text (0.18.0)"
+          },
           "residual_risk": {
             "type": "string",
             "minLength": 1,
@@ -125,6 +135,16 @@
                 ],
                 "pattern": "^[0-9a-f]{16}$",
                 "description": "first 16 hex digits printed by the run; optional on an entry"
+              },
+              "names_digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$",
+                "description": "approves the names listed for the one file in where, as they stand; the run prints the value beside them (0.18.0)"
+              },
+              "tests_digest": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$",
+                "description": "approves the lines listed for the test code of the tree, as they stand; where is then free text (0.18.0)"
               },
               "residual_risk": {
                 "type": "string",

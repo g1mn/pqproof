@@ -12,6 +12,9 @@
 #   (run again with sudo). A line with both classic and PQC names counts as classic. A keystore it cannot open still gets a row
 #   (password candidates from the same folder by name only). A private key whose public key has a certificate is that certificate's signing key (P2).
 export LC_ALL=C
+# mawk reads a large tree several times faster than gawk and prints the same rows. The oldest build compared with gawk is of January 2024:
+# 1.3.4 before July 2020 has no {n} in a pattern, and mawk 2 is another program.
+case "$(mawk -W version 2>/dev/null </dev/null)" in "mawk 1.3.4 202"[4-9]*) awk() { mawk "$@"; };; esac
 umask 077
 set -f
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -110,12 +113,12 @@ tmp_ok() { [ "$WERR" = 0 ] && [ ! -e "$TMP/werr" ] && [ -n "$TMPID" ] && [ -n "$
   && [ "$(ls -di "$TMP" 2>/dev/null)" = "$TMPID" ] && [ "$(ls -i "$ROWS" 2>/dev/null)" = "$ROWSID" ] && [ "$(ls -i "$SEEN" 2>/dev/null)" = "$SEENID" ]; }
 
 PRUNE=""; GX=""
-CODE='--include=*.java --include=*.kt --include=*.scala --include=*.groovy --include=*.py --include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx --include=*.go --include=*.rb --include=*.php --include=*.cs --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs --include=*.swift'
-CFG='--include=*.yml --include=*.yaml --include=*.properties --include=*.toml --include=*.ini --include=*.env --include=.env* --include=*.tf --include=*.tfvars --include=*.xml --include=*.json --include=*.conf --include=*.cfg --include=*.cnf --include=*.sh --include=*.bash --include=Dockerfile* --include=Makefile'
+CODE='--include=*.java --include=*.kt --include=*.kts --include=*.scala --include=*.groovy --include=*.py --include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx --include=*.mts --include=*.cts --include=*.vue --include=*.svelte --include=*.go --include=*.rb --include=*.php --include=*.cs --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs --include=*.swift'
+CFG='--include=*.yml --include=*.yaml --include=*.properties --include=*.toml --include=*.ini --include=*.env --include=.env* --include=*.tf --include=*.tfvars --include=*.xml --include=*.json --include=*.conf --include=*.cfg --include=*.cnf --include=*.sh --include=*.bash --include=Dockerfile* --include=*.Dockerfile --include=Containerfile --include=Containerfile.* --include=Makefile'
 NOLOCK='--exclude=package-lock.json --exclude=yarn.lock --exclude=pnpm-lock.yaml --exclude=*.min.js --exclude=*.lock'
-JAVA='--include=*.java --include=*.kt --include=*.scala --include=*.groovy'; PY='--include=*.py'
-JS='--include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx'; GO='--include=*.go'
-SH='--include=*.sh --include=*.bash --include=Dockerfile* --include=Makefile --include=*.yml --include=*.yaml'
+JAVA='--include=*.java --include=*.kt --include=*.kts --include=*.scala --include=*.groovy'; PY='--include=*.py'
+JS='--include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx --include=*.mts --include=*.cts --include=*.vue --include=*.svelte'; GO='--include=*.go'
+SH='--include=*.sh --include=*.bash --include=Dockerfile* --include=*.Dockerfile --include=Containerfile --include=Containerfile.* --include=Makefile --include=*.yml --include=*.yaml'
 Q="['\"]"
 # Compat is a '/' tuple: with a ':' list, a PQC-capable client whose first key share is X25519 still ends on X25519 (seen on OpenSSL 3.5.9 s_server and nginx 1.30.6).
 GRPRP="호환 X25519MLKEM768/X25519:P-256 · 엄격 X25519MLKEM768(OpenSSL 3.5+)"
@@ -206,7 +209,7 @@ flag_of() {
   local t=${2#"${2%%[![:space:]]*}"} b=${1##*/}; FL=""
   case "$t" in
     '//'*|'/*'*|'<!--'*) FL="주석";;
-    '#'*) case "$b" in *.java|*.kt|*.kts|*.scala|*.groovy|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.go|*.c|*.h|*.cc|*.cpp|*.cxx|*.hpp|*.hh|*.cs|*.rs|*.swift|*.m|*.mm|*.dart) ;; *) FL="주석";; esac;;
+    '#'*) case "$b" in *.java|*.kt|*.kts|*.scala|*.groovy|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.mts|*.cts|*.vue|*.svelte|*.go|*.c|*.h|*.cc|*.cpp|*.cxx|*.hpp|*.hh|*.cs|*.rs|*.swift|*.m|*.mm|*.dart) ;; *) FL="주석";; esac;;
     '*'*) case "$b" in *.java|*.kt|*.kts|*.scala|*.groovy|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.go|*.c|*.h|*.cc|*.cpp|*.cxx|*.hpp|*.hh|*.cs|*.php|*.rs|*.swift|*.css|*.scss|*.dart) FL="주석";; esac;;
     '--'*) case "$b" in *.sql|*.lua|*.hs) FL="주석";; esac;;
     ';'*) case "$b" in *.ini|*.asm|*.s|*.lisp|*.clj|*.el|*.scm) FL="주석";; esac;;

@@ -9,8 +9,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # repo root, or pqproof/_tool when installed
-FORMAT_VERSION = 5
-FORMAT_READS = (1, 2, 3, 4, 5)
+FORMAT_VERSION = 6
+FORMAT_READS = (1, 2, 3, 4, 5, 6)
 # Keep files used only by old rulesets: --verify recomputes old receipts' ruleset hashes.
 TOOL_NAMES = {
     "scan/cbom-scan.sh": "cbom-scan.sh",
@@ -29,11 +29,12 @@ TOOL_NAMES = {
     "scan/kat": "kat-excerpts",
     "pqlite/ccomments.py": "pqlite/ccomments.py",
     "pqlite/oldread.py": "pqlite/oldread.py",
+    "pqlite/questions.py": "pqlite/questions.py",
 }
 RULESET_FILES = tuple((p, TOOL_NAMES[p]) for p in (
     "scan/cbom-scan.sh", "scan/residue.sh", "scan/test-paths.ere", "pqlite/scan.py", "pqlite/verify.py", "pqlite/allowlist.py",
     "pqlite/rules.py", "pqlite/tlsprobe.py", "pqlite/skipdirs.py", "scan/skip-dirs", "scan/profiles.json", "pqlite/impl.py",
-    "scan/kat-kpqc.json", "scan/kat", "pqlite/ccomments.py", "pqlite/oldread.py"))
+    "scan/kat-kpqc.json", "scan/kat", "pqlite/ccomments.py", "pqlite/oldread.py", "pqlite/questions.py"))
 RULESET_JSON = os.path.join(ROOT, "scan", "ruleset.json")
 _VERSION_RE = re.compile(r'^__version__\s*=\s*"([^"]+)"', re.M)
 

@@ -227,6 +227,10 @@ _RULE_TABLE: list[tuple] = [
     (r"주석·테스트 " + N + r"\(시험 " + N + r"\)", r"comment or test \1 (tests \2)"),
     (r"주석·테스트 " + N, r"comment or test \1"),
     (r"검토 필요 " + N + r"\(", r"needs review \1 ("),
+    (r"설명 필요 " + N + r"곳\(물음 " + N + r"개\): ", r"to explain \1 (questions \2): "),
+    (r"함께 알린 이름 " + N + "곳", r"names shown beside a stop \1"),
+    (r"아는 이름 가운데 설명 안 된 것 0", r"known names without an explanation 0"),
+    (r"확인하지 않은 이름 " + N + r"곳\(SCOPE=all 과 ASK=1 이면 물음\): ", r"names not checked \1 (SCOPE=all with ASK=1 asks): "),
     (r"허용 목록의 쓰기 경로: ", "write paths in the allowlist: "),
     (r"복합 서명 " + N + r"곳: ", r"composite signatures \1: "),
     (r"열지 못한 키 자료·못 읽은 공개키 API " + N + r"곳: ",
@@ -381,6 +385,11 @@ _RULE_TABLE: list[tuple] = [
      r": a glob does not allow code files (\1): write 'file:start-end'", (1,)),
     (r"넓은 범위 " + N + "줄", r"wide range \1 lines"),
     (r"코드 파일 전체", "whole code file"),
+    (r"(names_digest|tests_digest) 가 지금 코드와 다르다. 이름이나 그 줄이 바뀌었으니 tables/cbom-fixed.csv 에서 그 줄을 다시 본다",
+     r"\1 does not fit the code any more: a name or its line changed, so read the lines in tables/cbom-fixed.csv again"),
+    (r"tests_digest 가 비었거나 names_digest 와 함께 있음", "tests_digest is empty or stands beside names_digest"),
+    (r"names_digest 가 빔", "names_digest is empty"),
+    (r"names_digest 는 파일 하나에만 쓴다\(줄 범위와 글롭 없이\)", "names_digest is for one file, without a line range or a glob"),
     (r"트리 밖 자리는 건너뜀: (.+)$", r"places outside the tree skipped: \1", (1,)),
     (r": 고친 판에서 덮은 고전 줄 0\(안 쓰인 항목\)", ": covers 0 classical lines in the converted tree (unused entry)"),
     (r": 고친 판에서는 무효라 아무것도 허용하지 않는다\(안 쓰인 항목으로 셈\)",
@@ -392,6 +401,8 @@ _RULE_TABLE: list[tuple] = [
     (r"\. 원본에서는 고전 " + N + r"줄을 덮는다\(", lambda m: f". In the original it covers {_pl(m[1], 'classical line')} ("),
     (r"\): 이 목록을 원본 같은 다른 트리에 대면 그 줄을 가린다\. 사람 확인 전으로 센다",
      "): applied to another tree, such as the original, this list would hide those lines. Counted as still needing human review"),
+    (r"\. ASK=1 의 물음에 답하는 칸이 있다: 그 답이면 그대로 둔다\(REQUIRE_REVIEW=1 이면 실패\)$",
+     ". It has a field that answers a question of ASK=1: keep the entry if that is its use (fails with REQUIRE_REVIEW=1)"),
     (r"\. 쓰지 않는 항목이면 목록에서 지운다\(REQUIRE_REVIEW=1 이면 실패\)$",
      ". Remove the entry from the list when it is not used (fails with REQUIRE_REVIEW=1)"),
     (r"^(#[0-9]+) kind exception 인데 (.*?) 칸이 없다\(남겨 둔 곳의 잔여 위험·보완통제·교체 계획, guide/allowlist\.md\)$",
@@ -562,7 +573,7 @@ PLAIN = re.compile("^[ᄀ-ᇿ㄰-㆏가-힣0-9 ·,]+$")
 
 def _mask(text, keep):
     slots = []
-    for v in keep:
+    for v in (w for k in keep for w in dict.fromkeys((k, k.replace("\u00b7", "?")))):  # rules.places() writes a middle dot so
         if v in text:
             text = text.replace(v, f"{OPEN}{len(slots)}{CLOSE}")
             slots.append(v)

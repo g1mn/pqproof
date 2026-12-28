@@ -1,0 +1,4 @@
+{"systems": [
+  {"name": "Sealing service", "paths": ["src/main/**"], "owner": "payments team"},
+  {"name": "Everything else", "paths": ["**"]}
+]}

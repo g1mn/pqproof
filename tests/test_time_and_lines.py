@@ -137,7 +137,15 @@ class Runs(unittest.TestCase):
 
     def test_files_read_right_and_tests_do_not_stop_a_pass(self):
         t = self.tree({**READ, "src/test/java/a/ATest.java": HIDDEN["cr.java"]})
-        self.assertEqual(self.check(t)[0], "pass")
+        self.assertEqual([self.check(t, SCOPE=s)[0] for s in ("all", "kex")], ["pass", "pass"])
+        inl = self.tree({"a.inl": b"x\n\0", "ok.rb": b"puts 1\n"}, "inl")
+        self.assertEqual([self.check(inl, ASK=a)[1]["a-input"]["status"] == "undecided" for a in ("0", "1")], [False, True])  # 0.17.0 did not look at .inl
+        for name, data in ((".env.cu", b"a\rb\n"), ("Jenkinsfile.inl", b"a\rb\n"), ("ci/Jenkinsfile.ino", b"\\u000a"), ("Dockerfile.cu", b"x\n\0")):
+            with self.subTest(name):  # it did look at these, for the start of the name
+                part = self.tree({name: data, "ok.rb": b"puts 1\n"}, "p-" + name.replace("/", "-"))
+                self.assertEqual([self.check(part, ASK=a)[1]["a-input"]["status"] for a in ("0", "1")], ["undecided"] * 2)
+        self.assertEqual(rules.odd_line_end(self.tree({"Jenkinsfile.inl": b"/* *\\\n/"}, "splice"), "Jenkinsfile.inl", False), "")
+        self.assertEqual({k for k, c in self.check(t, ASK="1")[1].items() if c["status"] in ("fail", "undecided")}, {"a-cbom"})  # the names in the test file are a question
 
     def test_every_line_end_reason_has_an_english_text(self):
         for _, _, why in rules.LINE_ENDS:

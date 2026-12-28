@@ -6,6 +6,7 @@ import os
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,6 +18,7 @@ sys.path.insert(0, str(PROOF))
 import prove  # noqa: E402
 import version_policy as VP  # noqa: E402
 from pqlite import receipt as R  # noqa: E402
+from pqlite import rules  # noqa: E402
 from pqlite import tlsprobe as T  # noqa: E402
 from pqlite import version as V  # noqa: E402
 
@@ -133,6 +135,25 @@ class Tamper(unittest.TestCase):
         pathlib.Path(p).write_text(json.dumps(r))
         self.assertTrue(any("tools[] lists the residue script" in w for w in self.fails(d)))
 
+    def test_the_unpacked_inputs_lie_in_the_folder_and_nothing_else_does(self):
+        def add(d):
+            pathlib.Path(d, "in", "note.txt").write_text("added later\n")
+
+        def link(*parts):
+            def change(d):
+                at = os.path.join(d, *parts)
+                shutil.move(at, d + "-moved")
+                os.symlink(d + "-moved", at)
+            return change
+
+        for name, change, want in (("in-extra", add, "in/note.txt"), ("in-link", link("in"), "in: in the receipt"), ("side-link", link("in", "fixed"), "in/fixed: in the receipt"),
+                                   ("root-link", link("in", "fixed", "pqc"), "unpacked tree in/fixed/pqc is missing")):
+            with self.subTest(name):
+                d = self.copy(name)
+                self.assertEqual(self.fails(d), [])
+                change(d)
+                self.assertTrue(any(want in w for w in self.fails(d)), self.fails(d))
+
     def test_changed_artifact_unlisted_file_tree_and_page(self):
         d = self.copy("files")
         with open(os.path.join(d, "artifacts", "weakening.json"), "a") as f:
@@ -150,6 +171,56 @@ class Tamper(unittest.TestCase):
         self.assertIn("inputs.fixed: tree hashes to", bad)
         self.assertIn("receipt.html differs", bad)
         self.assertIn("README.txt differs from this receipt", bad)
+
+    def test_a_file_beside_the_only_folder_of_a_zip(self):
+        d = self.copy("besidetop")
+        pathlib.Path(d, "in", "fixed", "extra.txt").write_text("added later\n")
+        self.assertIn("in/fixed/extra.txt: in the receipt directory but not in the receipt", "\n".join(self.fails(d)))
+
+    def test_the_unpacked_tree_stands_in_the_folder_of_its_side(self):
+        for name, root in (("deeper", "in/fixed/pqc/src"), ("otherside", "in/orig/pqc")):
+            def change(r, name=name, root=root):
+                os.makedirs(os.path.join(self.tmp.name, name, *root.split("/")), exist_ok=True)
+                r["inputs"]["fixed"]["root"] = root
+            self.assertIn(f"unpacked tree {root} is missing", self.edited(name, change))
+
+    def test_the_reasons_of_an_unread_key_are_those_of_the_rules(self):
+        self.assertEqual(R.UNRESOLVED, (rules.UNRESOLVED_KEY, rules.UNRESOLVED_API))
+
+    def test_the_verifier_runs_alone(self):
+        r = subprocess.run([sys.executable, "-I", "-B", str(PROOF / "pqlite" / "receipt.py"), "verify", self.out], capture_output=True, text=True, errors="replace")
+        self.assertEqual(r.returncode, 0, r.stdout[-300:] + r.stderr[-300:])
+
+    def test_every_count_of_both_tables_is_made_again(self):
+        for side, key in (("fixed", "rows"), ("fixed", "locations"), ("fixed", "tests"), ("fixed", "unresolved"), ("orig", "blocking"), ("orig", "rows")):
+            self.assertIn(f"{key} ", self.edited(f"{side}-{key}", lambda r, side=side, key=key: r["cbom"][side].update({key: 999})).partition("has other counts than the receipt:")[2], (side, key))
+
+    def test_the_questions_are_counted_again_from_the_table(self):
+        bad = self.edited("asked", lambda r: r["cbom"]["fixed"].update(explain=3))
+        self.assertIn("explain 0 (the receipt says 3)", bad)
+        self.assertIn("explain 0 (the receipt says None)", self.edited("noasked", lambda r: r["cbom"]["fixed"].pop("explain")))
+        self.assertIn("allowed ", self.edited("allowed", lambda r: r["cbom"]["fixed"].update(allowed=r["cbom"]["fixed"]["allowed"] + 1)))
+
+    def test_a_blocking_place_is_a_fail_and_not_undecided(self):
+        r = copy.deepcopy(self.r)
+        r["cbom"]["fixed"]["blocking"] = 1
+        next(c for c in r["checks"] if c["id"] == "a-cbom")["status"] = r["verdict"] = "undecided"
+        self.assertIn("a-cbom is undecided, but cbom.fixed.blocking is 1", "\n".join(R.consistency(r)))
+
+    def test_the_status_of_a_check_is_the_one_its_counts_give(self):
+        def after(status, cid="a-cbom", **counts):
+            r = copy.deepcopy(self.r)
+            r["params"]["require_resolved"] = counts.pop("strict", False)
+            next(c for c in r["checks"] if c["id"] == cid)["status"] = status
+            r["cbom"]["fixed"].update(counts)
+            return "\n".join(R.consistency(r))
+        self.assertIn("a-cbom is undecided, but the counts give fail", after("undecided", unresolved=1, strict=True))
+        self.assertIn("a-cbom is pass, but the counts give review", after("pass", review=1))
+        self.assertIn("a-cbom is undecided, but the counts give pass", after("undecided"))
+        self.assertNotIn("a-cbom is", after("undecided", explain=1))
+        r = copy.deepcopy(self.r)
+        r["java"]["fixed"].setdefault("listed", {})["composite"] = ["a.go:1"]
+        self.assertIn("c-classic is pass, but an allow-list line or a composite signature needs review", "\n".join(R.consistency(r)))
 
     def edited(self, name, change):
         d = self.copy(name)

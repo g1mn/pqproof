@@ -191,7 +191,8 @@ class Reading(unittest.TestCase):
     def test_every_type_residue_reads_with_these_marks_is_known(self):
         text = (PROOF / "scan" / "residue.sh").read_text(encoding="utf-8")
         listed = next(x for x in text.split("\n") if 'return "c"' in x).split("\\.(", 1)[1].split(")", 1)[0].split("|")
-        self.assertEqual(sorted(ccomments.KIND), sorted(listed))
+        # residue.sh reads a .mts, .cts, .hxx, .ipp, .tpp, .inl, .ino, .cu or .less file as 0.16.0 did, so a name in a comment there stops as well: test_the_reading_of_0_16_0_has_not_changed
+        self.assertEqual(sorted(ccomments.KIND), sorted(listed + ["cts", "mts", "hxx", "ino", "ipp", "tpp", "inl", "cu", "less"]))
 
     def test_the_list_only_adds_code(self):
         for name, marked in READ.items():
@@ -252,16 +253,20 @@ class Judged(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
 
-    def run_on(self, name, files, scope="all", expect="none"):
-        root = pathlib.Path(self.tmp, name.replace(" ", "-").replace(",", "") + scope)
+    def run_on(self, name, files, scope="all", expect="none", ask=False):
+        root = pathlib.Path(self.tmp, name.replace(" ", "-").replace(",", "") + scope + "-ask" * ask)
         root.mkdir()
         for f, body in files.items():
             (root / f).write_bytes(body if isinstance(body, bytes) else body.encode())
-        env = {**os.environ, "EXPECT": expect, "ALLOW": "none", "RECON": "none", "SCOPE": scope, "OUT": str(root) + ".out", "PYTHON": sys.executable}
+        env = {**os.environ, "EXPECT": expect, "ALLOW": "none", "RECON": "none", "SCOPE": scope, "ASK": str(int(ask)), "OUT": str(root) + ".out", "PYTHON": sys.executable}
         code = subprocess.run(["bash", str(PROOF / "prove.sh"), "--check", str(root)], env=env, capture_output=True).returncode
         self.out = pathlib.Path(env["OUT"])
         self.residue = pathlib.Path(env["OUT"], "artifacts", "residue-fixed.txt").read_text(encoding="utf-8", errors="replace")
         return code
+
+    def asked(self):
+        with open(self.out / "tables" / "cbom-fixed.csv", encoding="utf-8-sig") as f:
+            return sorted({r["위치"] for r in csv.DictReader(f) if r["판정"] == "설명 필요"})
 
     def test_a_comment_after_a_hash_is_no_code(self):
         for file, (use, none) in HASH.items():
@@ -273,7 +278,9 @@ class Judged(unittest.TestCase):
                 self.assertEqual(self.run_on("none " + file, {file: none + "\n#{ planned: ML-KEM-768, ML-DSA-65 }\n"}, expect="kem,sig"), 1)
         folds = {"a.sh": "#{{{ RSA key handling (removed)\necho done\n#}}}\n", "a.yml": "a: 1\n#{% if use_ecdsa %}\n#{{ rsa_key_path }}\nb: 2  #{{ ecdsa_curve }}\n",
                  "a.py": "x = 1\n#{{{ old: rsa.generate_private_key(65537, 2048)\ny = 2  #{ RS256 was here }\n"}
-        self.assertEqual(self.run_on("folds", folds), 0)
+        self.assertEqual(self.run_on("folds", folds, ask=True), 3)
+        self.assertEqual(self.asked(), ["a.py:3", "a.yml:4"])  # a comment behind code is a question, a line that is all comment is not
+        self.assertEqual([self.run_on("folds", folds, scope=s) for s in ("all", "kex")], [0, 0])
 
     def test_a_mark_that_opens_no_comment_hides_nothing(self):
         """One tree for all, and each file has to be stopped by itself: the names of UNSURE by residue.sh, the rest by either scanner."""
@@ -329,7 +336,9 @@ class Judged(unittest.TestCase):
                  "a.scala": 'val s = "${"; // RSA is not used here\nval t = "}"\n',
                  "Jenkinsfile": "def secs = (now() - start) / 1000\n// RSA is gone\n/* nor ECDSA */\nsh \"ls ${W}/.venv\"\n",
                  "build.gradle": "def half = (a + b) / 2\n// RSA is not used\ndef p = file(\"../../x\")\n"}
-        self.assertEqual(self.run_on("still comments", files), 0)
+        self.assertEqual([self.run_on("still comments", files, scope=s) for s in ("all", "kex")], [0, 0])
+        self.assertEqual(self.run_on("still comments", files, ask=True), 3)
+        self.assertEqual(self.asked(), ["a.js:1", "a.js:2", "a.py:5", "a.scala:1", "b.js:1", "b.js:3", "b.js:5", "b.js:6"])
 
     def test_a_long_line_takes_no_long_time(self):
         inputs = {"a.js": b"".join(b"var a%d=/*#__PURE__*/f(%d);" % (i, i) + b"x" * 150 for i in range(4000)), "b.js": b"a = 1 " + b"/[ " * 60_000, "c.groovy": b"a = " + b"/ " * 60_000,
@@ -344,7 +353,9 @@ class Judged(unittest.TestCase):
         self.assertLess(time.monotonic() - begin, 40)
     def test_a_comment_stays_a_comment(self):
         files = {"a.js": "/* rsa: crypto.generateKeyPairSync('rsa') */\nconst re = /a/;\n// RS256\n", "a.go": "package main\n/*\n rsa.GenerateKey(rand.Reader, 2048)\n*/\n"}
-        self.assertEqual(self.run_on("comments", files), 0)
+        self.assertEqual([self.run_on("comments", files, scope=s) for s in ("all", "kex")], [0, 0])
+        self.assertEqual(self.run_on("comments", files, ask=True), 3)
+        self.assertEqual(self.asked(), ["a.go:3"])  # written like code and without a mark of its own: a person sees whether it is one
 
     def test_a_flagged_line_never_gets_a_milder_status(self):
         """Every row 0.16.0 blocked or sent to review still is: only the comment flag can go."""
@@ -420,8 +431,8 @@ class Judged(unittest.TestCase):
         def some(text):
             cuts = sorted(rnd.randrange(len(text) + 1) for _ in range(8))
             return list(zip(cuts[::4], cuts[1::4])), list(zip(cuts[2::4], cuts[3::4]))
-        for name, spans, code in (("all comment", lambda t, p: ([(0, len(t))], []), lambda t: re.sub(r"[^\n]", " ", t)), ("all code", lambda t, p: ([], []), lambda t: t),
-                                  ("at random", lambda t, p: some(t), lambda t: verify.blank(t, some(t)[0]))):
+        for name, spans, code in (("all comment", lambda t, p: ([(0, len(t))], []), lambda t, wide=True: re.sub(r"[^\n]", " ", t)), ("all code", lambda t, p: ([], []), lambda t, wide=True: t),
+                                  ("at random", lambda t, p: some(t), lambda t, wide=True: verify.blank(t, some(t)[0]))):
             with self.subTest(name), mock.patch.object(ccomments, "spans", lambda t, p, real=ccomments.spans, now=spans: now(t, p) if real(t, p) is not None else None), \
                     mock.patch.object(rules, "python_code", code):
                 after, found = judged()
@@ -457,7 +468,7 @@ class Judged(unittest.TestCase):
 
     def test_the_source_lines_are_not_kept(self):
         self.run_on("kept", PASSED["regular expression"])
-        kept = [str(p) for p in pathlib.Path(self.tmp).rglob("*") if p.is_file() and b"modulusLength: 2048});\n" == p.read_bytes()[-23:]]
+        kept = [str(p.relative_to(self.tmp)) for p in pathlib.Path(self.tmp).rglob("*") if p.is_file() and b"modulusLength: 2048});\n" == p.read_bytes()[-23:]]
         self.assertEqual([k for k in kept if ".out" in k], [])
         folder = pathlib.Path(self.tmp, "temporary")
         folder.mkdir()
@@ -479,6 +490,37 @@ class Judged(unittest.TestCase):
         env = {**os.environ, "RES_CODE": str(pathlib.Path(self.tmp, "none")), "TEST_PATHS": str(PROOF / "scan" / "test-paths.ere"), "SKIP_DIRS": str(PROOF / "scan" / "skip-dirs")}
         pathlib.Path(self.tmp, "a.js").write_text("a = 1\n")
         self.assertEqual(subprocess.run(["bash", str(PROOF / "scan" / "residue.sh"), self.tmp], env=env, capture_output=True).returncode, 2)
+
+
+class Containerfile(unittest.TestCase):
+    """EXPECT reads a Containerfile as a Dockerfile. Each text is counted under every name."""
+    N = "ML-KEM-768"
+    ROWS = [(f"# {N}", 0), (f"RUN a # {N}", 0), (f"RUN a && \\\n  # {N}\n  b", 0), (f"RUN a {N}", 1), (f"RUN a '# {N}'", 1), (f"RUN a#{N}", 1), (f"RUN a \\\n  {N}", 1),
+            (f"RUN curl https://x/{N}.tgz", 1), (f"RUN rm lists/* # x\nENV A={N}", 1)]
+    NAMES = ("Dockerfile", "Containerfile", "Containerfile.prod", "Containerfile.tests", "Containerfile.mts", "Containerfile.svelte", "api.Dockerfile")
+
+    def count(self, name, text):
+        with tempfile.TemporaryDirectory() as tmp:
+            pathlib.Path(tmp, name).write_text(f"x\n{text}\ny\n")
+            out = prove.run_residue(prove.GENERIC_RESIDUE, tmp)[1]
+        return prove.parse_residue(out)["expect"]["E-MLKEM768"], out[out.index("[1]"):out.index("[4]")].replace(name + ":", "FILE:")
+
+    def test_a_name_counts_as_in_a_dockerfile(self):
+        for i, (text, want) in enumerate(self.ROWS):
+            for name in self.NAMES if i < 4 or "/" in text else self.NAMES[:2]:
+                with self.subTest(name, text=text):
+                    self.assertEqual(self.count(name, text)[0], want)
+
+    def test_other_names_count_every_line(self):
+        for name in ("ContainerfileParser.mts", "ContainerfileView.svelte", "a.mts", "a.pyi", "MyContainerfile", "a.unknown"):
+            with self.subTest(name):
+                self.assertEqual(self.count(name, f"  #kem = '{self.N}'")[0], 1)
+
+    def test_what_blocks_does_not_change(self):
+        """A classical name in a comment of a Containerfile is still a line that blocks."""
+        got = [self.count(name, "# RSA_generate_key")[1] for name in ("Containerfile", "a.unknown")]
+        self.assertEqual(*got)
+        self.assertRegex(got[0], r"code=1 ")
 
 
 class Kept(unittest.TestCase):

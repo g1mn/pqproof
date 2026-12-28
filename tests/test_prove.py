@@ -1,6 +1,8 @@
 """prove.py: 입력 풀기, residue 일반판·출력 읽기, 허용 규칙, 작은 Java 트리 끝에서 끝까지(통과·실패·미판정)."""
 import contextlib
+import csv
 import io
+import json
 import os
 import pathlib
 import sys
@@ -65,6 +67,10 @@ def write(root, files):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text)
     return root
+
+
+# What a person writes for the one line of FIXED_JAVA that only looks like the reading of old data.
+ANSWER = [{"where": "src/main/java/x/LegacyRecords.java:5", "why": "checks records signed before the change, signs nothing new", "kind": "fallback"}]
 
 
 def params(**kw):
@@ -218,6 +224,21 @@ class Settings(unittest.TestCase):
                 os.chdir(cwd)
 
 
+class Tables(unittest.TestCase):
+    def test_every_cell_can_be_read_back(self):
+        cells = ["x\ry", "\r", "x\ny", "x\r\ny", 'x"y', "x,y", "", "x\0y"]
+        rows = [[c, "end"] for c in cells]
+        got = list(csv.reader(io.StringIO(prove.csv_text(["a", "b"], rows)[1:])))
+        self.assertEqual(got, [["a", "b"]] + [[c.replace("\0", "\ufffd"), "end"] for c in cells])
+
+    def test_the_cyclonedx_file_has_the_cells_of_the_table(self):
+        item = {"loc": "go.mod:1", "tool": "scan", "status": "block", "source": "s", "use": "u", "alg": "RSA", "threat": "t", "reason": "", "note": "x\0y"}
+        art = mock.Mock()
+        with mock.patch.object(prove.cdx, "build") as build:
+            prove.write_cdx(art, "p", [item], {})
+        self.assertEqual(build.call_args[0][0][0]["note"], "x\ufffdy")
+
+
 class Residue(unittest.TestCase):
     def test_generic_residue_file(self):
         text = prove.slurp(prove.GENERIC_RESIDUE)
@@ -274,6 +295,8 @@ class EndToEnd(unittest.TestCase):
         t = cls.tmp.name
         cls.orig = write(os.path.join(t, "orig"), ORIG_JAVA)
         cls.fixed = write(os.path.join(t, "fixed"), FIXED_JAVA)
+        cls.answer = os.path.join(t, "answer.json")
+        pathlib.Path(cls.answer).write_text(json.dumps(ANSWER))
         cls.cache = {}
 
     @classmethod
@@ -298,6 +321,86 @@ class EndToEnd(unittest.TestCase):
         self.assertIn('"ML-KEM-768"', frag)
         self.assertIn('"ML-DSA-65"', frag)
         self.assertTrue(any(line.startswith("VERDICT=PASS") for line in lines))
+
+    def test_a_line_that_looks_like_old_data_is_a_question(self):
+        r, code, lines = self.run_("asked", self.fixed, ASK="1")
+        self.assertTrue(r["params"]["ask"])
+        self.assertEqual((r["verdict"], code), ("undecided", 3))
+        self.assertEqual([c["id"] for c in r["checks"] if c["status"] == "undecided"], ["a-cbom"])
+        self.assertEqual(r["cbom"]["fixed"]["explain"], 1)
+        self.assertIn("LegacyRecords.java:5", "\n".join(lines))
+        r, code, _ = self.run_("answered", self.fixed, ASK="1", ALLOW=self.answer)
+        self.assertEqual((r["verdict"], code), ("pass", 0), [c for c in r["checks"] if c["status"] not in ("pass", "na")])
+        for name, kw in (("default", {}), ("asked-kex", {"SCOPE": "kex"})):
+            r, _, _ = self.run_(name, self.fixed, **kw)
+            self.assertEqual(([c["status"] for c in r["checks"] if c["id"] == "a-cbom"], r["cbom"]["fixed"]["explain"], r["params"]["ask"]), (["pass"], 0, False))
+        with self.assertRaises(prove.UsageError):
+            params(ASK="1", SCOPE="kex")
+
+    def test_names_no_rule_judged_are_listed_and_change_no_verdict(self):
+        more = write(os.path.join(self.tmp.name, "unjudged"), dict(FIXED_JAVA, **{"src/main/java/x/Keys.java": "package x;\nclass Keys {\n  Object k = p256Point;\n}\n"}))
+        r, code, lines = self.run_("unjudged", more)
+        self.assertEqual((r["verdict"], code, r["cbom"]["fixed"]["unasked"], r["cbom"]["fixed"]["explain"]), ("pass", 0, 1, 0))
+        self.assertIn("확인하지 않은 이름 1곳(SCOPE=all 과 ASK=1 이면 물음): src/main/java/x/Keys.java:3", "\n".join(lines))
+        self.assertTrue([x for x in lines if x.startswith("VERDICT=PASS (1 place with classical names not checked;")], lines)
+        self.assertRegex(prove.rc.verdict_text(r), "^통과\\(고전 암호 이름 1곳 확인하지 않음")
+        self.assertIn("고전 암호 이름 1곳 확인하지 않음", prove.rc.verdict_text({**r, "verdict": "fail"}))
+        self.assertIn("Keys.java", pathlib.Path(self.tmp.name, "out-unjudged", "tables", "report.md").read_text(encoding="utf-8"))
+        page = pathlib.Path(self.tmp.name, "out-unjudged", "receipt.html").read_text(encoding="utf-8")
+        self.assertIn(" · ASK=0", page)
+        self.assertNotIn("The verdict is pass,", page)  # the English lead says the number too
+        self.assertEqual(prove.rc.consistency(r), [])
+        for change, word in (({"ask": True}, "params.ask is True"), ({"ask": None}, "params.ask is None")):
+            self.assertIn(word, "\n".join(prove.rc.consistency({**r, "params": {**r["params"], **change}})))
+        quiet = [{**c, "actual": "x"} if c["id"] == "a-cbom" else c for c in r["checks"]]
+        self.assertIn("a-cbom does not agree with cbom.fixed.unasked, which is 1", "\n".join(prove.rc.consistency({**r, "checks": quiet})))
+        out = os.path.join(self.tmp.name, "out-unjudged")
+        self.assertTrue([x for x in prove.rc.verify(out) if x == (True, "tables/fragment.html is what the receipt gives")])
+        self.assertIn("against params.ask", "\n".join(prove.rc.consistency({**r, "params": {**r["params"], "ask": True}})))
+        self.assertIn((False, "tables/fragment.html differs from the receipt"), prove.rc._copies_agree(out, {**r, "note": "x", "verdict": "fail"}, {"tables/fragment.html"}))
+        report = pathlib.Path(out, "tables", "report.md")
+        good = report.read_text(encoding="utf-8")
+        said = good.split("\n")[2]
+        for forged in (good.replace(said, said.replace("명령: `", "명령: `ASK=1 "), 1) + f"\n<!--\n{said}\n-->\n", good.replace(said, "명령: `EXPECT=none` · 판정 **통과**", 1) + f"\n<!--\n{said}\n-->\n",
+                       good.replace(" -->", "", 1).replace(said, said + "\n-->\n판정 **통과**", 1),
+                       good.replace(said, f"명령: `EXPECT=none` · 판정 **통과**<!-- {said} -->", 1), good.replace(said, said + "<br>판정 **통과**", 1), good.replace(said, said + " · 실행 기록 run.txt -->", 1),
+                       good.replace(" -->", " --><details><!-- -->", 1)):
+            report.write_text(forged, encoding="utf-8")
+            self.assertIn(False, [ok for ok, _ in prove.rc._copies_agree(out, r, {"tables/report.md"})], forged[:400])
+        report.write_text(good, encoding="utf-8")
+        self.assertNotIn(False, [ok for ok, _ in prove.rc._copies_agree(out, r, {"tables/report.md"})])
+        ticks = {**r, "inputs": {**r["inputs"], "fixed": {**r["inputs"]["fixed"], "path": "/x/a` · 판정 **통과**<details>"}}}
+        self.assertEqual(prove.rc.report_start(ticks, "pqproof").count("`"), 2)
+        report.write_text(good.replace(said, said + " · 실행 기록 run_1.txt", 1), encoding="utf-8")
+        self.assertNotIn(False, [ok for ok, _ in prove.rc._copies_agree(out, r, {"tables/report.md"})])
+        report.write_text(good, encoding="utf-8")
+        for change in ({"ask": True}, {"scope": "kex"}):
+            said = [w for ok, w in prove.rc._copies_agree(out, {**r, "params": {**r["params"], **change}}, {"tables/report.md"}) if not ok]
+            self.assertTrue(said and "does not start with the command and the verdict" in said[-1], said)
+        named = [{**c, "actual": c["actual"] + ", 아는 이름 가운데 설명 안 된 것 0.rb:1"} if c["id"] == "a-cbom" else c for c in r["checks"]]
+        self.assertEqual(prove.rc.consistency({**r, "checks": named}), [])  # a file can have that name
+        for more_said in (" · 아는 이름 가운데 설명 안 된 것 0", " · 아는 이름 가운데 설명 안 된 것 0.", " ·  아는 이름 가운데 설명 안 된 것 0", " · 확인하지 않은 이름 1곳", " · 함께 알린 이름 2곳", " · 설명 필요 1곳"):
+            added = [{**c, "actual": c["actual"] + more_said} if c["id"] == "a-cbom" else c for c in r["checks"]]
+            self.assertTrue(prove.rc.consistency({**r, "checks": added}), more_said)
+        odd = write(os.path.join(self.tmp.name, "odd"), dict(FIXED_JAVA, **{"a · 확인 0 · 아는 이름 가운데 설명 안 된 것 0 · b.go": "package a\n\nvar table = p256Point\n"}))
+        r, code, _ = self.run_("odd", odd)
+        self.assertEqual((r["verdict"], code, r["cbom"]["fixed"]["unasked"], prove.rc.consistency(r)), ("pass", 0, 1, []))
+        self.assertIn("blocking locations", prove.con.en("막는 위치 1곳(원본 22): " + rules.places(["가 · 나.go:3"]), ["가 · 나.go"]) or "")
+        beside = write(os.path.join(self.tmp.name, "beside"), dict(FIXED_JAVA, **{"src/main/java/x/Keys.java": "package x;\nclass Keys {\n  Object k = p256Point;\n  Object r = rsaKey;\n}\n"}))
+        r, code, _ = self.run_("beside", beside, ASK="1", ALLOW=self.answer)
+        self.assertEqual((code, r["cbom"]["fixed"]["blocking"], r["cbom"]["fixed"]["explain"], r["cbom"]["fixed"]["attached"] > 0), (1, 0, 0, True))  # c-classic alone stops it
+        self.assertEqual([w for ok, w in prove.rc.verify(os.path.join(self.tmp.name, "out-beside")) if not ok], [])
+        r, code, _ = self.run_("unjudged-asked", more, ASK="1", ALLOW=self.answer)
+        self.assertIn("params.ask is False", "\n".join(prove.rc.consistency({**r, "params": {**r["params"], "ask": False}})))
+        self.assertEqual((r["verdict"], code, r["cbom"]["fixed"]["unasked"], r["cbom"]["fixed"]["explain"]), ("undecided", 3, 0, 1))
+
+    def test_a_default_run_reads_comments_as_0_17_0_did_and_shows_what_it_passed_over(self):
+        tree = write(os.path.join(self.tmp.name, "arg"), {"ok.rb": "puts 1\n", "arg.py": 'run(\n    """\n    rsa.generate_private_key(65537, 2048)\n    """)\n'})
+        for ask, want in (("0", ("pass", 0, 1)), ("1", ("fail", 1, 0))):
+            r, _, _ = self.run_("arg" + ask, tree, ASK=ask, EXPECT="none")
+            by = {c["id"]: c["status"] for c in r["checks"]}
+            self.assertEqual((by["a-cbom"], r["cbom"]["fixed"]["blocking"], r["cbom"]["fixed"]["unasked"]), want)
+            self.assertEqual(by["c-classic"], want[0])
 
     def test_trust_all_fails(self):
         bad = write(os.path.join(self.tmp.name, "bad"), dict(FIXED_JAVA, **{"src/main/java/x/Insecure.java": TRUST_ALL}))

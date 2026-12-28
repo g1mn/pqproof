@@ -1,0 +1,6 @@
+$ bash /opt/pqproof-0.17.0/scan/cbom-scan.sh /opt/pqproof-0.17.0/examples/classic
+# exit=0
+CBOM 23건 → /work/proof-out/sys/artifacts/cbom-orig/cbom-20261226-133247.md, /work/proof-out/sys/artifacts/cbom-orig/cbom-20261226-133247.csv
+  22 쇼어로 깨짐
+   1 간접(라이브러리)
+

@@ -1,0 +1,43 @@
+# Folders to skip. Single source for pqlite/skipdirs.py, scan/residue.sh and scan/cbom-scan.sh; part of the ruleset hash.
+# One '<kind> <value>' per line; lines starting with '#' and blank lines are ignored.
+# any <name>        skip at any depth (VCS data, fetched deps, caches, virtualenvs). Under the main marker, skip only
+# next to a build file (src/main/java/com/bank/venv/ is production source).
+# output <name>     build output or vendored deps: skip only at the tree top or next to a build file, never when the
+# path has the main marker (src/main/java/com/x/vendor/ is production source).
+# buildfile <name>  a file that marks a sibling output or any folder as build output or deps.
+# main <marker>     production source marker, matched against '/' + path in the tree + '/'.
+# Skipped output folders, and any folders away from the tree top or a build file, are counted in evidence inputs.*.skipped;
+# code files in a counted folder of the fixed tree make a-input need review.
+any .git
+any .hg
+any .svn
+any node_modules
+any __pycache__
+any .gradle
+any .idea
+any __MACOSX
+any .venv
+any venv
+any .tox
+any .terraform
+output build
+output target
+output dist
+output vendor
+buildfile pom.xml
+buildfile build.gradle
+buildfile build.gradle.kts
+buildfile settings.gradle
+buildfile settings.gradle.kts
+buildfile build.xml
+buildfile build.sbt
+buildfile package.json
+buildfile go.mod
+buildfile Cargo.toml
+buildfile pyproject.toml
+buildfile setup.py
+buildfile composer.json
+buildfile Gemfile
+buildfile Makefile
+buildfile CMakeLists.txt
+main /src/main/

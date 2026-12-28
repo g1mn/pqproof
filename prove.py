@@ -43,6 +43,7 @@ from pqlite import cdx  # noqa: E402
 from pqlite import console as con  # noqa: E402
 from pqlite import impl  # noqa: E402
 from pqlite import receipt as rc  # noqa: E402
+from pqlite import questions  # noqa: E402
 from pqlite import rules  # noqa: E402
 from pqlite import skipdirs  # noqa: E402
 from pqlite import scan as scanmod  # noqa: E402
@@ -67,7 +68,7 @@ class UsageError(Exception):
 SETTINGS = ("OUT", "TLS_TARGETS", "TLS_TARGETS_ORIG", "TLS_VIA", "CLASSIC", "EXPECT", "SCOPE", "RESIDUE", "EXTRA_EV", "OPENSSL",
             "CBOM_SCAN", "ALLOW", "EXCLUDE", "RECON", "EV_NAME", "REQUIRE_REVIEW", "PROBE_BIN_DIR", "PROFILE", "FAIL_ON_REVIEW",
             "EXPECT_FROM", "REVIEW_MAX_AGE_DAYS", "MAX_FILE_MIB", "REQUIRE_RESOLVED", "PQ_VERIFY", "PQ_VERIFY_TIMEOUT", "PQPROOF_LANG",
-            "SYSTEMS", "SCAN_TIMEOUT")
+            "SYSTEMS", "SCAN_TIMEOUT", "ASK")
 EXIT_TOOL_ERROR = 4
 EXIT_REVIEW = 5
 OTHER_ENV = ("PYTHON", "STRICT", "SELFTEST_DIR", "KEEP", "ORDERS_EDGE", "TEST_PATHS", "SARIF_SCHEMA", "PQPROOF_HOME",
@@ -204,6 +205,9 @@ class Params:
             raise UsageError(f"EV_NAME은 evidence/ 안 파일 이름: {self.ev!r}")
         if self.scope not in SCOPES:
             raise UsageError(f"SCOPE는 all 또는 kex: {self.scope!r}")
+        self.ask = flag(env, "ASK")
+        if self.ask and self.scope != "all":
+            raise UsageError("ASK=1 은 SCOPE=all 에서만 쓴다")
         if self.classic not in ("allow", "deny"):
             raise UsageError(f"CLASSIC은 allow 또는 deny: {self.classic!r}")
         if not (self.tls_via == "host" or re.fullmatch(r"container:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", self.tls_via)):
@@ -364,7 +368,7 @@ def input_problem(path):
 MAX_SKIPPED = 100
 
 
-def prepare_input(path, out, side, skip_rules=None, max_bytes=rules.MAX_TEXT):
+def prepare_input(path, out, side, skip_rules=None, max_bytes=rules.MAX_TEXT, wide=True):
     """(receipt 입력 칸, 트리 루트 경로, 파일 목록, 입력 정보 {links, skipped_output}). 건너뛰는 폴더는 scan/skip-dirs(skip_rules).
     links: 트리의 심볼릭 링크와 zip 안 링크(풀지 않음)마다 rules.link_info. skipped_output: 세는 폴더(산출물 폴더와 제자리가 아닌
     any 이름 폴더, pqlite/skipdirs.Rules.kind)마다 파일·코드 파일 수. 코드 파일이 없는 any 이름 폴더는 이름만 skipped 에 적는다."""
@@ -415,7 +419,7 @@ def prepare_input(path, out, side, skip_rules=None, max_bytes=rules.MAX_TEXT):
             "skipped": sorted({r.rsplit("/", 1)[-1] for r, k in skips if k == "any"} | quiet_any) + shown[:MAX_SKIPPED]
             + ([f"외 {len(shown) - MAX_SKIPPED}곳"] if len(shown) > MAX_SKIPPED else []),
             "oversize": big[:MAX_SKIPPED] + ([f"외 {len(big) - MAX_SKIPPED}개"] if len(big) > MAX_SKIPPED else [])}
-    ends = [(r, w) for r, d, _ in files if not d.startswith("symlink:") and not scanmod.is_test(r) for w in [rules.odd_line_end(root, r)] if w]
+    ends = [(r, w) for r, d, _ in files if not d.startswith("symlink:") and not scanmod.is_test(r) for w in [rules.odd_line_end(root, r, wide)] if w]
     return info, root, files, {"links": links, "skipped_output": skip_out, "oversize": big, "line_ends": ends}
 
 
@@ -504,12 +508,19 @@ def run_cbom_scan(script, root, outdir, openssl, cache=None, tree=None, test_pat
     return True, os.path.join(outdir, csvs[0]), rows
 
 
+def no_nul(cell):
+    # Python 3.9 cannot read a NUL in a CSV table, and 3.10 cannot write one.
+    return cell.replace("\0", "\ufffd") if isinstance(cell, str) else cell
+
+
 def csv_text(head, rows):
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\n")
-    w.writerow(head)
-    w.writerows(rows)
-    return "\ufeff" + buf.getvalue()
+    # Python 3.9 quotes a carriage return only when the line end has one, and a bare one cannot be read back.
+    out = []
+    for row in (head, *rows):
+        buf = io.StringIO()
+        csv.writer(buf, lineterminator="\r\n").writerow([no_nul(x) for x in row])
+        out.append(buf.getvalue()[:-2] + "\n")
+    return "\ufeff" + "".join(out)
 
 
 # Masks secrets in excerpts: keytool and jarsigner -storepass and -keypass values, OpenSSL pass: values, password= and token=
@@ -559,7 +570,7 @@ def cbom_csv(items, with_system=False):
 
 def write_cdx(art, path, items, meta):
     """CBOM 항목을 CycloneDX 1.7 JSON 으로도 쓴다(0.7.0, pqlite/cdx.py). 비고 칸은 cbom_csv 와 같이 redact() 를 거친다."""
-    return art.add_json(path, cdx.build([dict(i, note=redact(i["note"])[0]) for i in items], meta))
+    return art.add_json(path, cdx.build([{k: no_nul(v) for k, v in dict(i, note=redact(i["note"])[0]).items()} for i in items], meta))
 
 
 def run_residue(script, root, test_paths=None, skip_dirs=None, timeout=None, code=b""):
@@ -580,18 +591,18 @@ def run_residue(script, root, test_paths=None, skip_dirs=None, timeout=None, cod
     return rcode, f"$ bash {script} {root}\n{stdout}{stderr}\n# exit={rcode}\n"
 
 
-def more_code(root, files, excluded=()):
+def more_code(root, files, excluded=(), wide=True):
     out = set(excluded)
-    return rules.not_comments(root, [r for r, d, _ in files if r not in out and not d.startswith("symlink:")])
+    return rules.not_comments(root, [r for r, d, _ in files if r not in out and not d.startswith("symlink:")], wide)
 
 
-def java_side(parsed, lines, allow, more=None):
+def java_side(parsed, lines, allow, more=None, *seen):
     """The residue counts judge() reads. lines, allow: the converted tree's, None for the original."""
     if parsed is None:
         return None
     return {"families": parsed["families"], "expect": parsed["expect"], "weak_pqc": parsed["weak_pqc"], "legacy_write": parsed["legacy_write"],
             "sites_left": parsed["sites_left"], "verdict": parsed["verdict"], "tests": parsed["tests"], **(more or {}),
-            **({"listed": reclass_residue(parsed, lines, allow)} if lines else {})}
+            **({"listed": reclass_residue(parsed, lines, allow, *seen)} if lines else {})}
 
 
 def classical_places(items, parsed, lines):
@@ -607,7 +618,8 @@ def classical_places(items, parsed, lines):
 def cbom_side(ok, items, counts, nloc, more=None):
     return {"rows": len(items), "locations": nloc, "blocking": counts["block"], "allowed": counts["allow"], "review": counts["review"],
             "comment_or_test": counts["comment"], "tests": counts["tests"], "check": counts["check"], "info": counts["info"],
-            "out_of_scope": counts["scope"], "unresolved": counts["unresolved"], "cbom_scan_ok": ok, **(more or {})}
+            "out_of_scope": counts["scope"], "unresolved": counts["unresolved"], "explain": counts["explain"], "attached": counts["attached"],
+            "unasked": counts["unasked"], "cbom_scan_ok": ok, **(more or {})}
 
 
 def tls_runs(params, tls_dir, art_log, targets, baseline, expect):
@@ -871,16 +883,7 @@ def md_table(head, rows):
 def report_md(r, fixed_items, ev):
     """검사 결과, 전환 뒤 남은 항목, (주소를 줬을 때) TLS 대상별 실측을 마크다운 표로 낸다."""
     p = r["params"]
-    kex = p.get("scope") == "kex"
-    env = ([f"SCOPE={p['scope']}"] if kex else []) + ["EXPECT=" + (",".join(p["expect"]) or "none")] \
-        + ([f"CLASSIC={p['classic']}"] if p["classic"] != "allow" else []) + (["TLS_TARGETS=…"] if p["tls_targets"] else []) \
-        + (["REQUIRE_REVIEW=1"] if p.get("require_review") else [])
-    cmd = " ".join(env) + f" {entry_cmd()} {os.path.basename(r['inputs']['orig']['path'])} " \
-        f"{os.path.basename(r['inputs']['fixed']['path'])}"
-    fx = r["inputs"]["fixed"]
-    out = [f"<!-- prove.sh가 만든 표. 고친 판 트리 sha256 {fx['tree_sha256']}"
-           + (f", zip sha256 {fx['zip_sha256']}" if fx["zip_sha256"] else "") + ". receipt_id는 같은 폴더 receipt.json. -->", "",
-           f"명령: `{md_cell(cmd, html=False)}` · 판정 **{rc.verdict_text(r)}**" + (f" · 실행 기록 {ev}" if ev else ""), ""]
+    out = (rc.report_start(r, entry_cmd()) + (f" · 실행 기록 {ev}" if ev else "")).split("\n") + [""]
     if r.get("format_version"):
         out += [f"판정 근거: pqproof {r['tool_version']} · 규칙 묶음 {r['ruleset_version']} "
                 f"(sha256 `{r['ruleset_sha256'][:16]}`) · 증적 형식 {r['format_version']}", ""]
@@ -909,6 +912,30 @@ def report_md(r, fixed_items, ev):
             more.append("c-classic 전체 줄은 artifacts/residue-fixed.txt 의 LEFT 줄.")
         more.append("꼭 남겨야 하는 줄은 허용 목록에 사유와 함께 적는다: " + doc_url("guide/allowlist.md"))
         out += [" ".join(more), ""]
+    asked = {}
+    for it in fixed_items:
+        if it["status"] == "explain":
+            asked.setdefault(it.get("names_digest") or it["loc"], []).append(it)
+    if asked:
+        rows = []
+        for key, group in sorted(asked.items(), key=lambda kv: al._loc_key(kv[1][0]["loc"]))[:20]:
+            locs = sorted({it["loc"] for it in group}, key=al._loc_key)
+            field = "tests_digest" if group[0]["use"] == "시험 코드" else "names_digest"
+            rows.append([" ".join(f"`{x}`" for x in locs[:6]) + (f" 외 {len(locs) - 6}곳" if len(locs) > 6 else ""), ", ".join(dict.fromkeys(it["alg"] or it["use"] for it in group))[:80],
+                         group[0]["reason"], f"`\"{field}\": \"{key}\"`" if group[0].get("names_digest") else "`where` 에 이 줄"])
+        out += [f"설명 필요(물음 {len(asked)}개)", "", md_table(["위치", "이름", "까닭", "허용 목록에 적을 칸"], rows), "",
+                "줄을 읽고, 고전 암호를 쓰면 고친다. 남겨야 하면 허용 목록에 까닭(why)과 함께 적는다. 이름이나 그 줄이 바뀌면 다시 묻는다. 전체는 tables/cbom-fixed.csv('판정'이 설명 필요인 행): "
+                + doc_url("guide/allowlist.md"), ""]
+    names = {}
+    for it in fixed_items:
+        if it["status"] == "unasked":
+            path, line = rules.split_loc(it["loc"])
+            names.setdefault(path, []).append((line, it["alg"]))
+    if names:
+        rows = [[f"`{p}`", ", ".join(str(n) for n, _ in v[:8] if n) + (" 외" if len(v) > 8 else ""), ", ".join(dict.fromkeys(a for _, a in v))[:80]] for p, v in sorted(names.items())[:20]]
+        rows += [[f"외 {len(names) - 20}개 파일", "", ""]] if len(names) > 20 else []
+        out += [f"확인하지 않은 이름({len(names)}개 파일)", "", md_table(["파일", "줄", "이름"], rows), "",
+                "규칙이 판단하지 못한 고전 암호 이름이나 읽지 못한 파일이다. 줄 칸이 비면 파일 이름에 든 이름이거나 읽지 못한 파일이다. 판정에 넣지 않았다. SCOPE=all 과 ASK=1 을 주면 이 자리를 묻고, 답할 때까지 미판정이다. 전체는 tables/cbom-fixed.csv('판정'이 확인 안 함인 행).", ""]
     left = {}
     for it in fixed_items:
         if it["status"] in ("review", "allow", "check") and RANK[it["status"]] > RANK.get(left.get(it["loc"], {}).get("status"), 0):
@@ -997,12 +1024,12 @@ def text_lines(root, rel):
 def settings_line(params, out):
     """실행 머리에 찍는 적용 설정 한 줄(오타로 엄격 모드가 꺼졌는지 바로 보이게)."""
     if params.lang == "en":
-        return (f"settings: EXPECT={','.join(params.expect) or 'none'} · SCOPE={params.scope} · CLASSIC={params.classic} · "
+        return (f"settings: EXPECT={','.join(params.expect) or 'none'} · SCOPE={params.scope}{' · ASK=1' if params.ask else ''} · CLASSIC={params.classic} · "
                 f"REQUIRE_REVIEW={1 if params.require_review else 0} · ALLOW={params.allow or 'empty (<W>/notes/unconverted.json if present)'} · "
                 f"EXCLUDE={' '.join(params.exclude) or ('none' if params.exclude_off else 'not set')} · "
                 f"TLS_TARGETS {len(params.tls_targets)}" + (f" · SYSTEMS={params.systems}" if params.systems else "") + f" · output {out}")
     allow = params.allow or "비움(<W>/notes/unconverted.json 자동)"
-    return (f"설정: EXPECT={','.join(params.expect) or 'none'} · SCOPE={params.scope} · CLASSIC={params.classic} · "
+    return (f"설정: EXPECT={','.join(params.expect) or 'none'} · SCOPE={params.scope}{' · ASK=1' if params.ask else ''} · CLASSIC={params.classic} · "
             f"REQUIRE_REVIEW={1 if params.require_review else 0} · ALLOW={allow} · "
             f"EXCLUDE={' '.join(params.exclude) or ('none' if params.exclude_off else '없음')} · "
             f"TLS_TARGETS {len(params.tls_targets)}개" + (f" · SYSTEMS={params.systems}" if params.systems else "") + f" · 출력 {out}")
@@ -1046,8 +1073,8 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     skip_rules = skipdirs.load()
     rules.MAX_TEXT = scanmod.MAX_FILE = params.max_file_bytes
     as_of = rc.iso(started)[:10]  # UTC date of started_at: --verify recomputes expiry and review age from it
-    in_o, root_o, files_o, extra_o = prepare_input(orig, out, "orig", skip_rules, params.max_file_bytes)
-    in_f, root_f, files_f, extra_f = prepare_input(fixed, out, "fixed", skip_rules, params.max_file_bytes)
+    in_o, root_o, files_o, extra_o = prepare_input(orig, out, "orig", skip_rules, params.max_file_bytes, params.ask)
+    in_f, root_f, files_f, extra_f = prepare_input(fixed, out, "fixed", skip_rules, params.max_file_bytes, params.ask)
     say(T(f"  원본 파일 {len(files_o):,} · 고친 판 파일 {len(files_f):,}", f"  original files {len(files_o):,} · converted files {len(files_f):,}"))
     early = earlier_out_line(sorted(set(earlier_outputs(files_o)) | set(earlier_outputs(files_f))), E)
     if early:
@@ -1102,25 +1129,27 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
     root_so, root_sf = root_o, root_f
     if ex_o:
         root_so, tree_so, n = make_view(root_o, files_o, set(ex_o), os.path.join(out, "in", "view-orig"))
+        in_o = {**in_o, "view_sha256": tree_so}
         if not n:
             raise UsageError(f"EXCLUDE·recon 데이터 폴더를 빼니 원본에 남는 파일이 0개다: {excl.patterns}")
     if ex_f:
         root_sf, tree_sf, n = make_view(root_f, files_f, set(ex_f), os.path.join(out, "in", "view-fixed"))
+        in_f = {**in_f, "view_sha256": tree_sf}
         if not n:
             raise UsageError(f"EXCLUDE·recon 데이터 폴더를 빼니 고친 판에 남는 파일이 0개다: {excl.patterns}")
     fixed_all = [x[0] for x in files_f if not x[1].startswith("symlink:")]
     # Two of the same list: an entry is used or not by each reading of the comments for itself.
     allow, allow_was = (al.AllowList.load(allow_path, fixed_all, lambda rel: text_lines(root_f, rel), app_roots, frozenset(ex_f), as_of,
-                                          params.review_max_age_days) for _ in range(2))
+                                          params.review_max_age_days, params.ask) for _ in range(2))
     # Resolve the same list against the original too (not for the verdict): an entry unused in the fixed tree may cover classical lines there.
     orig_all = [x[0] for x in files_o if not x[1].startswith("symlink:")]
     allow_o = (al.AllowList.load(allow_path, orig_all, lambda rel: text_lines(root_o, rel), app_roots, frozenset(ex_o), as_of,
-                                 params.review_max_age_days)
+                                 params.review_max_age_days, params.ask)
                if allow_path and allow.entries else None)
     allow_art = allow_sha = None
     if allow_path and os.path.isfile(allow_path):
         allow_art, allow_sha = art.add("artifacts/allow-list.json", slurp(allow_path, True))
-    lines_o, lines_f = Lines(root_so), Lines(root_sf)
+    lines_o, lines_f = Lines(root_so, wide=params.ask), Lines(root_sf, wide=params.ask)
     phase("준비(입력·트리 해시·제외·허용 목록)", t0)
 
     t0 = now()
@@ -1152,29 +1181,6 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         merged[side] = (ok, *merge_cbom(crow, rows, lns, sig[2], params.scope, allow if side == "fixed" else None))
         sig_was[side] = sig if len(rows) == len(was[side]) else tls_signals(root, was[side])
         merged_was[side] = (ok, *merge_cbom(crow, was[side], Lines(root, simple=True), sig_was[side][2], params.scope, allow_was if side == "fixed" else None))
-    sys_skip, n_rows, n_fixed = [], sum(len(m[1]) for m in merged.values()), len(merged["fixed"][1])
-    n_targets = sum(len(e["targets"]) for e in allow.entries) if allow else 0
-    if sysdef is not None and rc.glob_work(sysdef, n_rows, n_fixed, n_targets) > rc.MAX_GLOB_WORK:
-        globs, work = sum(len(x["paths"]) for x in sysdef), rc.glob_work(sysdef, n_rows, n_fixed, n_targets)
-        how = (f"{globs} x (3 x {n_rows} + {n_fixed} + {n_targets}) = {work:,} > {rc.MAX_GLOB_WORK:,} "
-               f"(globs x (3 x CBOM rows + fixed rows + allowlist targets))")
-        sys_skip = [(f"글롭 대조 수 {how} 가 --verify 가 다시 푸는 한도를 넘어 SYSTEMS 가 더하는 것(시스템 칸·CycloneDX 속성·사본·"
-                     "params.systems·표)을 모두 뺐다(판정은 그대로)",
-                     f"glob matches {how} are more than --verify rechecks, so everything SYSTEMS adds (system columns, CycloneDX "
-                     "properties, the copy, params.systems, the table) is left out (the verdict is the same)")]
-        sysdef = None
-    sys_art = sys_sha = None
-    if sysdef is not None:
-        sys_art, sys_sha = art.add("artifacts/systems.json", params.systems_raw)
-    for side in ("orig", "fixed"):
-        ok, items, counts, nloc = merged[side]
-        for it in items if sysdef is not None else ():
-            it["system"] = systems.of_loc(sysdef, it["loc"])
-        cbom_items[side] = items
-        table, n_masked = cbom_csv(items, sysdef is not None)
-        masked += n_masked
-        p, s = art.add(f"tables/cbom-{side}.csv", table)
-        cbom[side] = cbom_side(ok, items, counts, nloc, {"csv": p, "csv_sha256": s})
     phase("(a) CBOM(cbom-scan + scan.py)", t0)
 
     t0 = now()
@@ -1198,7 +1204,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         res_art = "artifacts/residue-generic.sh"
     else:
         res_art = None
-    java, java_was = {}, {}
+    java, java_was, stopped, answered = {}, {}, set(), set()
     res_parsed, res_was, res_done = {}, {}, {}
     slow_was = {"cbom": slow["cbom"], "residue": []}
     for side, root in (("orig", root_so), ("fixed", root_sf)):
@@ -1206,7 +1212,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
             java[side] = java_was[side] = None
             continue
         if root not in res_done:  # a check of one tree has it on both sides
-            more = more_code(root, files_o if side == "orig" else files_f, ex_o if side == "orig" else ex_f)
+            more = more_code(root, files_o if side == "orig" else files_f, ex_o if side == "orig" else ex_f, params.ask)
             got = run_residue(res_script, root, tp_file, sd_file, params.scan_timeout, more)
             res_done[root] = got, run_residue(res_script, root, tp_file, sd_file, params.scan_timeout) if more else got
         (rcode, text), (rcode_was, text_was) = res_done[root]
@@ -1215,9 +1221,35 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
         p, s = art.add(f"artifacts/residue-{side}.txt", text)
         parsed = parse_residue(text)
         res_parsed[side] = parsed
-        java[side] = java_side(parsed, lines_f if side == "fixed" else None, allow, {"output": p, "output_sha256": s})
+        java[side] = java_side(parsed, lines_f if side == "fixed" else None, allow, {"output": p, "output_sha256": s}, *((stopped, answered) if side == "fixed" else ()))
         res_was[side] = parse_residue(text_was)
         java_was[side] = java_side(res_was[side], Lines(root, simple=True) if side == "fixed" else None, allow_was)
+    # The questions come after every rule has spoken: a name in a file that a rule stops is shown beside that stop.
+    merged["fixed"] = (*merged["fixed"][:2], *questions.settle(merged["fixed"][1], lines_f if params.ask else Lines(root_sf), params.scope, params.ask, allow, stopped, answered))
+    allow_was.copy_answers(allow)
+    sys_skip, n_rows, n_fixed = [], sum(len(m[1]) for m in merged.values()), len(merged["fixed"][1])
+    n_targets = sum(len(e["targets"]) for e in allow.entries) if allow else 0
+    if sysdef is not None and rc.glob_work(sysdef, n_rows, n_fixed, n_targets) > rc.MAX_GLOB_WORK:
+        globs, work = sum(len(x["paths"]) for x in sysdef), rc.glob_work(sysdef, n_rows, n_fixed, n_targets)
+        how = (f"{globs} x (3 x {n_rows} + {n_fixed} + {n_targets}) = {work:,} > {rc.MAX_GLOB_WORK:,} "
+               f"(globs x (3 x CBOM rows + fixed rows + allowlist targets))")
+        sys_skip = [(f"글롭 대조 수 {how} 가 --verify 가 다시 푸는 한도를 넘어 SYSTEMS 가 더하는 것(시스템 칸·CycloneDX 속성·사본·"
+                     "params.systems·표)을 모두 뺐다(판정은 그대로)",
+                     f"glob matches {how} are more than --verify rechecks, so everything SYSTEMS adds (system columns, CycloneDX "
+                     "properties, the copy, params.systems, the table) is left out (the verdict is the same)")]
+        sysdef = None
+    sys_art = sys_sha = None
+    if sysdef is not None:
+        sys_art, sys_sha = art.add("artifacts/systems.json", params.systems_raw)
+    for side in ("orig", "fixed"):
+        ok, items, counts, nloc = merged[side]
+        for it in items if sysdef is not None else ():
+            it["system"] = systems.of_loc(sysdef, it["loc"])
+        cbom_items[side] = items
+        table, n_masked = cbom_csv(items, sysdef is not None)
+        masked += n_masked
+        p, s = art.add(f"tables/cbom-{side}.csv", table)
+        cbom[side] = cbom_side(ok, items, counts, nloc, {"csv": p, "csv_sha256": s})
     for lst, items, parsed, lns in ((allow, cbom_items["orig"], res_parsed.get("orig"), lines_o),
                                     (allow_was, merged_was["orig"][1], res_was.get("orig"), Lines(root_so, simple=True))):
         lst.finish()
@@ -1350,7 +1382,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                       "verdict": verdict, "format_version": ver.FORMAT_VERSION, "weakening": {"review": review}, "checks": checks,
                       "allowlist": {"unreviewed": len(pending), "unused": len(unused), "write_review": len(allow.write_review()),
                                     "legacy": name_only, "composite": composite_locs, "expired": len(allow.expired())},
-                      "cbom": {"fixed": {"unresolved": cbom["fixed"]["unresolved"]}}}),
+                      "cbom": {"fixed": {"unresolved": cbom["fixed"]["unresolved"], "unasked": cbom["fixed"]["unasked"]}}}),
                   "allow_unreviewed": len(pending), "checks": {c["id"]: c["status"] for c in checks}},
     })
 
@@ -1359,7 +1391,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
              tool("profiles", rules.PROFILES_FILE), tool("kat-kpqc", impl.KAT_FILE), tool("kat-excerpts", os.path.join(HERE, "scan", "kat"))]
     pyfiles = ["prove.py", "prove.sh", "pqlite/scan.py", "pqlite/verify.py", "pqlite/tlsprobe.py", "pqlite/receipt.py",
                "pqlite/allowlist.py", "pqlite/version.py", "pqlite/rules.py", "pqlite/skipdirs.py", "pqlite/impl.py", "pqlite/cdx.py",
-               "pqlite/console.py", "pqlite/systems.py", "pqlite/ccomments.py", "pqlite/oldread.py"]
+               "pqlite/console.py", "pqlite/systems.py", "pqlite/ccomments.py", "pqlite/oldread.py", "pqlite/questions.py"]
     tools += [tool(p, os.path.join(HERE, p)) for p in pyfiles]
     if probe:
         tools.append(probe)
@@ -1378,7 +1410,7 @@ def run(orig, fixed, params, out=None, cache=None, quiet=False):
                     "residue": res_script or "", "allow": allow_path or "", "exclude": excl.patterns,
                     "recon": recon_path or "", "require_review": params.require_review, "profile": params.profile,
                     "fail_on_review": params.fail_on_review, "require_resolved": params.require_resolved, "expect_from": params.expect_from,
-                    "review_max_age_days": params.review_max_age_days, "max_file_bytes": params.max_file_bytes, "mode": params.mode},
+                    "review_max_age_days": params.review_max_age_days, "max_file_bytes": params.max_file_bytes, "mode": params.mode, "ask": params.ask},
          "changed": {"added": added, "removed": removed, "modified": modified, "file": ch_path, "file_sha256": ch_sha},
          "cbom": cbom, "java": java_rec, "tls": tls,
          "weakening": {"deny": deny, "review": review, "file": wp, "file_sha256": ws},
@@ -1561,7 +1593,7 @@ def inventory(tree, params, out=None, quiet=False):
     make_out(out)
     art = rc.Artifacts(out)
     rules.MAX_TEXT = scanmod.MAX_FILE = params.max_file_bytes
-    info, root, files, extra = prepare_input(tree, out, "tree", skipdirs.load(), params.max_file_bytes)
+    info, root, files, extra = prepare_input(tree, out, "tree", skipdirs.load(), params.max_file_bytes, params.ask)
     if not files:
         raise UsageError(f"읽을 파일이 0개다: {info['path']}")
     early = earlier_out_line(earlier_outputs(files), params.lang == "en")
@@ -1576,7 +1608,7 @@ def inventory(tree, params, out=None, quiet=False):
     ok, _, crow = run_cbom_scan(params.cbom_scan, root, os.path.join(out, "artifacts", "cbom"), params.openssl, None, None, tp_file, sd_file,
                                 params.scan_timeout)
     art.register_dir("artifacts/cbom")
-    items, counts, nloc = merge_cbom(crow, rows, Lines(root), sig[2], params.scope, None)
+    items, counts, nloc = merge_cbom(crow, rows, Lines(root, wide=params.ask), sig[2], params.scope, None)
     sysdef = params.systems_defs
     for it in items if sysdef is not None else ():
         it["system"] = systems.of_loc(sysdef, it["loc"])
@@ -1585,7 +1617,7 @@ def inventory(tree, params, out=None, quiet=False):
     sys_art = sys_sha = None
     if sysdef is not None:
         sys_art, sys_sha = art.add("artifacts/systems.json", params.systems_raw)
-    code, text = run_residue(params.residue or GENERIC_RESIDUE, root, tp_file, sd_file, params.scan_timeout, more_code(root, files))
+    code, text = run_residue(params.residue or GENERIC_RESIDUE, root, tp_file, sd_file, params.scan_timeout, more_code(root, files, wide=params.ask))
     art.add("artifacts/residue.txt", text)
     parsed = parse_residue(text)
     fams = parsed["families"] if parsed else None
@@ -2221,6 +2253,10 @@ def next_steps(r, fixed_items, out, lang="ko"):
                        "미판정은 통과로 세지 않는다",
                        "next steps: the reason for undecided is in the check lines above (for example, give TLS_TARGETS addresses when "
                        "there is a TLS server signal). Undecided does not count as pass"))
+        if r["cbom"]["fixed"].get("explain"):
+            lines.append(T("  설명 필요: tables/report.md 의 '설명 필요' 표에서 줄을 읽고 고치거나, 까닭을 허용 목록에 적는다. 설명 " + doc_url("guide/allowlist.md"),
+                           "  to explain: read the lines of status=explain in tables/cbom-fixed.cdx.json, then change them or write the reason in the allowlist. Guide "
+                           + doc_url("guide/allowlist.md")))
         if any("SCAN_TIMEOUT" in c["actual"] for c in r["checks"]):
             lines.append(T("  시간 초과: 제한 시간(초)을 늘려 다시 돌린다. 예: SCAN_TIMEOUT=3600",
                            "  time limit: run again with a longer limit in seconds, for example SCAN_TIMEOUT=3600"))

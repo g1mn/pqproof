@@ -6,8 +6,8 @@ What cannot be told apart is code: a file whose last string or comment has no en
 is JSX text)."""
 import re
 
-NAMES = {"js": "js mjs cjs jsx ts tsx jsonc", "go": "go", "java": "java", "kotlin": "kt kts", "scala": "scala", "groovy": "groovy gradle", "swift": "swift",
-         "dart": "dart", "cs": "cs", "rust": "rs", "php": "php", "c": "c cc cpp cxx h hpp hh m mm", "css": "css scss", "sol": "sol"}
+NAMES = {"js": "js mjs cjs jsx ts tsx mts cts jsonc", "go": "go", "java": "java", "kotlin": "kt kts", "scala": "scala", "groovy": "groovy gradle", "swift": "swift",
+         "dart": "dart", "cs": "cs", "rust": "rs", "php": "php", "c": "c cc cpp cxx h hpp hh hxx ipp tpp inl ino cu m mm", "css": "css scss less", "sol": "sol"}
 KIND = {ext: kind for kind, exts in NAMES.items() for ext in exts.split()}
 NESTED = {"kotlin", "scala", "swift", "dart", "rust"}  # /* /* */ */ is one comment
 REGEX = {"js", "groovy", "swift"}
@@ -27,9 +27,14 @@ SWIFT_REGEX = re.compile(r"(#+)/")
 TOKEN = re.compile(r"""/[/*]|["'`{}()#/]|\?>|<<<|\$/""")
 
 
-def kind_of(path):
+LATER = {"hxx", "ipp", "tpp", "inl", "ino", "cu", "less"}
+
+
+def kind_of(path, wide=True):
+    """wide=False: without the endings 0.17.0 did not know, LATER and those in capitals."""
     base = path.rsplit("/", 1)[-1]
-    return "groovy" if base.startswith("Jenkinsfile") else KIND.get(base.rsplit(".", 1)[-1]) if "." in base else None
+    ext = base.rsplit(".", 1)[-1] if "." in base else ""
+    return "groovy" if base.startswith("Jenkinsfile") else KIND.get(ext.lower()) if wide or ext == ext.lower() and ext not in LATER else None
 
 
 HOLE = {"kotlin": r"\$\{", "groovy": r"\$\{", "scala": r"\$\{", "dart": r"\$\{", "swift": r"\\\(", "php": r"\{(?=\$)|\$\{"}  # code inside a string

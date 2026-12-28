@@ -270,6 +270,18 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(r["excluded"]["count_fixed"], 2)
         self.assertEqual(r["params"]["exclude"], ["data/**"])
 
+    def test_the_copy_without_the_excluded_files_is_verified(self):
+        fx = self.tree("copy", {BOX: FIXED_BOX % "", "data/app.db": b"SQLite format 3\x00" + bytes(64)})
+        r, _, _, out = self.run_("copy-out", fx, ALLOW=self.allow(OK_LIST), EXCLUDE="data/**")
+        self.assertIn("view_sha256", r["inputs"]["fixed"])
+        self.assertEqual([m for ok, m in rc.verify(out) if not ok], [])
+        view = os.path.join(out, "in", "view-fixed")
+        for change in ({"node_modules/evil.js": "x\n"}, {BOX: "class Other {}\n"}):
+            write(view, change)
+            self.assertTrue(any("the copy without the excluded files hashes to" in m for ok, m in rc.verify(out) if not ok), change)
+            for path in change:
+                os.remove(os.path.join(view, *path.split("/"))) if path != BOX else None
+
     def test_exclude_never_drops_code(self):
         r, _, _, _ = self.run_("excode", self.fixed, EXCLUDE="src/**")
         self.assertEqual(r["verdict"], "fail")
@@ -363,7 +375,12 @@ class EndToEnd(unittest.TestCase):
         self.assertIsNone(deck["tls"])
 
     def test_hybrid_component_allowed_standalone_fails(self):
-        r, code, _, _ = self.run_("hyb", self.tree("hyb", dict(HYB, **{BOX: FIXED_BOX % ""})), ALLOW=self.allow(OK_LIST))
+        r, code, _, _ = self.run_("hyb-default", self.tree("hyb-default", dict(HYB, **{BOX: FIXED_BOX % ""})), ALLOW=self.allow(OK_LIST))
+        self.assertEqual((r["verdict"], code, r["cbom"]["fixed"]["explain"]), ("pass", 0, 0), [c for c in r["checks"] if c["status"] != "pass"])
+        r, code, _, _ = self.run_("hyb-asked", self.tree("hyb-asked", dict(HYB, **{BOX: FIXED_BOX % ""})), ALLOW=self.allow(OK_LIST), ASK="1")
+        self.assertEqual((r["verdict"], code, r["cbom"]["fixed"]["explain"]), ("undecided", 3, 2))
+        combined = OK_LIST + [{"where": "src/main/java/x/Hyb.java:7-9", "why": "the X25519 half of the combined key, joined with ML-KEM below"}]
+        r, code, _, _ = self.run_("hyb", self.tree("hyb", dict(HYB, **{BOX: FIXED_BOX % ""})), ALLOW=self.allow(combined), ASK="1")
         self.assertEqual((r["verdict"], code), ("pass", 0), [c for c in r["checks"] if c["status"] != "pass"])
         self.assertTrue(any(x.startswith("src/main/java/x/Hyb.java:") for x in r["allowlist"]["hybrid"]), r["allowlist"]["hybrid"])
         r, _, _, _ = self.run_("plain", self.tree("plain", dict(HYB, **PLAIN, **{BOX: FIXED_BOX % ""})), ALLOW=self.allow(OK_LIST))
@@ -630,9 +647,10 @@ class HumanReview(unittest.TestCase):
         pathlib.Path(bad, "deck.json").write_text(rc.render_deck(rec))
         pathlib.Path(bad, "README.txt").write_text(rc.render_readme(rec))
         fails = [w for ok, w in rc.verify(bad) if not ok]
-        self.assertEqual(len(fails), 1, fails)
+        self.assertEqual(len(fails), 2, fails)
         self.assertTrue(fails[0].startswith("allowlist review fields disagree with the copied allow list"), fails)
         self.assertIn("someone.else", fails[0])
+        self.assertEqual(fails[1], "tables/fragment.html differs from the receipt")
         res = subprocess.run(["bash", PROVE_SH, "--verify", bad], capture_output=True, text=True)
         self.assertEqual(res.returncode, 1)
         self.assertIn("FAIL allowlist review fields disagree", res.stdout)
@@ -642,6 +660,30 @@ class HumanReview(unittest.TestCase):
         rec["allowlist"]["entries"][0]["reviewed_via"] = None
         self.assertTrue(any("reviewed_via is None, but reviewed_by and reviewed_at are set" in p for p in rc.consistency(rec)),
                         rc.consistency(rec))
+
+    def test_a_wrong_digest_field_counts_as_unused_without_ask(self):
+        bad = [{"names_digest": ""}, {"names_digest": "0" * 32, "tests_digest": "0" * 32}, {"tests_digest": ""}, {"where": "a.go:1", "names_digest": "0" * 32}]
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp, "list.json")
+            p.write_text(json.dumps([{"where": "a.go", "why": "x", **x} for x in bad]))
+            for ask, want in ((False, "unused"), (True, "invalid")):
+                got = al.AllowList.load(str(p), ["a.go"], lambda rel: 3, ask=ask).finish()
+                got.note_other(None, [])
+                self.assertEqual([e["status"] for e in got.entries], [want] * 4)
+                self.assertEqual(len(got.unused()), 0 if ask else 4)  # 0.17.0 counted them, and REQUIRE_REVIEW=1 fails on them
+                self.assertIsNone(got.match("a.go", 1))
+                self.assertFalse([w for w in got.warnings if "그 답이면 그대로 둔다" in w])
+
+    def test_a_names_digest_entry_for_a_deleted_file_counts_without_ask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp, "list.json")
+            p.write_text(json.dumps([{"where": w, "why": "x", "names_digest": "0" * 32} for w in ("gone.go", "gone.go:2")]))
+            for ask in (False, True):
+                got, orig = (al.AllowList.load(str(p), files, lambda rel: 3, ask=ask) for files in (["a.go"], ["a.go", "gone.go"]))
+                got.finish().note_other(orig, ["gone.go:2"])
+                self.assertEqual([e["status"] for e in got.entries], ["invalid"] * 2)
+                self.assertEqual(len(got.unused()), 0 if ask else 1)  # the first entry that covers the line has it, as with any other entry
+                self.assertIsNone(orig.match("gone.go", 2))
 
     def test_old_receipt_keeps_old_verdict_note(self):
         """결함 D1 뒤 칸(unused·write_review)이 없는 옛 증적은 판정 옆 표시가 예전 그대로다(옛 receipt.html·deck.json 이 맞게)."""
@@ -827,7 +869,7 @@ class UnusedEntries(unittest.TestCase):
         fails = [w for ok, w in rc.verify(bad) if not ok]
         self.assertTrue(any("is missing" in w for w in fails), fails)
         self.assertTrue(any(w.startswith("evidence-fragment.json says") for w in fails), fails)
-        self.assertTrue(any(w.startswith("tables/report.md does not say") for w in fails), fails)
+        self.assertTrue(any(w.startswith("tables/report.md does not start with") for w in fails), fails)
 
 
 if __name__ == "__main__":

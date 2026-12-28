@@ -7,7 +7,9 @@ src/test·test·tests·*Test 와 Go _test.go, residue.sh 는 src/test·test·tes
 처음 고친 판은 폴더 이름을 경로 어디서든 맞춰 src/main/java/com/example/… 이 통째로 시험이 됐다(독립 검토에서 찾음). 그래서 목록 둘째 줄에
 본 소스 표시(/src/main/)를 두고 그 앞부분만 맞춰 보며, examples·samples·spec·fixtures·mock(s) 는 트리 맨 위 폴더만 본다.
 """
+import json
 import os
+import re
 import pathlib
 import shutil
 import subprocess
@@ -179,6 +181,14 @@ class EndToEnd(unittest.TestCase):
 
     def test_go_negative_test_passes_both_checks_and_is_counted(self):
         fx = self.tree("gotest", {"internal/seal/seal_test.go": GO_TEST})
+        r, code, lines, out = self.run_("gotest-asked", CLASSIC, fx, ASK="1")
+        self.assertEqual((r["verdict"], code, st(r)["a-cbom"], st(r)["c-classic"]), ("undecided", 3, "undecided", "pass"))
+        digest = re.search(r"tests_digest ([0-9a-f]{32})", prove.slurp(os.path.join(out, "tables", "cbom-fixed.csv")))[1]
+        answer = os.path.join(self.tmp.name, "answer.json")
+        with open(answer, "w", encoding="utf-8") as f:
+            json.dump([{"where": "internal/seal/seal_test.go", "tests_digest": digest, "why": "the test shows that the old cipher is refused"}], f)
+        r, code, lines, out = self.run_("gotest-answered", CLASSIC, fx, ALLOW=answer, ASK="1")
+        self.assertEqual((r["verdict"], code), ("pass", 0), [c for c in r["checks"] if c["status"] not in ("pass", "na")])
         r, code, lines, out = self.run_("gotest", CLASSIC, fx)
         self.assertEqual((r["verdict"], code, st(r)["a-cbom"], st(r)["c-classic"]), ("pass", 0, "pass", "pass"),
                          [c for c in r["checks"] if c["status"] not in ("pass", "na")])
@@ -214,6 +224,8 @@ class EndToEnd(unittest.TestCase):
                                         'return java.security.Signature.getInstance("SHA256withECDSA"); } }\n'})
         r, _, _, _ = self.run_("fixtures-dir", CLASSIC, fx)
         self.assertEqual(r["verdict"], "pass")
+        asked, _, _, _ = self.run_("fixtures-dir-asked", CLASSIC, fx, ASK="1")
+        self.assertEqual((asked["verdict"], asked["cbom"]["fixed"]["blocking"], asked["cbom"]["fixed"]["explain"]), ("undecided", 0, 1))
         self.assertTrue(any(x.startswith("fixtures/demo/OldSigner.java:") for x in r["java"]["fixed"]["tests"]["lines"]),
                         r["java"]["fixed"]["tests"])
         cc = next(c for c in r["checks"] if c["id"] == "c-classic")

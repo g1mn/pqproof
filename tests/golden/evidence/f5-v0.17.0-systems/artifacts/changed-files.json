@@ -1,0 +1,12 @@
+{
+  "added": [],
+  "modified": [
+    "README.md",
+    "osv-scanner.toml",
+    "requirements.txt",
+    "src/main/java/demo/sealer/Sealer.java",
+    "tools/seal_key.go",
+    "tools/sign_manifest.py"
+  ],
+  "removed": []
+}

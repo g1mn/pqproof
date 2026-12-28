@@ -75,13 +75,13 @@ def strict(**props):
 
 INPUT = obj(["path", "kind", "zip_sha256", "root", "files", "tree_sha256", "skipped"],
             path=STR, kind={"enum": ["dir", "zip"]}, zip_sha256=SHA_OR_NULL, root=STR, files=INT, tree_sha256=SHA, skipped=STRS,
-            oversize=STRS)
+            oversize=STRS, view_sha256=SHA)
 TOOL = strict(name=STR, path=STR, sha256=SHA_OR_NULL, version=STR)
 CHECK = strict(id=STR, title=STR, status={"enum": STATUS}, expected=STR, actual=STR)
 _CBOM_REQ = ["rows", "locations", "blocking", "allowed", "comment_or_test", "check", "info", "cbom_scan_ok", "csv", "csv_sha256"]
 # Fields left out of a required list came in later releases; they stay optional so older receipts still validate.
 CBOM_SIDE = obj(_CBOM_REQ, rows=INT, locations=INT, blocking=INT, allowed=INT, comment_or_test=INT, check=INT, info=INT,
-                out_of_scope=INT, review=INT, tests=INT, unresolved=INT, cbom_scan_ok=BOOL, csv=PATH, csv_sha256=SHA)
+                out_of_scope=INT, review=INT, explain=INT, attached=INT, unasked=INT, tests=INT, unresolved=INT, cbom_scan_ok=BOOL, csv=PATH, csv_sha256=SHA)
 JAVA_SIDE = {"type": ["object", "null"], "additionalProperties": False,
              "required": ["families", "expect", "weak_pqc", "legacy_write", "sites_left", "verdict", "output", "output_sha256"],
              "properties": {"families": {"type": "object",
@@ -136,7 +136,7 @@ SCHEMA = obj(_TOP_REQ,
                classic={"enum": ["allow", "deny"]}, expect=STRS, scope={"enum": ["all", "kex"]}, tls_via=STR, tls_targets=STRS,
                tls_targets_orig=STRS, residue=STR, allow=STR, exclude=STRS, recon=STR, require_review=BOOL, profile=STR,
                fail_on_review=BOOL, require_resolved=BOOL, expect_from={"enum": ["names", "api"]}, review_max_age_days=INT_OR_NULL,
-               max_file_bytes=INT, mode={"enum": ["pair", "check"]}, systems=STR),
+               max_file_bytes=INT, mode={"enum": ["pair", "check"]}, systems=STR, ask=BOOL),
     changed=strict(added=STRS, removed=STRS, modified=STRS, file=PATH, file_sha256=SHA),
     cbom=strict(orig=CBOM_SIDE, fixed=CBOM_SIDE),
     java=strict(residue_kind={"enum": ["custom", "generic", "none"]}, script=PATH_OR_NULL, script_sha256=SHA_OR_NULL,
@@ -202,12 +202,14 @@ def is_impl(r):
 # Top-level field -> first format with it (two-tree and one-tree evidence only): required from then on, refused before. Checked in version_problems because one SCHEMA reads every format.
 FORMAT_ONLY = {"skip_dirs": 3}
 # Optional field -> the format that added it. Older formats refuse it (version_problems) and their schema files omit it (tests/make_schemas.py).
-FORMAT_ONLY_NESTED = {("tls", "probe_build"): 3, ("params", "profile"): 3, ("params", "mode"): 3, ("params", "fail_on_review"): 3, ("params", "require_resolved"): 3,
+FORMAT_ONLY_NESTED: "dict[tuple[str, ...], int]" = {("tls", "probe_build"): 3, ("params", "profile"): 3, ("params", "mode"): 3, ("params", "fail_on_review"): 3, ("params", "require_resolved"): 3,
                       ("params", "expect_from"): 3, ("params", "review_max_age_days"): 3, ("params", "max_file_bytes"): 3,
                       ("allowlist", "composite"): 3, ("allowlist", "expired"): 3, ("allowlist", "entries[]", "expires_at"): 3,
                       ("allowlist", "entries[]", "approval_ref"): 3, ("allowlist", "entries[]", "expired"): 3,
                       ("cbom", "orig", "unresolved"): 3, ("cbom", "fixed", "unresolved"): 3, ("inputs", "orig", "oversize"): 3,
-                      ("inputs", "fixed", "oversize"): 3, ("params", "systems"): 5, ("systems",): 5}
+                      ("inputs", "fixed", "oversize"): 3, ("params", "systems"): 5, ("systems",): 5, ("params", "ask"): 6,
+                      **{("cbom", side, k): 6 for side in ("orig", "fixed") for k in ("explain", "attached", "unasked")},
+                      ("inputs", "orig", "view_sha256"): 6, ("inputs", "fixed", "view_sha256"): 6}
 # Separate from FORMAT_ONLY_NESTED: schema files up to format 4 do not describe the fields of these array items.
 TLS_TARGET_SINCE = {"both": 5}
 HANDSHAKE_SINCE = {"chain_sig": 5, "chain_key": 5, "verified_key": 5}
@@ -536,6 +538,32 @@ def _listed_files(root):
     return sorted(p for p in out if p not in ("receipt.json", "receipt.html", "deck.json", "README.txt"))
 
 
+def view_files(root):
+    """Every file of a copy without the excluded files. No folder is skipped: prove.py put nothing there that a skip rule could hide."""
+    out = []
+    for d, dirs, names in os.walk(root, followlinks=False):
+        for full in (os.path.join(d, n) for n in dirs + names):
+            link = os.path.islink(full)
+            if link or not os.path.isdir(full):
+                out.append((os.path.relpath(full, root).replace(os.sep, "/"), "symlink:" + os.readlink(full) if link else _sha256_path(full), os.lstat(full).st_size))
+    return sorted(out)
+
+
+def _beside_the_trees(root, receipt):
+    """What stands in in/ and is not an unpacked input or its copy without the excluded files. _listed_files() leaves in/ out."""
+    base = os.path.join(root, "in")
+    if os.path.islink(base) or os.path.lexists(base) and not os.path.isdir(base):
+        return ["in"]
+    inputs = [(side, inp) for side, inp in (receipt.get("inputs") or {}).items() if inp]
+    known = {side for side, inp in inputs if inp.get("kind") == "zip"} | {f"view-{side}" for side, inp in inputs if format_version(receipt) < 6 or "view_sha256" in inp}
+    out = [f"in/{n}" for n in (os.listdir(base) if os.path.isdir(base) else ()) if n not in known or os.path.islink(os.path.join(base, n))]
+    for side, inp in inputs:  # a zip with one folder at its top: the tree hash covers that folder only
+        top = inp["root"].split("/")
+        if inp.get("kind") == "zip" and top[:2] == ["in", side] and len(top) == 3 and os.path.isdir(os.path.join(base, side)):
+            out += [f"in/{side}/{n}" for n in os.listdir(os.path.join(base, side)) if n not in (top[2], "__MACOSX", ".DS_Store")]
+    return sorted(out)
+
+
 def derive_verdict(checks):
     statuses = [c["status"] for c in checks]
     if "fail" in statuses:
@@ -559,12 +587,35 @@ def consistency(r):
     by = {c["id"]: c["status"] for c in r["checks"]}
     fixed = r["cbom"]["fixed"]
     resolved_fail = bool(r["params"].get("require_resolved")) and bool(fixed.get("unresolved")) and fixed["blocking"] == 0
+    if by.get("a-cbom") == "undecided" and fixed["blocking"] and format_version(r) >= 6:
+        out.append(f"a-cbom is undecided, but cbom.fixed.blocking is {fixed['blocking']}")
+    if format_version(r) >= 6:
+        ask, q = r["params"].get("ask"), [k for k in ("explain", "attached") if fixed.get(k)]
+        if ask is None or ask and (r["params"].get("scope") != "all" or fixed.get("unasked")) or not ask and q:
+            out.append(f"params.ask is {ask}, but the run has SCOPE={r['params'].get('scope')}, {fixed.get('unasked')} names not checked and questions in {q}")
+        said = next((c.get("actual") or "" for c in r["checks"] if c["id"] == "a-cbom"), None)
+        parts = said.split(" · ") if said is not None else []
+        for key, head in (("unasked", "확인하지 않은 이름 "), ("attached", "함께 알린 이름 "), ("explain", "설명 필요 ")):
+            n, got = fixed.get(key) or 0, [x for x in parts if x.startswith(head)]
+            if parts and (len(got) != bool(n) or n and not got[0].startswith(f"{head}{n}곳")):
+                out.append(f"a-cbom does not agree with cbom.fixed.{key}, which is {n}")
+        none_left = ["아는 이름 가운데 설명 안 된 것 0"] if ask and fixed["cbom_scan_ok"] and not fixed.get("explain") and not fixed["blocking"] else []
+        if parts and [x for x in parts if x.strip().startswith("아는 이름 가운데")] != none_left:
+            out.append("a-cbom says that every known name is explained, or does not say it, against params.ask and the counts")
+    if "a-cbom" in by and format_version(r) >= 6:
+        scan_ok = fixed["cbom_scan_ok"] and r["cbom"].get("orig", {}).get("cbom_scan_ok") is not False
+        want = "fail" if fixed["blocking"] or bool(r["params"].get("require_resolved")) and fixed.get("unresolved") else \
+            "undecided" if not scan_ok or fixed.get("explain") else "review" if fixed.get("review") else "pass"
+        if by["a-cbom"] != want:
+            out.append(f"a-cbom is {by['a-cbom']}, but the counts give {want}")
     if "a-cbom" in by and by["a-cbom"] != "undecided":
         if (by["a-cbom"] == "fail") != (fixed["blocking"] > 0 or not fixed["cbom_scan_ok"] or resolved_fail):
             out.append(f"a-cbom is {by['a-cbom']}, but cbom.fixed.blocking is {fixed['blocking']}"
                        + (f" and {fixed.get('unresolved')} unresolved locations with require_resolved" if resolved_fail else ""))
         if by["a-cbom"] == "review" and not fixed.get("review"):
             out.append("a-cbom is review, but cbom.fixed.review is 0")
+        if by["a-cbom"] in ("pass", "review") and fixed.get("explain"):
+            out.append(f"a-cbom is {by['a-cbom']}, but cbom.fixed.explain is {fixed['explain']}")
         # from ruleset 14 a failed scan of the original leaves a-cbom undecided; older receipts keep verifying as written
         rs = re.match(r"[0-9]+", str(r.get("ruleset_version") or ""))
         if (by["a-cbom"] in ("pass", "review") and r["cbom"].get("orig", {}).get("cbom_scan_ok") is False
@@ -596,6 +647,8 @@ def consistency(r):
             out.append(f"c-classic is {by['c-classic']}, but residue counts {left} classical lines")
         if by["c-classic"] == "review" and not lst.get("review") and not lst.get("composite"):
             out.append("c-classic is review, but no allow-list line or composite signature needs review")
+        if by["c-classic"] == "pass" and (lst.get("review") or lst.get("composite")) and format_version(r) >= 6:
+            out.append("c-classic is pass, but an allow-list line or a composite signature needs review")
     a = r.get("allowlist") or {}
     if "unreviewed" not in a and "r-allow" in by:
         out.append("there is an r-allow check, but allowlist.unreviewed is not recorded")
@@ -1292,6 +1345,41 @@ def glob_work(defs, rows, fixed_rows, entry_targets):
     return sum(len(d["paths"]) for d in defs) * (3 * rows + fixed_rows + entry_targets)
 
 
+# the states of the CBOM table, the worst one first, and the count each has in cbom.fixed
+TABLE_COUNTS = (("막음", "blocking"), ("설명 필요", "explain"), ("검토 필요", "review"), ("허용", "allowed"), ("함께 알림", "attached"), ("확인 안 함", "unasked"),
+                ("주석·테스트", "comment_or_test"), ("확인", "check"), ("범위 밖", "out_of_scope"), ("참고", "info"))
+# This file also runs alone, so it does not import rules.py.
+UNRESOLVED = ("열지 못한 키 자료(알고리즘을 모름, 사람이 확인)", "알고리즘 이름을 못 읽은 공개키 API(변수·잇기·설정 값, 사람이 확인)")
+
+
+def questions_record(root, r):
+    """Format 6: the counts of both trees' places by state are those of their tables. (ok, what) or None for an older format."""
+    if format_version(r) < 6 or is_impl(r):
+        return None
+    orig = _table_record(root, r["cbom"]["orig"])
+    return orig if not orig[0] else _table_record(root, r["cbom"]["fixed"])
+
+
+def _table_record(root, counts):
+    path = counts["csv"]
+    try:
+        head, *body = _csv_rows(root, path)
+        where, state, note, reason = (head.index(x) for x in ("위치", "판정", "비고", "허용·참고 사유"))
+        order, worst = [label for label, _ in TABLE_COUNTS], {}
+        for x in body:
+            if x[state] != "확인 안 함":
+                worst[x[where]] = min(order.index(x[state]), worst.get(x[where], len(order)))
+    except (OSError, UnicodeDecodeError, csv.Error, KeyError, IndexError, TypeError, ValueError) as e:
+        return (False, f"{path} cannot be checked against the receipt ({type(e).__name__}: {str(e)[:200]})")
+    got = {key: sum(1 for w in worst.values() if w == n) for n, (_, key) in enumerate(TABLE_COUNTS)}
+    in_state = lambda *want: {loc for loc, w in worst.items() if order[w] in want}  # noqa: E731
+    got.update(rows=len(body), locations=len({x[where] for x in body}), unasked=len({x[where] for x in body if x[state] == "확인 안 함"}),
+               tests=len({x[where] for x in body if x[state] == "주석·테스트" and x[note].startswith(("테스트·예제", "주석 · 테스트·예제"))} & in_state("주석·테스트")),
+               unresolved=len({x[where] for x in body if x[state] == "검토 필요" and x[reason] in UNRESOLVED} & in_state("검토 필요", "설명 필요")))
+    bad = [f"{key} {n} (the receipt says {counts.get(key)})" for key, n in got.items() if n != counts.get(key)]
+    return (not bad, f"{path} has other counts than the receipt: " + ", ".join(bad) if bad else f"{path} has {got['blocking']} blocking places and {got['explain']} questions, as the receipt says")
+
+
 def _csv_rows(root, path):
     import io
     return list(csv.reader(io.StringIO(_read_nofollow(root, path).decode("utf-8-sig"))))
@@ -1554,11 +1642,23 @@ def _copies_agree(root, r, listed):
     if "tables/report.md" in listed:
         try:
             md = _read_nofollow(root, "tables/report.md").decode("utf-8")
-            line = f"판정 **{verdict_text(r)}**"
-            out.append((line in md, "tables/report.md gives the same verdict" if line in md else
-                        f"tables/report.md does not say {line!r}"))
-        except (OSError, ValueError) as e:
+            if format_version(r) >= 6 and not is_impl(r):
+                rest = next((md[len(s):] for s in (report_start(r, e) for e in ("bash prove.sh", "pqproof")) if md.startswith(s)), None)
+                ok = rest is not None and re.match(r"(?: · 실행 기록 [A-Za-z0-9._-]+)?\n\n", rest) is not None  # the names that prove.py takes for EV_NAME
+                out.append((ok, "tables/report.md starts with the command and the verdict of the receipt" if ok else
+                            "tables/report.md does not start with the command and the verdict that the receipt gives"))
+            else:
+                line = f"판정 **{verdict_text(r)}**"
+                out.append((line in md, "tables/report.md gives the same verdict" if line in md else
+                            f"tables/report.md does not say {line!r}"))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
             out.append((False, f"tables/report.md cannot be read: {e}"))
+    if "tables/fragment.html" in listed and format_version(r) >= 6 and not is_impl(r):
+        try:
+            same = _read_nofollow(root, "tables/fragment.html") == render_fragment(r).encode("utf-8")
+        except (OSError, ValueError, KeyError, TypeError):
+            same = False
+        out.append((same, "tables/fragment.html " + ("is what the receipt gives" if same else "differs from the receipt")))
     return out
 
 
@@ -1624,6 +1724,11 @@ def verify(root):
     for path in _listed_files(root):
         if path not in listed:
             out.append((False, f"{path}: in the receipt directory but not in the receipt"))
+    try:
+        beside = _beside_the_trees(root, receipt)
+    except (OSError, AttributeError, TypeError) as e:
+        beside = [f"in ({type(e).__name__})"]
+    out += [(False, f"{path}: in the receipt directory but not in the receipt") for path in beside]
     refs = [(w, p, d) for w, p, d in _hash_refs(receipt) if not (p is None and d is None)]
     bad = [(w, p, d) for w, p, d in refs if listed.get(p) != d]
     for where, path, digest in bad:
@@ -1632,9 +1737,18 @@ def verify(root):
         out.append((True, f"all {len(refs)} file references in the receipt name an artifact with the same SHA-256"))
     for side in () if impl else ("orig", "fixed"):
         inp = receipt["inputs"][side]
+        if "view_sha256" in inp:
+            try:
+                got = tree_sha256(view_files(os.path.join(root, "in", f"view-{side}")))
+            except (OSError, ValueError) as e:
+                got = type(e).__name__
+            out.append((got == inp["view_sha256"], f"inputs.{side}: the copy without the excluded files hashes to {got}"
+                        + ("" if got == inp["view_sha256"] else f", receipt says {inp['view_sha256']}")))
         if inp["kind"] == "zip":
             tree = os.path.join(root, *inp["root"].split("/"))
-            if not inp["root"].startswith("in/") or not os.path.isdir(tree) or os.path.islink(tree):
+            # The same path once every link and '..' is followed, so the tree lies in this folder.
+            inside = os.path.realpath(tree) == os.path.join(os.path.realpath(root), *inp["root"].split("/"))
+            if inp["root"].split("/")[:2] != ["in", side] or inp["root"].count("/") > 2 or not os.path.isdir(tree) or not inside:
                 out.append((False, f"inputs.{side}: unpacked tree {inp['root']} is missing"))
                 continue
             try:
@@ -1657,6 +1771,12 @@ def verify(root):
     sv = None if impl else systems_record(root, receipt)
     if sv:
         out.append(sv)
+    try:
+        qv = questions_record(root, receipt)
+    except (KeyError, TypeError, AttributeError) as e:
+        qv = (False, f"the questions cannot be counted again ({type(e).__name__})")
+    if qv:
+        out.append(qv)
     tv = None if impl else tls_table_record(root, receipt, listed)
     if tv:
         out.append(tv)
@@ -1887,7 +2007,7 @@ VERDICT_KO = {"pass": "통과", "fail": "실패", "undecided": "미판정"}
 
 
 def pending_note(r, en=False):
-    """통과인데 사람이 볼 것이 남았을 때 판정 옆에 붙일 말(없으면 빈 글): 검증 호출 제거 흔적(r-review, 형식 2부터), 사람 확인 전
+    """판정 옆에 붙일 말(없으면 빈 글). 묻지 않아 확인하지 않은 이름의 수는 어느 판정에나 맨 앞에 붙는다. 나머지는 통과인데 사람이 볼 것이 남았을 때만: 검증 호출 제거 흔적(r-review, 형식 2부터), 사람 확인 전
     허용 항목, 허용 범위 안 쓰기 경로(검토 필요), 고친 판에서 안 쓰인 항목. 옛 증적(unreviewed 칸 없음)은 허용 몫이 빈 글,
     write_review·unused 칸이 없으면 첫 몫만(옛 표시 그대로). 형식 1 증적에는 검증 호출 몫을 붙이지 않는다(옛 receipt.html 이 그대로 맞게)."""
     a = r.get("allowlist") or {}
@@ -1900,10 +2020,13 @@ def pending_note(r, en=False):
     # r-review, r-allow, a-cbom and c-classic are left out: the counts above (removed verify calls, allow entries, write paths, composite signatures) already show their review state.
     rv = ([x["id"] for x in r.get("checks") or [] if x["status"] == "review" and x["id"] not in ("r-review", "r-allow", "a-cbom", "c-classic")]
           if format_version(r) >= 3 else [])
-    if r["verdict"] != "pass" or not (v or n or w or u or m or c or x or k or rv):
-        return ""
+    q = ((r.get("cbom") or {}).get("fixed") or {}).get("unasked") or 0 if format_version(r) >= 6 else 0
+    if r["verdict"] != "pass":
+        v = n = w = u = m = c = x = k = 0
+        rv = []
     if en:
-        parts = ([f"{v} removed {'verification needs' if v == 1 else 'verifications need'} review"] if v else []) \
+        parts = ([f"{q} {'place' if q == 1 else 'places'} with classical names not checked"] if q else []) \
+            + ([f"{v} removed {'verification needs' if v == 1 else 'verifications need'} review"] if v else []) \
             + ([f"{n} allowed {'entry' if n == 1 else 'entries'} not yet reviewed by a person"] if n else []) \
             + ([f"{w} write {'path' if w == 1 else 'paths'} in allowed ranges {'needs' if w == 1 else 'need'} review"] if w else []) \
             + ([f"{u} allowlist {'entry' if u == 1 else 'entries'} unused in the fixed tree"] if u else []) \
@@ -1913,12 +2036,24 @@ def pending_note(r, en=False):
             + ([f"{k} unresolved key or algorithm {'name' if k == 1 else 'names'}"] if k else []) \
             + ([f"needs review: {', '.join(rv)}"] if rv else [])
         return "; ".join(parts)
-    parts = ([f"검증 호출 제거 {v}건 검토 필요"] if v else []) + ([f"허용 {n}건 사람 확인 전"] if n else []) \
+    parts = ([f"고전 암호 이름 {q}곳 확인하지 않음"] if q else []) + ([f"검증 호출 제거 {v}건 검토 필요"] if v else []) + ([f"허용 {n}건 사람 확인 전"] if n else []) \
         + ([f"허용 범위 쓰기 경로 {w}곳 검토 필요"] if w else []) + ([f"안 쓰인 항목 {u}건"] if u else []) \
         + ([f"이름 규칙으로만 허용 {m}곳"] if m else []) + ([f"복합 서명 {c}곳 검토 필요"] if c else []) \
         + ([f"만료된 허용 항목 {x}건"] if x else []) + ([f"열지 못한 키 자료·못 읽은 알고리즘 {k}곳"] if k else []) \
         + ([f"검토 필요 검사 {', '.join(rv)}"] if rv else [])
     return " · ".join(parts)
+
+
+def report_start(r, entry):
+    """tables/report.md up to the verdict. --verify builds it again: a search for the verdict would also find one that a comment hides."""
+    p, fx = r["params"], r["inputs"]["fixed"]
+    env = (["SCOPE=kex"] if p.get("scope") == "kex" else []) + (["ASK=1"] if p.get("ask") else []) + ["EXPECT=" + (",".join(p["expect"]) or "none")] \
+        + ([f"CLASSIC={p['classic']}"] if p["classic"] != "allow" else []) + (["TLS_TARGETS=…"] if p["tls_targets"] else []) \
+        + (["REQUIRE_REVIEW=1"] if p.get("require_review") else [])
+    cmd = " ".join(env + [entry] + [os.path.basename(r["inputs"][k]["path"]) for k in ("orig", "fixed")])
+    cmd = cmd.replace("\r", " ").replace("\n", " ").replace("|", "\\|").replace("`", "'").strip()  # a backtick in a folder name would end the code span
+    return (f"<!-- prove.sh가 만든 표. 고친 판 트리 sha256 {fx['tree_sha256']}" + (f", zip sha256 {fx['zip_sha256']}" if fx["zip_sha256"] else "")
+            + f". receipt_id는 같은 폴더 receipt.json. -->\n\n명령: `{cmd}` · 판정 **{verdict_text(r)}**")
 
 
 def verdict_text(r, en=False):
@@ -2192,7 +2327,8 @@ def _strict_params(r):
     p = r["params"]
     return "<br>" + " · ".join(f"{k}={_e(v)}" for k, v in (
         ("MODE", p.get("mode", "pair")), ("PROFILE", p.get("profile", "")), ("REQUIRE_REVIEW", int(bool(p.get("require_review")))),
-        ("FAIL_ON_REVIEW", int(bool(p.get("fail_on_review")))), ("REQUIRE_RESOLVED", int(bool(p.get("require_resolved"))))))
+        ("FAIL_ON_REVIEW", int(bool(p.get("fail_on_review")))), ("REQUIRE_RESOLVED", int(bool(p.get("require_resolved")))),
+        *((("ASK", int(bool(p["ask"]))),) if "ask" in p else ())))
 
 
 def _how_to_read(r):
@@ -2201,7 +2337,7 @@ def _how_to_read(r):
         return ""
     st = {c["id"]: c["status"] for c in r.get("checks") or []}
     rev = [k for k, v in st.items() if v == "review"]
-    lead = ("The verdict is pass, and " + ", ".join(rev) + " need a person's review: review keeps the verdict, so look at those rows "
+    lead = (f"The verdict is {verdict_text(r, en=True) if format_version(r) >= 6 else 'pass'}, and " + ", ".join(rev) + " need a person's review: review keeps the verdict, so look at those rows "
             "below before relying on the pass (with FAIL_ON_REVIEW=1 the run exits 5)." if r["verdict"] == "pass" and rev else
             f"The verdict is {verdict_text(r, en=True)}.")
     rows = "".join(f"<tr><td><b>{_e(cid)}</b></td><td>{_e(STATUS_EN.get(st[cid], st[cid]))}</td><td>{_e(text)}</td></tr>"
@@ -2223,7 +2359,7 @@ def render_html(r):
     basis = (f"<div><div class=\"muted\">판정 근거</div>pqproof {_e(r.get('tool_version'))} · 규칙 묶음 {_e(r.get('ruleset_version'))} · "
              f"증적 형식 {_num(r['format_version'])}<br>{_short(r.get('ruleset_sha256'))}</div>" if format_version(r) >= 2 else "")
     # a pass with anything still waiting for review gets the yellow badge
-    verdict = f'<span class="badge {_e("undecided" if pending_note(r) else r["verdict"])}">{_e(verdict_text(r))}</span>'
+    verdict = f'<span class="badge {_e("undecided" if r["verdict"] == "pass" and pending_note(r) else r["verdict"])}">{_e(verdict_text(r))}</span>'
     inputs = "".join(
         f"<div><div class=\"muted\">{_e(label)}</div><code>{_e(i['path'])}</code><br>"
         f"<span class=\"muted\">{_e(i['kind'])} · 파일 {_num(i['files'])}개 · 트리</span> {_short(i['tree_sha256'])}"
@@ -2311,7 +2447,7 @@ def render_impl_html(r):
     """구현 검증 증적의 receipt.html."""
     x = r["impl"]
     inp = x["input"]
-    verdict = f'<span class="badge {_e("undecided" if pending_note(r) else r["verdict"])}">{_e(verdict_text(r))}</span>'
+    verdict = f'<span class="badge {_e("undecided" if r["verdict"] == "pass" and pending_note(r) else r["verdict"])}">{_e(verdict_text(r))}</span>'
     basis = (f"<div><div class=\"muted\">판정 근거</div>pqproof {_e(r.get('tool_version'))} · 규칙 묶음 {_e(r.get('ruleset_version'))} · "
              f"증적 형식 {_num(r['format_version'])}<br>{_short(r.get('ruleset_sha256'))}</div>")
     answer = ("<div><div class=\"muted\">답안</div>없음(KpqC KAT 대조를 하지 않음)</div>" if inp is None else

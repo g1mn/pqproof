@@ -120,7 +120,7 @@ GO_CURVE_LIST = re.compile(r"\[\]tls\.CurveID\s*\{([^}]*)\}")
 GO_MOD_GODEBUG = re.compile(r"^[ \t]*godebug[ \t]+(?:\(([^)]*)\)|(\S+))", re.M)
 GO_DEBUG_DIRECTIVE = re.compile(r"^//go:debug[ \t]+(\S+)", re.M)
 GODEBUG_VAR = re.compile(r"\bGODEBUG['\"]?\s*[:=]\s*['\"]?([A-Za-z0-9_.,=]+)")
-GODEBUG_FILES = re.compile(r"(?:Dockerfile.*|.*\.Dockerfile|Makefile|.*\.(?:mk|sh|bash|env|ya?ml|service|toml|ini|conf)|\.env.*)")
+GODEBUG_FILES = re.compile(r"(?:Dockerfile.*|.*\.Dockerfile|Containerfile(?:\..*)?|Makefile|.*\.(?:mk|sh|bash|env|ya?ml|service|toml|ini|conf)|\.env.*)")
 GROUP_NAME = re.compile(r"[A-Za-z0-9-]{1,32}")
 IMAGE_REF = re.compile(r"[a-z0-9][a-z0-9._/-]{0,127}(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@sha256:[0-9a-f]{64})?")
 GO_MOD_GO = re.compile(r"^go\s+1\.(\d+)(?:\.\d+)?\s*$", re.M)
@@ -300,7 +300,7 @@ PQ_NAME = re.compile(r"(?i)(?<![A-Za-z0-9])(?:ml[-_]?kem[-_]?(?:512|768|1024)|ml
 BC_PROVIDER = re.compile(r"\bSecurity\s*\.\s*(?:addProvider|insertProviderAt)\s*\(\s*new\s+(BouncyCastle(?:PQC|JSSE|Fips)?Provider)\s*\(")
 NAMED_GROUPS_CALL = re.compile(r"\bsetNamedGroups\s*\(")
 JDK_GROUPS = re.compile(r"jdk\.tls\.namedGroups[\"']?\s*(?:=|:|,)\s*[\"']?([A-Za-z0-9_, -]{1,200})")
-JDK_GROUPS_FILES = re.compile(r"(?:.*\.(?:properties|ya?ml|sh|bash|env|conf|cfg)|java\.security|Dockerfile.*|\.env.*)")
+JDK_GROUPS_FILES = re.compile(r"(?:.*\.(?:properties|ya?ml|sh|bash|env|conf|cfg)|java\.security|Dockerfile.*|.*\.Dockerfile|Containerfile(?:\..*)?|\.env.*)")
 SHOR_ALG = re.compile(r"(?i)rsa|ecdsa|ecdh|ecies|ecmqv|eddsa|ed25519|ed448|x25519|x448|\bxdh\b|diffie|elgamal|\bsm2\b|kc[-_]?dsa|"
                       r"with(?:plain-)?(?:dsa|ecdsa|rsa)|^ec$|^dh$|^dsa$|^ecc$|^ecgost|^gost3410|\bdhkem\b")
 J_ASSIGN = re.compile(r"(?<![\w.$])([A-Za-z_]\w*)\s*=(?!=)")
@@ -698,7 +698,7 @@ def scan_read(root, reading):
             rows += scan_go(path, text)
         elif name == "go.mod":
             rows += scan_go_mod(path, text)
-        elif name == "Dockerfile" or name.endswith(".Dockerfile") or name.startswith("Dockerfile."):
+        elif name.endswith(".Dockerfile") or name in ("Dockerfile", "Containerfile") or name.startswith(("Dockerfile.", "Containerfile.")):
             rows += scan_dockerfile(path, text)
         elif name.endswith(JAVA_FILES) and not is_test(path):
             rows += scan_java(path, text, xconsts, reading)

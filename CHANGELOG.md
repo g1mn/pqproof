@@ -10,6 +10,46 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [0.18.0] - 2026-12-29
+
+Tool 0.18.0 (a new setting, and new file types that can move a verdict, so MINOR), ruleset 17, evidence format 6 (format 5 and older are still verified), `tls_probe` 0.8.0 (unchanged).
+
+**Verdict impact (판정 영향): yes, through the file types in the last row of the table.** Questions are off by default, but a tree with a file of these types can still get more rows than with 0.17.0. Everything else that can change a verdict needs `ASK=1`, except an allowlist entry with one of the new digest fields: it never allows a line, and without `ASK=1` it counts as unused. 0.17.0 ignored the field and read the rest of the entry. Without `ASK=1` the rules judge the other files as 0.17.0 did, with the same reading of comments. The verdict line and the check line now also count the classical names in product code that no rule judged. `tables/report.md` lists them for up to 20 files and `tables/cbom-fixed.csv` lists all. With `SCOPE=kex`, names that only signatures use are left out. With `ASK=1` a tree that passed can become undecided (exit 3), because the tool asks where it used to guess or say nothing. A question never lets a line through that blocked before.
+
+Questions are off by default because they missed two limits set before the measurement. On 30 public repositories the median was 4.5 questions (limit 5), and 26 of the 30 had 20 or fewer (27 needed). On 459 files with classical cryptography from 51 repositories, `ASK=1` left out 23, a weighted 11.5% (95% interval 3.2 to 24.0, limit 2). 0.17.0 left out 42, a weighted 16.6% (7.3 to 28.4), and so does a run without `ASK=1`. In 16 of the 23 files no line of code names a classical algorithm: they call a function of their own project.
+
+| Tree | 0.17.0 | With `ASK=1` |
+|---|---|---|
+| A line that looks like the classical half of a hybrid, or like the reading of old data (`legacy` in a name) | allowed by rule | a question, with the guess as a hint |
+| An API call whose algorithm the scanner could not read | shown as "to check", and the run could pass | a question |
+| A product file with a classical name that no rule matched | silent | one question for the file, with every line |
+| Test code that uses classical algorithms | listed, and the run could pass | one question for the whole tree |
+| A code or settings file that could not be read | depended on the reason | a question |
+| Classical code in a `.kts`, `.mts`, `.cts`, `.vue`, `.svelte`, `*.Dockerfile`, `Containerfile` or `Containerfile.*` file | the CBOM scanner did not read it | with or without `ASK=1`, read like the other files of its language, so it can block. It can also make a verdict milder, see below |
+
+A file of the last row now counts wherever other code counts. A verdict can get milder in this way: a classical name in such a file of the original is evidence that the migration changed something, so `a-input` is no longer undecided for want of it; a new algorithm in such a file fills `EXPECT`; an allowlist entry for such a file is used; and `EXCLUDE` no longer leaves the file out. The other way, with `ASK=1` only, is an answer: an allowlist entry for a line that 0.17.0 took for hybrid, or whose algorithm it could not read, was counted as unused, and now it is the answer to that question. With `REQUIRE_REVIEW=1` an unused entry failed the run, so a tree whose entries a person has signed can now pass.
+
+`ASK=1` needs `SCOPE=all`; with `SCOPE=kex` the run stops with exit 2.
+
+### Added
+
+- `ASK=1` (`ask: true` in the action) asks about every classical name that no rule can judge. The receipt records the setting in `params.ask`.
+- `names_digest` and `tests_digest` in the allowlist answer a question. Each covers the paths, the names and the text of the lines, so the question comes back when a name is added or a line changes. [guide/allowlist.md](guide/allowlist.md#answer-a-question) has examples.
+- The verdict line, the check line and `tables/report.md` show how many places with classical names were not checked. `VERDICT=PASS (3 places with classical names not checked)` means that the rules found nothing to stop, and that nobody has looked at those three places.
+- `tables/report.md` lists the questions with the field to copy, and `cbom.fixed` in the evidence counts them (`explain`, `attached`, `unasked`).
+
+### Changed
+
+- With `ASK=1` the tool takes fewer lines for comments, so a line can block that passed: in Python a string of three quotes inside brackets is a value and no docstring, and in a file type without its own reader only the comment marks of that language open a comment (`//` opens none in YAML). Without `ASK=1` such a line keeps the state it had in 0.17.0, and a classical name in it is listed as not checked.
+- With `ASK=1` the passing text says that no known classical name is left without an explanation. It does not say that the tree has no classical cryptography: code behind a wrapper without a known name stays unseen.
+- The two scanners use `mawk` 1.3.4 from 2024 or later when it is installed, and `awk` as before when it is not. On 31 public repositories every row was the same as with gawk, and the two scanners together took 27 minutes with mawk and 155 with gawk, run side by side on a machine with two processors.
+
+### Fixed
+
+- A post-quantum name that stands only in a comment of a `Containerfile`, `Containerfile.*` or `*.Dockerfile` no longer fills `EXPECT`. Some places still count such a name: `.mts`, `.cts`, `.svelte` and `.cmake` files, scripts inside HTML and Vue files, and `//` and `/* */` in Terraform, for example. Open the counted lines and check that they are code.
+- On Python 3.9 and 3.10 the CSV tables can be read back when a cell holds a carriage return or a NUL. On every version a NUL in a cell is now written as U+FFFD, also in the CycloneDX file.
+- `--verify` fails when the folder of the unpacked inputs (`in/`) is a link, holds a link in place of an input, or holds anything else. The copy that `EXCLUDE` leaves to be read is in the evidence with its hash (`inputs.*.view_sha256`), and `--verify` computes it again. In format 6 it also counts the places in both CBOM tables again, state by state, and compares them with the receipt, checks `params.ask` against the counts, builds `tables/fragment.html` again, and builds the start of `tables/report.md` again, up to the verdict.
+
 ## [0.17.0] - 2026-12-26
 
 Tool 0.17.0 (a security fix that can move a verdict and a new setting, so MINOR), ruleset 16, evidence format 5 (unchanged), `tls_probe` 0.8.0 (unchanged).

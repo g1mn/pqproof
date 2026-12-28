@@ -15,7 +15,7 @@ A migration plan is kept per information system: which systems still use classic
 ]}
 ```
 
-Pass it with `SYSTEMS=path`. It works for two trees, `check` and `inventory` (which probes no TLS).
+Pass it with `SYSTEMS=path`. It works for two trees, `check` and `inventory` (which probes no TLS). The per-system table does not count the names that were not checked: they are in the verdict line and in `tables/cbom-fixed.csv`.
 
 - `name`: required, unique, up to 100 characters. A name that starts with `=`, `+`, `-` or `@`, or holds `;` or `=`, is an error: the name goes into CSV cells that spreadsheets read as formulas and into the `k=v; k=v` context of the CycloneDX files.
 - `paths` (optional): globs relative to the scanned tree, matched the same way as `EXCLUDE`: `**` and `*` match across folders, a pattern without `/` also matches a file name anywhere, and a plain folder name matches everything under it. A path that starts with `/`, has a `..` part, has an empty or `.` part (`a//b`, `./.`, `.`) after normalising, has a bracket range whose start is after its end (`[z-a]`, read differently by different Python versions) or does not read as a glob is an error.

@@ -103,12 +103,12 @@ jobs:
       - name: SARIF schema and jsonschema
         run: |
           python3 -m pip install --quiet --require-hashes -r .github/requirements/schema.txt
-          curl -sSfL -o "$RUNNER_TEMP/sarif-schema.json" "$SARIF_SCHEMA_URL"
+          curl -sSfL --retry 6 --retry-delay 30 -o "$RUNNER_TEMP/sarif-schema.json" "$SARIF_SCHEMA_URL"
           echo "$SARIF_SCHEMA_SHA256  $RUNNER_TEMP/sarif-schema.json" | shasum -a 256 -c -
           echo "SARIF_SCHEMA=$RUNNER_TEMP/sarif-schema.json" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/cdx-1.7"
           for f in bom-1.7.schema.json cryptography-defs.schema.json spdx.schema.json jsf-0.82.schema.json; do
-            curl -sSfL -o "$RUNNER_TEMP/cdx-1.7/$f" "$CDX_SCHEMA_BASE/$f"
+            curl -sSfL --retry 6 --retry-delay 30 -o "$RUNNER_TEMP/cdx-1.7/$f" "$CDX_SCHEMA_BASE/$f"
           done
           printf '%s  %s\n' "$CDX_BOM_SHA256" "$RUNNER_TEMP/cdx-1.7/bom-1.7.schema.json" "$CDX_DEFS_SHA256" "$RUNNER_TEMP/cdx-1.7/cryptography-defs.schema.json" \
             "$CDX_SPDX_SHA256" "$RUNNER_TEMP/cdx-1.7/spdx.schema.json" "$CDX_JSF_SHA256" "$RUNNER_TEMP/cdx-1.7/jsf-0.82.schema.json" | shasum -a 256 -c -

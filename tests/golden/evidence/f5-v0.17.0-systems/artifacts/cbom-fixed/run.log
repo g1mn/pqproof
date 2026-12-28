@@ -1,0 +1,8 @@
+$ bash /opt/pqproof-0.17.0/scan/cbom-scan.sh /opt/pqproof-0.17.0/examples/pqc
+# exit=0
+CBOM 25건 → /work/proof-out/sys/artifacts/cbom-fixed/cbom-20261226-133256.md, /work/proof-out/sys/artifacts/cbom-fixed/cbom-20261226-133256.csv
+  18 안전(PQC)
+   4 미확인
+   2 그로버로 약화(키 길이 확인)
+   1 간접(라이브러리)
+

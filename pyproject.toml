@@ -112,6 +112,7 @@ ignore = ["E501", "S603", "S607", "PLW1510"]
 [tool.ruff.lint.per-file-ignores]
 "pqlite/allowlist.py" = ["F401", "PLE2502", "PLE2515", "PLW2901"]
 "pqlite/impl.py" = ["PLW2901"]
+"pqlite/questions.py" = ["PLW2901"]
 "pqlite/rules.py" = ["PLW2901"]
 # tests: S101 asserts in helper scripts outside unittest, S103 0o755 fake executables, S108 /tmp strings used as injection input
 "tests/**" = ["S101", "S103", "S108"]

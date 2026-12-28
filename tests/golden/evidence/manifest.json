@@ -280,6 +280,34 @@
     "/usr/local/bin/openssl"
    ],
    "report_section_removed": null
+  },
+  {
+   "name": "f5-v0.17.0-systems",
+   "label": "0.17.0 (tag v0.17.0, evidence format 5, ruleset 16), examples/classic against examples/pqc with the example allowlist, whose two entries name files that are not in this tree (invalid), and a systems file with two systems: pass",
+   "format_version": 5,
+   "verdict": "pass",
+   "checks": {
+    "a-input": "pass",
+    "a-cbom": "pass",
+    "b-weakening": "pass",
+    "b-tls": "na",
+    "c-classic": "pass",
+    "c-expect": "pass",
+    "r-review": "pass",
+    "r-allow": "na"
+   },
+   "receipt_id": "e1f470c737368af871c724bbf2e3012ebfb6ce28d0ad7be1f5bd1487f6fdde7c",
+   "source_receipt_id": "437c40bea32e471b8631a7e6e63a5c3d563722e8b0eefb1f0b8194fb19e4cfb0",
+   "source_receipt_html_sha256": "5361842388029430ee74ea22bba6b3036ea56a3b54713140191385023e63819f",
+   "source_verified_by_this_tool": true,
+   "paths_replaced": [
+    "/work/proof-out",
+    "/opt/pqproof-0.17.0",
+    "/opt/pqproof-0.17.0/venv/bin/python3",
+    "/opt/pqproof-0.17.0/probe/bin",
+    "/usr/bin/openssl"
+   ],
+   "report_section_removed": null
   }
  ]
 }

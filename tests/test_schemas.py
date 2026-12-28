@@ -32,7 +32,8 @@ class Generated(unittest.TestCase):
         # Verifiers pin each released schema: to add a field, make a new format receipt-v<n+1> (guide/outputs.md).
         released = {"receipt-v2.schema.json": "7426f151b526e24c57f0400b5d152c22440aeb1b2c410fa348d8dec26206dd1f",
                     "receipt-v3.schema.json": "7a60f8f8a5360a9e7ca292902eaf06abf237e86b5015919b3d0cf4a212f054f8",
-                    "receipt-v4.schema.json": "829cb61e2af8ea15298174cc8b514b93801056dcd54b81a03fd9c5e01a84027f"}
+                    "receipt-v4.schema.json": "829cb61e2af8ea15298174cc8b514b93801056dcd54b81a03fd9c5e01a84027f",
+                    "receipt-v5.schema.json": "bd006cc838d824620c9281dd57e13893a57fff74b9a77e1e8a7d74e30200fa96"}
         for name, sha in released.items():
             self.assertEqual(hashlib.sha256((SCHEMAS / name).read_bytes()).hexdigest(), sha, f"{name} changed after its release")
 
@@ -44,7 +45,8 @@ class Validate(unittest.TestCase):
         cls.receipt2 = cls.validator("receipt-v2.schema.json")
         cls.receipt3 = cls.validator("receipt-v3.schema.json")
         cls.receipt4 = cls.validator("receipt-v4.schema.json")
-        cls.receipt = cls.validator("receipt-v5.schema.json")
+        cls.receipt5 = cls.validator("receipt-v5.schema.json")
+        cls.receipt = cls.validator("receipt-v6.schema.json")
         cls.allow = cls.validator("unconverted.schema.json")
 
     @staticmethod
@@ -65,14 +67,14 @@ class Validate(unittest.TestCase):
             fv = r.get("format_version")
             seen.add(fv)
             with self.subTest(fixture=d.name):
-                by = {2: self.receipt2, 3: self.receipt3, 4: self.receipt4, 5: self.receipt}
+                by = {2: self.receipt2, 3: self.receipt3, 4: self.receipt4, 5: self.receipt5, 6: self.receipt}
                 if fv not in by:
                     self.assertTrue(any("format_version" in m for m in self.errors(self.receipt2, r)))
                     continue
                 self.assertEqual(self.errors(by[fv], r), [])
                 for other in (v for k, v in by.items() if k != fv):
                     self.assertTrue(self.errors(other, r))
-        self.assertLessEqual({2, 3, 4}, seen)
+        self.assertLessEqual({2, 3, 4, 5}, seen)
 
     def test_a_fresh_run_fits(self):
         tmp = tempfile.mkdtemp(prefix="pqproof-schema-")
@@ -87,6 +89,7 @@ class Validate(unittest.TestCase):
             self.assertTrue(self.errors(self.receipt2, on_disk))
             self.assertTrue(self.errors(self.receipt3, on_disk))
             self.assertTrue(self.errors(self.receipt4, on_disk))
+            self.assertTrue(self.errors(self.receipt5, on_disk))
             from pqlite import tlsprobe
             hs = tlsprobe.parse("probe: tls_probe 0.8.0\ntarget: h:1\noffered: X25519MLKEM768\ntrust: ca-file\nresult: connected\n"
                                 "protocol: TLS 1.3\ngroup: X25519MLKEM768\ncert_sig: ML-DSA-65\ncert_key: ML-DSA-65\n").to_json()

@@ -30,6 +30,7 @@
 #   CLASSIC=allow | deny   옛 클라이언트(X25519,P-256,P-384) 기대값. 기본 allow, PQC 단독(옛 클라이언트 거부)을 요구하면 deny
 #   EXPECT=kem,sig         고친 판에 있어야 할 것(kem ML-KEM-768, sig ML-DSA-65, tls 하이브리드 TLS, cert ML-DSA-65 TLS 인증서, none)
 #   SCOPE=all | kex        all(기본): 모든 고전 공개키가 막는 위치. kex: 키 교환만(서명·암호화는 '범위 밖'으로 표에만)
+#   ASK=1                  규칙이 판단하지 못한 고전 암호 이름, 하이브리드나 옛 데이터 읽기로 보고 허용하던 줄, 시험 코드도 묻는다. 답(허용 목록의 까닭)이 다 찰 때까지 미판정. SCOPE=all 에서만. 기본 0: 판정에 넣지 않고 수와 목록만 보인다
 #   RESIDUE=<residue.sh>   서비스에 맞춘 residue.sh(SITE 규칙 포함). 기본: scan/residue.sh 일반판
 #   EXTRA_EV="파일 ..."    검증 증적 묶음에 같이 넣을 다른 증거 파일(시험 로그 등)
 #   OPENSSL=<openssl 3.5+> cbom-scan·교차 확인용. 기본: 찾은 것 중 3.5 이상, 없으면 처음 찾은 것

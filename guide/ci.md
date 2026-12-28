@@ -27,7 +27,7 @@ OUT="$T/evidence" pqproof "$T/original" .
 
 `action.yml` is a composite Action.
 
-- Inputs: `original` (not used with `mode: check` or `mode: inventory`), `converted`, `mode` (`pair`, `check` or `inventory`), `profile`, `allow-list`, `require-review`, `expect`, `scope`, `classic`, `exclude`, `tls-targets`, `probe-bin-dir`, `output-dir`, `sarif-file`, `sarif-anchor`, `fail-on` (`not-pass`, `review`, `fail` or `never`; `review` also stops a pass that has a check needing review) and `python`.
+- Inputs: `original` (not used with `mode: check` or `mode: inventory`), `converted`, `mode` (`pair`, `check` or `inventory`), `profile`, `allow-list`, `require-review`, `expect`, `scope`, `ask` (`true` asks about the names that no rule can judge; needs `scope: all`), `classic`, `exclude`, `tls-targets`, `probe-bin-dir`, `output-dir`, `sarif-file`, `sarif-anchor`, `fail-on` (`not-pass`, `review`, `fail` or `never`; `review` also stops a pass that has a check needing review) and `python`.
 - Outputs: `verdict` (`pass`, `fail`, `undecided`, or `error` when no evidence was written; `inventory` in inventory mode, below), `evidence-hash`, `exit-code`, `output-dir`, `sarif-file` and `review-checks` (the ids of the checks that need review).
 
 Inputs reach the scripts only through environment variables. The Action runs `--verify` on the evidence it wrote and reports `error` if that fails. Its job summary lists the checks and the ones not counted as passed.
@@ -40,7 +40,7 @@ Inputs reach the scripts only through environment variables. The Action runs `--
   with: { mode: inventory, converted: . }
 ```
 
-The job summary shows the CBOM locations, the blocking locations and the public-key code lines per family, and `output-dir` holds `inventory.json` and the CBOM tables (under `runner.temp` by default, so upload it with `actions/upload-artifact` to keep it). `verdict` is `inventory` when every scan finished. A scan that did not finish (exit 3) gives `undecided`, and a usage or tool error gives `error`, so a partial count never reads as a complete inventory; `fail-on` handles them as in the other modes. `original` is ignored, as in check mode, and of the other inputs only `scope`, `output-dir` and `python` change the result (`profile`, `expect`, `classic` and `tls-targets` are still checked for valid values, `fail-on` is checked too, and `profile` is recorded in `inventory.json`). There is no SARIF file: `sarif-file` stays empty, so an upload step with `if: steps.pqproof.outputs.sarif-file != ''` is skipped.
+The job summary shows the CBOM locations, the blocking locations and the public-key code lines per family, and `output-dir` holds `inventory.json` and the CBOM tables (under `runner.temp` by default, so upload it with `actions/upload-artifact` to keep it). `verdict` is `inventory` when every scan finished. A scan that did not finish (exit 3) gives `undecided`, and a usage or tool error gives `error`, so a partial count never reads as a complete inventory; `fail-on` handles them as in the other modes. `original` is ignored, as in check mode, and of the other inputs only `scope`, `ask`, `output-dir` and `python` change the result (`ask` asks nothing here, but the scan then takes fewer lines for comments; `profile`, `expect`, `classic` and `tls-targets` are still checked for valid values, `fail-on` is checked too, and `profile` is recorded in `inventory.json`). There is no SARIF file: `sarif-file` stays empty, so an upload step with `if: steps.pqproof.outputs.sarif-file != ''` is skipped.
 
 `examples/github-actions/pqproof-sarif.yml` judges a pull request against its base commit and uploads the SARIF file to code scanning:
 
@@ -62,7 +62,7 @@ When you move to a new release, change the Action SHA and the pip pin together.
 
 ## SARIF
 
-`pqproof sarif <output folder> [-o file] [--uri-prefix path/] [--anchor file] [--lang en|ko] [--include-notes]` turns the evidence into SARIF 2.1.0. It first recomputes `receipt_id` and the hash of every file it reads; on a mismatch it writes nothing and exits 2. `--lang` sets the language of the rule descriptions (`en`, the default, or `ko`). `--include-notes` also writes note-level results for the checks that passed.
+`pqproof sarif <output folder> [-o file] [--uri-prefix path/] [--anchor file] [--lang en|ko] [--include-notes]` turns the evidence into SARIF 2.1.0. It first recomputes `receipt_id` and the hash of every file it reads; on a mismatch it writes nothing and exits 2. SARIF has no field for the names that were not checked: read their number in the verdict line, `receipt.json` or `tables/report.md`. `--lang` sets the language of the rule descriptions (`en`, the default, or `ko`). `--include-notes` also writes note-level results for the checks that passed.
 
 | Rule | Source | Level |
 |---|---|---|

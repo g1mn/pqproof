@@ -59,7 +59,7 @@ From 0.12.0, `--lang en` or `PQPROOF_LANG=en` prints the settings, progress, che
 The output folder is `proof-out-YYYYMMDD-HHMMSS` (set another with `OUT=`). It is never written inside a tree being checked: when you run from inside a checked tree it lands next to that tree, and here, with the bundled trees, it lands in the folder you run from. Open these first:
 
 - `receipt.html`: the whole evidence on one page, for people.
-- `receipt.json`: the same for programs (schema in `schemas/receipt-v5.schema.json`).
+- `receipt.json`: the same for programs (schema in `schemas/receipt-v6.schema.json`).
 - `tables/report.md`: the check table, ready to paste into a document.
 - `README.txt`: what is in the folder and how to re-check it.
 

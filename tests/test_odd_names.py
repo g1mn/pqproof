@@ -88,6 +88,7 @@ class OddNames(unittest.TestCase):
             r = subprocess.run(["bash", str(PROOF / "prove.sh"), "--check", os.path.join(d, "tree")], env=env, cwd=d, capture_output=True,
                                text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=300)
             self.assertEqual(r.returncode, 1, r.stdout[-600:] + r.stderr[-300:])
+            self.assertIn("artifacts/residue-fixed.txt", r.stdout, "the table blocks the line as well, so the exit code does not show a count that was fooled")
             v = subprocess.run(["bash", str(PROOF / "prove.sh"), "--verify", os.path.join(d, "o")], capture_output=True, text=True,
                                errors="replace", stdin=subprocess.DEVNULL, timeout=120)
             self.assertEqual(v.returncode, 0, v.stdout[-600:])
@@ -103,6 +104,20 @@ exit $rc
             r = self.scan(d, "cbom-scan.sh", os.path.join(d, "tree"), PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"])
             self.assertEqual(r.returncode, 2, r.stdout[-300:])
             self.assertIn("a row write failed during the scan", r.stderr)
+
+    def test_a_known_mawk_reads_the_tree(self):
+        for version, used in (("mawk 1.3.3 Nov 1996", False), ("mawk 1.3.4 20200120", False), ("mawk 1.3.4 20240123", True), ("mawk 2.0", False), ("GNU Awk 5.2.1", False)):
+            for script in ("cbom-scan.sh", "residue.sh"):
+                with self.subTest(version, script=script), tempfile.TemporaryDirectory() as d:
+                    write(d, {"tree/a.py": RSA, "bin/mawk": f"""#!/bin/bash
+[ "$1 $2" = "-W version" ] && {{ echo "{version}"; exit 0; }}
+echo x >> "{d}/used"
+exec {shutil.which("awk")} "$@"
+"""})
+                    os.chmod(os.path.join(d, "bin", "mawk"), 0o755)
+                    r = self.scan(d, script, os.path.join(d, "tree"), PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"])
+                    self.assertEqual(r.returncode, 0 if script == "cbom-scan.sh" else 1, r.stderr[-300:])
+                    self.assertEqual(os.path.exists(os.path.join(d, "used")), used)
 
     def test_nothing_is_left_in_the_temporary_folder(self):
         for what, files, tools in (("end", {"a.py": RSA}, None), ("name", {"a.py": RSA, "b\tc.py": RSA}, None),

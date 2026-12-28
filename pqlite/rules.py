@@ -65,16 +65,16 @@ def read_text(root, rel):
 # reference 2.1.2 and 2.1.4, the C# specification 6.3.2, YAML 1.1 4.2 (libyaml, PyYAML and SnakeYAML follow it, not 1.2), C 5.1.1.2, java.util.Properties, the
 # Solidity scanner. Go, Rust, Ruby, shell, TOML and nginx end a line only at a line feed. tests/test_time_and_lines.py compares this list with residue.sh.
 LINE_ENDS = [(re.compile(name, re.I), re.compile(what), why) for name, what, why in (
-    (r"\.(?:java|kts?|scala|groovy|gradle|py|[mc]?[jt]s|[jt]sx|jsonc|vue|svelte|astro|cs|swift|dart|sol|php|sql|[ch]|cc|cpp|cxx|hpp|hh|hxx|mm?|ya?ml|properties|ini|cfg|env)$"
+    (r"\.(?:java|kts?|scala|groovy|gradle|py|[mc]?[jt]s|[jt]sx|jsonc|vue|svelte|astro|cs|swift|dart|sol|php|sql|[ch]|cc|cpp|cxx|hpp|hh|hxx|ipp|tpp|inl|ino|cu|mm?|ya?ml|properties|ini|cfg|env)$"
      r"|(?:^|/)(?:Jenkinsfile[^/]*|java\.security|\.env[^/]*)$", rb"\r(?!\n)", "줄바꿈 없이 CR 만 있는 줄 끝"),
     (r"\.(?:java|groovy|gradle|scala)$|(?:^|/)Jenkinsfile[^/]*$", rb"(?<!\\)(?:\\\\)*\\u+00(?:0[aAdD]|2[27aAfF]|5[cC])",
      "줄 끝이나 따옴표, 주석 표시를 유니코드 이스케이프로 적음"),
     (r"\.(?:[mc]?[jt]s|[jt]sx|jsonc|vue|svelte|astro|cs|sol|ya?ml)$", rb"\xe2\x80[\xa8\xa9]", "U+2028 이나 U+2029 가 있음"),
     (r"\.(?:cs|ya?ml)$", rb"\xc2\x85", "U+0085 가 있음"),
     (r"\.sol$", rb"[\x0b\x0c]", "세로 탭이나 폼 피드가 있음"),
-    (r"\.(?:[ch]|cc|cpp|cxx|hpp|hh|hxx|mm?)$", rb"\*(?:\\[ \t\f\v]*\r?\n)+/|\?\?/", "주석 끝을 줄 이음으로 나누거나 세 글자 표기 ??/ 를 씀"),
+    (r"\.(?:[ch]|cc|cpp|cxx|hpp|hh|hxx|ipp|tpp|inl|ino|cu|mm?)$", rb"\*(?:\\[ \t\f\v]*\r?\n)+/|\?\?/", "주석 끝을 줄 이음으로 나누거나 세 글자 표기 ??/ 를 씀"),
     # grep -I leaves out a file with a NUL byte, and so do both scanners: UTF-16 text has one at every line end
-    (r"\.(?:java|kts?|scala|groovy|gradle|pyi?|[mc]?[jt]s|[jt]sx|jsonc?|vue|svelte|astro|cs|vb|fs|swift|dart|sol|php|sql|[ch]|cc|cpp|cxx|hpp|hh|hxx|mm?|go|rs|rb|sh|bash|zsh"
+    (r"\.(?:java|kts?|scala|groovy|gradle|pyi?|[mc]?[jt]s|[jt]sx|jsonc?|vue|svelte|astro|cs|vb|fs|swift|dart|sol|php|sql|[ch]|cc|cpp|cxx|hpp|hh|hxx|ipp|tpp|inl|ino|cu|mm?|go|rs|rb|sh|bash|zsh"
      r"|ps1|psm1|bat|cmd|pl|pm|lua|exs?|erl|r|tf|tfvars|hcl|ya?ml|toml|properties|ini|cfg|cnf|conf|config|env|xml|html?)$"
      r"|(?:^|/)(?:Jenkinsfile[^/]*|Dockerfile[^/]*|Containerfile[^/]*|Makefile|java\.security|\.env[^/]*)$|\.Dockerfile$", rb"\0", "NUL 바이트나 UTF-16 이라 읽지 않음"),
     # an encoding whose line feed or # is not the ASCII byte (utf-7, the escape codecs, EBCDIC), or in which the byte of \ can end a letter (Shift JIS, GBK, Big5)
@@ -82,9 +82,14 @@ LINE_ENDS = [(re.compile(name, re.I), re.compile(what), why) for name, what, why
      rb"koi8[-_][ru]|euc[-_]?(?:kr|jp|cn)|cp949|uhc|gb2312)(?![-\w.]))[-\w.]", "줄 끝이 달라지는 인코딩 선언"))]
 
 
-def odd_line_end(root, rel):
-    """Why the lines of this file are not the lines its language sees, or '': a comment here can be code there."""
-    want = [(what, why) for name, what, why in LINE_ENDS if name.search(rel)]
+C_PARTS = re.compile(r"\.(?:ipp|tpp|inl|ino|cu)$", re.I)  # LINE_ENDS has them for the questions, and 0.17.0 did not look at them
+
+
+def odd_line_end(root, rel, wide=True):
+    """Why the lines of this file are not the lines its language sees, or '': a comment here can be code there. wide=False: as 0.17.0 asked, which
+    read a Jenkinsfile.inl for the start of its name."""
+    seen = rel if wide else C_PARTS.sub(".", rel)
+    want = [(what, why) for name, what, why in LINE_ENDS if name.search(seen)]
     path = os.path.join(root, *rel.split("/"))
     if not want or not os.path.getsize(path):  # mmap refuses an empty file
         return ""
@@ -96,31 +101,77 @@ PY_TOKENS = re.compile(r"#[^\n]*|\"\"\"(?:\\.|[^\\])*?(?:\"\"\"|\Z)|'''(?:\\.|[^
                        r"\"(?:\\\r\n|\\.|[^\"\\\n])*(?:\"|$)|'(?:\\\r\n|\\.|[^'\\\n])*(?:'|$)", re.S | re.M)
 
 
-def python_code(text):
+FIELD_STRING = re.compile(r"\"\"\"(?:\\.|(?!\"\"\")[^\\])*\"\"\"|'''(?:\\.|(?!''')[^\\])*'''|(?!\"\"\"|''')(?:\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*')", re.S)
+
+
+def _open_field(t, strings):
+    """Does this f-string token end inside a replacement field? {{ and }} are letters outside one, and a field can hold another. strings: read a field as
+    Python does. A string or a comment in its expression closes nothing, and after its colon a quote or a # is a letter of the format."""
+    inside, i, three = [], 0, t[:3] == t[0] * 3
+    while i < len(t):
+        c = t[i]
+        if not inside and t[i:i + 2] in ("{{", "}}"):
+            i += 1
+        elif not strings or not inside or inside[-1] == "format":
+            if c == "{":
+                inside.append("field")
+            elif c == "}" and inside:
+                inside.pop()
+        elif c in "\"'" and (c != t[0] or three and t[i:i + 3] != t[:3]):
+            m = FIELD_STRING.match(t, i)
+            if not m:
+                return True
+            i = m.end() - 1
+        elif c == "#":
+            end = t.find("\n", i)
+            i = end if end >= 0 else len(t)
+        elif c in "([{":
+            inside.append("bracket")
+        elif c == "}" or c in ")]" and inside[-1] == "bracket":
+            inside.pop()
+        elif c == ":" and inside[-1] == "field":
+            inside[-1] = "format"
+        i += 1
+    return bool(inside)
+
+
+def python_code(text, wide=True):
     """text without comments and docstrings, every line and column kept. A docstring is a string of three quotes that starts its line; oldread.DOCSTRING also
-    takes the quotes that end a string over lines for one."""
+    takes the quotes that end a string over lines for one. wide=False: as 0.17.0 read it."""
     early = -1  # where a string token ended too soon and code goes on: f"{d[" # "]}"
+    depth, end = 0, 0  # open brackets, and where the last token ended
+    lost = False  # after an f-string with its own quotes inside (Python 3.12) brackets and marks are not where they seem
+
+    def argument(i):
+        """Is the string at i inside brackets or after a joined line? Then it is a value and no docstring, on a line of its own or not."""
+        return lost or depth > 0 or text[:i].rstrip(" \t").endswith(("\\\n", "\\\r\n"))
 
     def keep(m):
-        nonlocal early
+        nonlocal early, depth, end, lost
         t = m[0]
+        for c in re.findall(r"[(\[{)\]}]", text[end:m.start()]):
+            depth = max(0, depth + (1 if c in "([{" else -1))
+        end = m.end()
         if t[0] == "#" and early >= 0 and text.find("\n", early, m.start()) < 0:
             return t
-        if t[0] in "\"'" and t[:3] not in ('"""', "\'\'\'") and re.search(r"(?i)(?<!\w)(?:f|rf|fr)$", text[max(0, m.start() - 3):m.start()]):
-            bare = t.replace("{{", "").replace("}}", "")
-            if bare.count("{") > bare.count("}"):
-                early = m.start()
-        if t[0] == "#" or t[:3] in ('"""', "'''") and re.fullmatch(r"[ \t]*[rRuUbB]?", text[text.rfind("\n", 0, m.start()) + 1:m.start()]):
+        if t[0] in "\"'" and re.search(r"(?i)(?<!\w)(?:[ft]r?|r[ft])$" if wide else r"(?i)(?<!\w)(?:f|rf|fr)$", text[max(0, m.start() - 3):m.start()]):
+            if wide and "{" in t and (_open_field(t, False) or _open_field(t, True)):
+                early, lost = m.start(), True  # ponytail: every later string of three quotes is a value then; a real tokenizer would know where the brackets close
+            elif t[:3] not in ('"""', "'''"):
+                bare = t.replace("{{", "").replace("}}", "")  # as 0.17.0 counted: what it stopped at after f"{ {'a': 1}}" stays code
+                early = m.start() if bare.count("{") > bare.count("}") else early
+        if t[0] == "#" or t[:3] in ('"""', "'''") and re.fullmatch(r"[ \t]*[rRuUbB]?", text[text.rfind("\n", 0, m.start()) + 1:m.start()]) \
+                and not (wide and argument(m.start() - (text[m.start() - 1:m.start()] in tuple("rRuUbB")))):
             return re.sub(r"[^\n]", " ", t)
         return t
     return PY_TOKENS.sub(keep, text)
 
 
-def python_not_comments(data):
+def python_not_comments(data, wide=True):
     """As ccomments.not_comments(), for splitpy(): the three quotes that end a string over lines open no docstring, and in one a # opens no comment."""
     text = data.decode("latin-1")
     out, inside = [], ""
-    for no, (line, code) in enumerate(zip(text.split("\n"), python_code(text).split("\n")), 1):
+    for no, (line, code) in enumerate(zip(text.split("\n"), python_code(text, wide).split("\n")), 1):
         head, taken = re.sub(r"^[rRuUbB]", "", line.lstrip(" \t").rstrip(" \t\r")), 0
         if inside or head[:3] in ('"""', "'''"):
             if inside:
@@ -136,11 +187,11 @@ def python_not_comments(data):
     return out
 
 
-def not_comments(root, files):
+def not_comments(root, files, wide=True):
     """The list residue.sh reads as RES_CODE: two lines for each line whose code it would take for a comment, `<number> <path>` and the code."""
     out = []
     for rel in files:
-        read = python_not_comments if rel.endswith(".py") else (lambda data, rel=rel: ccomments.not_comments(data, rel)) if ccomments.kind_of(rel) else None
+        read = (lambda data: python_not_comments(data, wide)) if rel.endswith(".py") else (lambda data, rel=rel: ccomments.not_comments(data, rel)) if ccomments.kind_of(rel, wide) else None
         if read:
             with open(os.path.join(root, *rel.split("/")), "rb") as f:
                 out += [b"%d %s\n%s\n" % (no, os.fsencode(rel), code) for no, code in read(f.read())]
@@ -164,11 +215,11 @@ SERVER_SIGNALS = [
                                                 r"(?:\.run|\brun_app|\brun_simple)\s*\([^)\n]*\bssl_context\s*=")),
     ("nginx", re.compile(r"(?:\.conf|\.conf\.template)$"), re.compile(r"^\s*listen\s+[^;#\n]*\bssl\b|^\s*ssl_certificate\s")),
     ("haproxy-apache", re.compile(r"\.(?:cfg|conf)$"), re.compile(r"\bbind\s+[^\n#]*\bssl\b[^\n#]*\bcrt\b|\bSSLEngine\s+on\b")),
-    ("startup", re.compile(r"(?:\.sh|Dockerfile[^/]*|compose\.ya?ml|docker-compose\.ya?ml|Procfile)$"),
+    ("startup", re.compile(r"(?:\.sh|Dockerfile[^/]*|Containerfile(?:\.[^/]*)?|compose\.ya?ml|docker-compose\.ya?ml|Procfile)$"),
      re.compile(r"--ssl-certfile|--certfile\b|--tls-cert")),
     ("tomcat", re.compile(r"\.xml$"), re.compile(r"\bSSLEnabled\s*=\s*[\"']true[\"']|<SSLHostConfig\b")),
 ]
-SPRING_PROPS = re.compile(r"(?:\.properties|\.ya?ml|\.env|\.sh|^Dockerfile[^/]*|^\.env[^/]*)$")
+SPRING_PROPS = re.compile(r"(?:\.properties|\.ya?ml|\.env|\.sh|^Dockerfile[^/]*|\.Dockerfile|^Containerfile(?:\.[^/]*)?|^\.env[^/]*)$")
 CLIENT_SIGNALS = [
     ("java", re.compile(r"\.(?:java|kt)$"), re.compile(r"\bSSLContext\b|\bHttpsURLConnection\b")),
     ("go", re.compile(r"\.go$"), re.compile(r"\btls\.Config\s*\{|\btls\.Dial\b")),
@@ -246,12 +297,12 @@ HYB_WINDOW = 12
 SIG_USES = ("서명", "signature")
 CHAIN_NOTE = "체인 지갑"  # note cbom-scan.sh puts on wallet rows (h_chain and the ECDH import rows)
 HYBRID_REASON = "같은 함수 안 ML-KEM 결합(하이브리드 고전 성분)"
-RANK = {"block": 7, "review": 6, "allow": 5, "comment": 4, "check": 3, "scope": 2, "info": 1}
+RANK = {"block": 10, "explain": 9, "review": 8, "allow": 7, "attached": 6, "unasked": 5, "comment": 4, "check": 3, "scope": 2, "info": 1}
 UNRESOLVED_USE = re.compile(r"개인키|공개키|인증서|키스토어")
 UNRESOLVED_ALG = re.compile(r"파싱 실패|열지 못함|암호화된 PKCS#8|형식 미확인|읽기 권한 없음|알고리즘 미확인")
 UNRESOLVED_KEY = "열지 못한 키 자료(알고리즘을 모름, 사람이 확인)"
 UNRESOLVED_API = "알고리즘 이름을 못 읽은 공개키 API(변수·잇기·설정 값, 사람이 확인)"
-STATUS_LABEL = {"block": "막음", "review": "검토 필요", "allow": "허용", "comment": "주석·테스트", "check": "확인", "scope": "범위 밖",
+STATUS_LABEL = {"block": "막음", "explain": "설명 필요", "review": "검토 필요", "allow": "허용", "attached": "함께 알림", "unasked": "확인 안 함", "comment": "주석·테스트", "check": "확인", "scope": "범위 밖",
                 "info": "참고"}
 SCOPE_REASON = "범위 밖(SCOPE=kex, 키 교환만 본다)"
 
@@ -269,15 +320,55 @@ WEAK_TOKEN = re.compile(r"(?i)ml[-_]?kem[-_]?512(?![0-9])|ml[-_]?dsa[-_]?44(?![0
                         r"slh[-_]?dsa[-_.]?(?:sha2|shake)[-_]?128|(?<![a-z0-9])(?:falcon[-_]?(?:padded[-_]?)?|fn[-_]?dsa[-_]?)512(?![0-9])")
 
 
-# A file type ccomments.py does not know: a line that is a comment to its end is dropped, one with code after its first comments keeps that code.
-HEAD_COMMENT = re.compile(r"(?m)^[ \t]*(?:(?:/\*(?:(?!\*/).)*\*/|<!--(?:(?!-->).)*-->)[ \t]*)+((?![ \t]|//|/\*|<!--|#).*)$|^[ \t]*(?://|/\*|<!--|#|--|;|\*).*$")
+# A file type ccomments.py does not know: only the marks its own language has start a comment there, so a line that could be code stays code.
+COPY_OF = re.compile(r"\.(?:in|tmpl|tpl|template|example|sample|dist|j2)$")
+COMMENT_END = re.compile(r"[ \t]*(?:/\*(?:(?!\*/).)*\*/|<!--(?:(?!-->).)*-->|--\[\[(?:(?!\]\]).)*\]\]|\*+/|--(?:>|\]\])|\]\]|#>)")
+LUA_END = re.compile(r"[ \t]*(?:<!--(?:(?!-->).)*-->|--\[\[(?:(?!\]\]).)*\]\]|--(?:>|\]\])|\]\]|#>)")
+PS_END = re.compile(r"[ \t]*(?:<!--(?:(?!-->).)*-->|#>)")
+# How the released 0.17.0 read the start of a line. What it read as code stays code in every file type, so no line that blocked there goes quiet here.
+BEFORE = re.compile(r"[ \t]*(?:(?:/\*(?:(?!\*/).)*\*/|<!--(?:(?!-->).)*-->)[ \t]*)+((?![ \t]|//|/\*|<!--|#).*)$|[ \t]*(?://|/\*|<!--|#|--|;|\*).*$")
+CASE = re.compile(r"/\*[^\s)]*[)|]")  # a branch of a shell case for a path, in a shell script inside another file
+# Languages without // and /* comments. In Nix, // joins two sets and /* opens a comment. In a list, //host/path is an address and "// text" a comment.
+PLAIN = re.compile(r"\.(?:sh|bash|zsh|ksh|fish|rb|p[lm]|r|jl|exs?|ps[md]?1|ya?ml|toml|env|mk|cmake|tcl|awk|sed|po|service|cr|lua|hs|elm|adb|ads|vhdl?|applescript|xml|xsl|xsd|svg|plist|txt|csv|properties|dockerfile|containerfile)$|(?:^|/)[^/.]+$|(?:^|/)\.[^/.]+$|"
+                   r"(?:^|/)(?:Dockerfile|Containerfile|Makefile|\.env)[^/]*$", re.I)
+DASHES = re.compile(r"\.(?:sql|lua|hs|elm|adb|ads|vhdl?|applescript)$")
+SEMICOLON = re.compile(r"\.(?:ini|cfg|conf|cnf|inf|reg|asm|s|el|lisp|cljs?|scm|zone)$|(?:^|/)\.[^/.]+$")
+HASH = re.compile(r"\.(?:sh|bash|zsh|ksh|fish|ya?ml|toml|conf|cnf|cfg|ini|env|properties|rb|p[lm]|r|jl|exs?|ps[md]?1|tf|tfvars|hcl|nix|cmake|mk|tcl|awk|sed|po|service|graphql|cr|txt|csv|dockerfile|containerfile)$|(?:^|/)[^/.]+$|(?:^|/)\.[^/.]+$|"
+                  r"(?:^|/)(?:Dockerfile|Containerfile|Makefile|\.env)[^/]*$", re.I)
+NO_HASH = re.compile(r"\.(?:fs[ix]?|xml|xsl|xsd|svg|plist)$", re.I)  # a # there is a type of F# or a letter
+DIRECTIVE = re.compile(r"(?i)#(?:[ \t]*(?:define|undef|ifn?def|if|elif|include|import|cmakedefine|pragma)|load|r|const)\b")
+
+
+def head_code(text, path, wide=True):
+    """The text without its comment lines: a line that is a comment to its end is dropped, one with code after its first comments keeps that code.
+    wide=False: as 0.17.0 read it."""
+    if not wide:
+        return "\n".join((m[1] or "") if (m := BEFORE.match(line)) else line for line in text.split("\n"))
+    name = COPY_OF.sub("", path)
+    dashes, semicolon, hashes = (rx.search(name.lower() if rx is not HASH else name) for rx in (DASHES, SEMICOLON, HASH))
+    slashes = ("<!--", "// ") if name.lower().endswith((".txt", ".csv")) else ("<!--",) if PLAIN.search(name) else ("<!--", "/*") if name.lower().endswith(".nix") else ("<!--", "/*", "//")
+    stars = "/*" in slashes
+    end = COMMENT_END if stars else LUA_END if dashes else PS_END
+    out = []
+    for line in text.split("\n"):
+        at = 0
+        while m := end.match(line, at):
+            at = m.end()
+        s, cut = line[at:].lstrip(" \t"), at > 0
+        if s.startswith(slashes) and not (hashes and CASE.match(s)) or s[:1] == "#" and not s.startswith(("#(", "#{:")) and (hashes or not dashes and not DIRECTIVE.match(s) and not NO_HASH.search(name)) \
+                or dashes and s.startswith("--") or semicolon and s[:1] == ";" or stars and re.match(r"\*(?:\*|[ \t]+(?![ \t\d*)])|[ \t]*\r?$)", s):
+            m = BEFORE.match(line)
+            s, cut = (m[1] or "") if m else line, True
+        out.append(s if cut else line)
+    return "\n".join(out)
 
 
 class Lines:
-    """트리 파일의 줄(허용 규칙용). 파일마다 한 번만 읽는다. simple: comments as 0.16.0 read them."""
+    """트리 파일의 줄(허용 규칙용). 파일마다 한 번만 읽는다. simple: comments as 0.16.0 read them. wide=False: as 0.17.0 did, for the rules of a run
+    without ASK=1."""
 
-    def __init__(self, root, simple=False):
-        self.root, self.cache, self.views, self.bare, self.simple = root, {}, {}, {}, simple
+    def __init__(self, root, simple=False, wide=True):
+        self.root, self.cache, self.views, self.bare, self.simple, self.wide = root, {}, {}, {}, simple, wide
 
     def code(self, path, line):
         """그 줄의 코드 부분: 언어 토크나이저(pqlite/verify.py)로 주석을 지우고 파이썬 독스트링도 지운 글. Go·JS·TS·Python·Java·Kotlin
@@ -289,7 +380,7 @@ class Lines:
             else:
                 v = oldread.code_lines(text, kind)
                 if not self.simple:
-                    more = python_code(text) if kind == verify.PY else verify.views(text, kind, keep_positions=True, path=path)[0]
+                    more = python_code(text, self.wide) if kind == verify.PY else verify.views(text, kind, keep_positions=True, path=path)[0]
                     v = [verify.either(a, b) for a, b in zip(v, more.split("\n"))]
                 self.views[path] = v
         v = self.views[path]
@@ -303,10 +394,14 @@ class Lines:
             if os.path.isfile(full) and not os.path.islink(full):
                 with open(full, "rb") as f:  # of any size, as cbom-scan.sh reads it
                     text = f.read().decode("latin-1")
-            found = ccomments.spans(text, path)
-            self.bare[path] = (python_code(text) if path.endswith(".py") else verify.blank(text, found[0]) if found else HEAD_COMMENT.sub(lambda m: m[1] or "", text)).split("\n")
+            found = ccomments.spans(text, path) if ccomments.kind_of(path, self.wide) else None
+            self.bare[path] = (python_code(text, self.wide) if (path.lower().endswith((".py", ".pyi")) if self.wide else path.endswith(".py")) else verify.blank(text, found[0]) if found else head_code(text, path, self.wide)).split("\n")
         v = self.bare[path]
         return 0 < (line or 0) <= len(v) and bool(re.search(r"\w", v[line - 1]))
+
+    def code_text(self, path, line):
+        """The line without its comments as has_code() reads it. ccomments.py does not know every file type: then a comment after code stays in."""
+        return self.bare[path][line - 1] if line and self.has_code(path, line) else ""
 
     def all(self, path):
         if path not in self.cache:
@@ -731,16 +826,22 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
                 it["reason"] = "scan.py 대입 추적 값: " + ", ".join(dict.fromkeys(traced[it["loc"]])) + "(PQC)"
             else:
                 it["reason"] = "scan.py 대입 추적 값: " + ", ".join(dict.fromkeys(traced[it["loc"]])) + "(사람이 확인)"
+    return items, *count(items)
+
+
+def count(items):
+    """(locations by their worst state, number of locations). A name nobody checked is counted beside the state its place has, so the state cannot hide it."""
     worst = {}
     for it in items:
-        if RANK[it["status"]] > RANK.get(worst.get(it["loc"]), 0):
+        if it["status"] != "unasked" and RANK[it["status"]] > RANK.get(worst.get(it["loc"]), 0):
             worst[it["loc"]] = it["status"]
     counts = {k: sum(1 for v in worst.values() if v == k) for k in RANK}
+    counts["unasked"] = len({it["loc"] for it in items if it["status"] == "unasked"})
     counts["tests"] = len({it["loc"] for it in items if it["status"] == "comment" and "테스트·예제" in cbom_flags(it["note"])
                            and worst[it["loc"]] == "comment"})
     counts["unresolved"] = len({it["loc"] for it in items if it["status"] == "review" and it["reason"] in (UNRESOLVED_KEY, UNRESOLVED_API)
-                                and worst[it["loc"]] == "review"})
-    return items, counts, len(worst)
+                                and worst[it["loc"]] in ("review", "explain")})
+    return counts, len({it["loc"] for it in items})
 
 
 RES_RULE = re.compile(r"^(GEN|SITE|LWRITE|EXPECT)\s+(\S+)\s+(.*)$")
@@ -780,7 +881,7 @@ def parse_residue(text):
             "sites_left": sum(1 for r in sites if r["code"] > 0) if sites else None}
 
 
-def reclass_residue(parsed, lines, allow):
+def reclass_residue(parsed, lines, allow, stopped=None, answered=None):
     """고친 판 residue의 LEFT 줄 중 하이브리드 결합·허용 목록 줄을 다시 센다(허용 규칙). residue가 낸 code 수는 그대로 두고 뺄 몫만 낸다.
     공개키 9계열(GEN)과 서비스별 SITE(RESIDUE로 준 판에 있을 때)만 본다. 줄 목록이 MAXD로 잘린 residue면 목록에 나온 줄만 뺀다(나머지는 남은 것으로 센다).
     residue 가 ALLOW 로 둔 줄(이름 규칙·같은 줄 ML-KEM)도 CBOM 과 같은 allow_reason 으로 다시 본다(교차 리뷰 X01): 이 규칙으로 허용이
@@ -827,7 +928,11 @@ def reclass_residue(parsed, lines, allow):
                         entry[kind].append(loc)
             if kind is None:
                 left.append(f"{rid} {loc}")
+                if stopped is not None:  # every path, "left" below is cut
+                    stopped.add(f"{ln['path']}:{ln['line']}")
                 continue
+            if entry and answered is not None:
+                answered.add(loc)
             moved += 1
             if rule["kind"] == "GEN":
                 by[kind][rid] = by[kind].get(rid, 0) + 1
@@ -909,15 +1014,20 @@ def expect_api(items, ids):
     return len(locs), f"API {'·'.join(ids)} {len(locs)}곳"
 
 
+def places(locs):
+    """Places for the a-cbom text. Its parts are joined by a middle dot and receipt.consistency() reads them, so a path must not bring one along."""
+    return ", ".join(locs).replace("\u00b7", "?")
+
+
 def review_kinds(items):
     """CBOM 검토 필요 위치를 까닭별로: 허용 목록의 쓰기 경로, 복합 서명, 열지 못한 키 자료·못 읽은 공개키 API."""
     rev = [it for it in items if it["status"] == "review"]
     comp = sorted({it["loc"] for it in rev if it["reason"] == COMPOSITE_REASON})
     unres = sorted({it["loc"] for it in rev if it["reason"] in (UNRESOLVED_KEY, UNRESOLVED_API)})
     wr = sorted({it["loc"] for it in rev if it["reason"] not in (COMPOSITE_REASON, UNRESOLVED_KEY, UNRESOLVED_API)})
-    return " · ".join(x for x in (("허용 목록의 쓰기 경로: " + ", ".join(wr[:4]) if wr else ""),
-                                  (f"복합 서명 {len(comp)}곳: " + ", ".join(comp[:4]) if comp else ""),
-                                  (f"열지 못한 키 자료·못 읽은 공개키 API {len(unres)}곳: " + ", ".join(unres[:4]) if unres else "")) if x)
+    return " · ".join(x for x in (("허용 목록의 쓰기 경로: " + places(wr[:4]) if wr else ""),
+                                  (f"복합 서명 {len(comp)}곳: " + places(comp[:4]) if comp else ""),
+                                  (f"열지 못한 키 자료·못 읽은 공개키 API {len(unres)}곳: " + places(unres[:4]) if unres else "")) if x)
 
 
 def _seen_more(t):
@@ -978,7 +1088,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     prof = PROFILES[getattr(params, "profile", DEFAULT_PROFILE)]
     # a failed scan of the original hides deleted files and allowlist hits, so it leaves a-cbom open too
     scan_ok = cf["cbom_scan_ok"] and co["cbom_scan_ok"]
-    a_status = "fail" if cf["blocking"] else ("undecided" if not scan_ok else ("review" if cf["review"] else "pass"))
+    a_status = "fail" if cf["blocking"] else ("undecided" if not scan_ok or cf.get("explain") else ("review" if cf["review"] else "pass"))
     # an unresolved row the converted tree already shows fails REQUIRE_RESOLVED=1 whatever the original scan did
     if a_status in ("review", "undecided") and cf.get("unresolved") and getattr(params, "require_resolved", False):
         a_status = "fail"
@@ -1049,9 +1159,9 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     check("a-cbom", "고친 판에 남은 고전 키 교환 0(SCOPE=kex)" if kex else "고친 판 CBOM에 막는 위치 0", a_status,
           f"{what} 0, cbom-scan 정상 종료",
           f"{what} {cf['blocking']}곳(원본 {co['blocking']})"
-          + (": " + ", ".join(block_locs[:6]) + (" 외" if len(block_locs) > 6 else "") if block_locs else "")
+          + (": " + places(block_locs[:6]) + (" 외" if len(block_locs) > 6 else "") if block_locs else "")
           + f" · 허용 {cf['allowed']} · 주석·테스트 {cf['comment_or_test']}" + (f"(시험 {cf['tests']})" if cf.get("tests") else "")
-          + f" · 확인 {cf['check']}"
+          + f" · 확인 {cf['check']}" + asked_text(cf, cbom_items["fixed"], getattr(params, "ask", False))
           + (f" · 검토 필요 {cf['review']}(" + review_kinds(cbom_items["fixed"]) + ")" if cf["review"] else "")
           + (f" · 범위 밖 {cf['out_of_scope']}" if kex else "") + ("" if scan_ok else " · 원본 cbom-scan 실패" if cf["cbom_scan_ok"] and not single else " · cbom-scan 실패")
           + (" · " + slow["cbom"] if slow.get("cbom") else "")
@@ -1160,7 +1270,7 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
     unused = allow.unused()
     expired = allow.expired() if hasattr(allow, "expired") else []
     jfx = java_rec["fixed"] or {}
-    name_only = sorted({it["loc"] for it in cbom_items["fixed"] if it["status"] == "allow" and it["reason"] in LEGACY_REASONS}
+    name_only = sorted({it["loc"] for it in cbom_items["fixed"] if it["status"] == "allow" and it["reason"] in LEGACY_REASONS or it.get("name_rule")}
                        | (set((jfx.get("listed") or {}).get("name_rule") or []) if not kex else set()), key=al._loc_key)
     need = "허용 항목마다 reviewed_by·reviewed_at(목록 맨 위 칸은 reviewed_digest 도), 고친 판에서 안 쓰인 항목 0, 만료된 항목 0, 이름 규칙으로만 허용한 줄 0" + (
         "(REQUIRE_REVIEW=1: 아니면 실패)" if params.require_review else "(아니면 검토 필요, 실패 아님)")
@@ -1191,6 +1301,17 @@ def judge(params, cbom, cbom_items, java_rec, files_o, files_f, t_results, sig_o
               " · ".join(x for x in (head, unused_txt, exp_txt, name_txt, exc_txt) if x))
     verdict = derive_verdict(checks)
     return checks, verdict, pending, unused, live, name_only
+
+
+def asked_text(side, items, ask):
+    """The questions, the names shown beside a stop, and without ASK=1 the names nobody is asked about."""
+    where = sorted({it["loc"] for it in items if it["status"] == ("explain" if ask else "unasked")}, key=al._loc_key)
+    first = places(where[:4]) + (" 외" if len(where) > 4 else "")
+    n = len({it.get("names_digest") or it["loc"] for it in items if it["status"] == "explain"})
+    return ((f" · 설명 필요 {side['explain']}곳(물음 {n}개): {first}" if side.get("explain") else "")
+            + (f" · 함께 알린 이름 {side['attached']}곳" if side.get("attached") else "")
+            + (f" · 확인하지 않은 이름 {side['unasked']}곳(SCOPE=all 과 ASK=1 이면 물음): {first}" if side.get("unasked") else "")
+            + (" · 아는 이름 가운데 설명 안 된 것 0" if ask and side.get("cbom_scan_ok") and not side.get("explain") and not side.get("blocking") else ""))
 
 
 STRICT = {"na": 0, "pass": 0, "review": 1, "undecided": 2, "fail": 3}

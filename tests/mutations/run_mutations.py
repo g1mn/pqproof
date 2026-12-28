@@ -351,7 +351,7 @@ class Runner:
         # PQPROOF_LANG=ko: stdout_contains and stdout_regex expect the Korean screen, and without it the screen follows the locale
         # (English under en_US, as on GitHub's macOS runners).
         env = {k: v for k, v in os.environ.items() if k not in ("ALLOW", "EXCLUDE", "REQUIRE_REVIEW", "TLS_TARGETS", "TLS_TARGETS_ORIG",
-                                                                "RECON", "EXPECT", "SCOPE", "CLASSIC", "OUT", "RESIDUE", "EV_NAME")}
+                                                                "RECON", "EXPECT", "SCOPE", "ASK", "CLASSIC", "OUT", "RESIDUE", "EV_NAME")}
         env.update({"OUT": out, "ALLOW": "none", "RECON": "none", "PQPROOF_LANG": "ko"})
         env.update(env_extra)
         t = time.time()

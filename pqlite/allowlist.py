@@ -37,7 +37,7 @@ import json
 import os
 import re
 
-CODE_FILE = re.compile(r"\.(?:java|kt|kts|scala|groovy|go|py|js|mjs|cjs|jsx|ts|tsx|rs|c|h|cc|cpp|hpp|cs|rb|php|swift|sh)$", re.I)
+CODE_FILE = re.compile(r"\.(?:java|kt|kts|scala|groovy|go|py|js|mjs|cjs|jsx|ts|tsx|mts|cts|vue|svelte|rs|c|h|cc|cpp|hpp|cs|rb|php|swift|sh)$", re.I)
 LINES = re.compile(r"^(?P<path>.*\S)\s*:\s*(?P<lines>[0-9]+(?:\s*-\s*[0-9]+)?(?:\s*,\s*[0-9]+(?:\s*-\s*[0-9]+)?)*)$")
 PLACEHOLDER = re.compile(r"<[^<>/]{1,40}>|\{[^{}/]{1,40}\}")
 SEGMENTS = re.compile(r"\s+·\s+|\s*;\s*|\s+및\s+")
@@ -46,7 +46,7 @@ WIDE = 80
 # Korean and English notes meaning 'outside the submitted tree'. If such a location is not found it is 'outside' (nothing to allow), not invalid.
 OUTSIDE_NOTE = re.compile(r"컨테이너\s*밖|앱\s*폴더\s*밖|트리\s*밖|저장소\s*밖|\(\s*맥\b|맥\s*(?:에|쪽)|outside", re.I)
 # Never excluded as run data: code and config/build files, so EXCLUDE='src/**' cannot hide classic code for a false pass.
-KEEP_FILE = re.compile(CODE_FILE.pattern + r"|\.(?:ya?ml|properties|conf|cnf|toml|ini|gradle|xml|env)$|(?:^|/)(?:Dockerfile[^/]*|"
+KEEP_FILE = re.compile(CODE_FILE.pattern + r"|\.(?:ya?ml|properties|conf|cnf|toml|ini|gradle|xml|env)$|(?:^|/)(?:Dockerfile[^/]*|[^/]*\.Dockerfile|Containerfile(?:\.[^/]*)?|"
                        r"Makefile|go\.mod|go\.sum|package\.json|requirements[^/]*\.txt|pyproject\.toml|setup\.cfg|nginx[^/]*)$", re.I)
 
 
@@ -60,7 +60,7 @@ OTHER_MAX = 400
 DIGEST_FIELDS = ("where", "what", "why", "kind")
 # Exception fields from the NIS PQC migration guidebook draft (G9). Advisory: an empty one on a kind exception entry warns and is counted in r-allow, never changes the verdict.
 EXCEPTION_FIELDS = ("residual_risk", "compensating_control", "replacement_plan")
-DIGEST_OPTIONAL = ("expires_at", "approval_ref") + EXCEPTION_FIELDS  # in the digest only when set, so digests of older lists stay valid
+DIGEST_OPTIONAL = ("expires_at", "approval_ref", "names_digest", "tests_digest") + EXCEPTION_FIELDS  # in the digest only when set, so digests of older lists stay valid
 ENTRY_FIELDS = DIGEST_FIELDS + DIGEST_OPTIONAL + ("reviewed_by", "reviewed_at", "reviewed_digest")
 TOP_FIELDS = ("unconverted", "items", "entries", "reviewed_by", "reviewed_at", "reviewed_digest")
 KINDS = ("fallback", "boundary", "kept", "exception", "false-positive", "vendored")
@@ -68,6 +68,12 @@ EXPIRY_WARN_DAYS = 30
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 DIGEST_LEN = 16
 DEAD = ("invalid", "excluded", "outside")
+
+
+def answer(e, loc, how="allowed"):
+    """Entry e answers a question at loc (questions.py). Kept apart from the lines of the rules for copy_answers()."""
+    e[how].append(loc)
+    e.setdefault("answers", []).append((how, loc))
 
 
 def counts_unused(status, orig_lines):
@@ -327,8 +333,8 @@ def _match(spec, files):
 class AllowList:
     """resolve()가 끝난 허용 목록. match(path, line)는 그 줄을 덮는 첫 유효 항목을 돌려준다."""
 
-    def __init__(self, source=None):
-        self.source = source
+    def __init__(self, source=None, ask=True):
+        self.source, self.ask = source, ask
         self.entries = []
         self.warnings = []
         self.index = {}
@@ -337,11 +343,11 @@ class AllowList:
         self.as_of, self.max_age = None, None
 
     @classmethod
-    def load(cls, path, files, line_count, app_roots=(), excluded=frozenset(), as_of=None, max_age=None):
+    def load(cls, path, files, line_count, app_roots=(), excluded=frozenset(), as_of=None, max_age=None, ask=True):
         """path(JSON) → AllowList. files: 고친 판 전체 상대 경로, line_count(rel) → 줄 수(못 읽으면 None),
         excluded: 검사에서 뺀 상대 경로(그 파일만 가리키는 항목은 '검사 범위 밖'). as_of: 실행한 날(UTC, YYYY-MM-DD, 만료와
         REVIEW_MAX_AGE_DAYS 의 기준, 비우면 오늘), max_age: REVIEW_MAX_AGE_DAYS."""
-        al = cls(path)
+        al = cls(path, ask)
         if not path:
             return al
         try:
@@ -425,13 +431,17 @@ class AllowList:
              "allowed": [], "review": [], "reviewed_by": None, "reviewed_at": None, "reviewed_via": None, "digest": None}
         if not isinstance(raw, dict):
             return self._invalid(e, "항목이 객체가 아님")
-        for k in ("where", "what", "why", "kind"):
+        for k in ("where", "what", "why", "kind", "names_digest", "tests_digest"):
             v = raw.get(k)
             e[k] = v.strip() if isinstance(v, str) else ""
         if not e["where"]:
             return self._invalid(e, "where 없음")
         if not e["why"]:
             return self._invalid(e, "why(사유) 없음")
+        if "tests_digest" in raw:
+            return e if e["tests_digest"] and "names_digest" not in raw else self._no_answer(e, "tests_digest 가 비었거나 names_digest 와 함께 있음")
+        if "names_digest" in raw and not e["names_digest"]:
+            return self._no_answer(e, "names_digest 가 빔")
         segs = parse_where(e["where"])
         if not segs:
             return self._invalid(e, "where 를 못 읽음")
@@ -465,7 +475,7 @@ class AllowList:
                 code = [g for g in got if CODE_FILE.search(g)]
                 if code and (GLOB.search(_globify(used)) or len(got) > 1):
                     return self._invalid(e, f"코드 파일을 글롭으로 허용하지 않는다({', '.join(code[:3])}): '파일:시작-끝'으로 적는다")
-                if code:
+                if code and not e["names_digest"]:
                     notes.append("코드 파일 전체")
                 e["targets"] += [{"path": g, "ranges": None} for g in got]
         if not e["targets"]:
@@ -474,6 +484,8 @@ class AllowList:
             return e
         if outside:
             notes.append("트리 밖 자리는 건너뜀: " + ", ".join(outside[:3]))
+        if e["names_digest"] and (len(e["targets"]) != 1 or e["targets"][0]["ranges"] is not None or GLOB.search(_globify(e["where"]))):
+            return self._no_answer(e, "names_digest 는 파일 하나에만 쓴다(줄 범위와 글롭 없이)")
         live = [t for t in e["targets"] if t["path"] not in excluded]
         if not live:
             e["status"] = "excluded"
@@ -484,16 +496,43 @@ class AllowList:
         e["targets"] = live or e["targets"]
         return e
 
+    def _no_answer(self, e, why):
+        """A digest field that cannot answer. Without ASK=1 the entry counts as unused: 0.17.0 did not know the field and counted it, and an invalid entry is not counted."""
+        if self.ask:
+            return self._invalid(e, why)
+        e["note"], e["no_answer"] = why, True
+        self.warnings.append(f"#{e['n']} {CONTROL.sub(' ', e['where'])[:80]}: {why}")
+        return e
+
     def _invalid(self, e, why):
         e["status"], e["note"] = "invalid", why
         self.warnings.append(f"허용 무효 #{e['n']} {e['where'][:80] or '(where 없음)'}: {why}")
         return e
 
-    def match(self, path, line):
+    def match_names(self, path, digest):
+        """The entry that approves the names a person saw in this file (path None: in the test code), or None. A digest that no longer fits is said."""
+        key = "names_digest" if path is not None else "tests_digest"
+        for e in [e for e, _ in self.index.get(path, ())] if path is not None else [e for e in self.entries if e["status"] == "pending"]:
+            if e.get(key):
+                if e[key] == digest:
+                    return e
+                self.warnings.append(f"#{e['n']} {CONTROL.sub(' ', e['where'])[:80]}: {key} 가 지금 코드와 다르다. 이름이나 그 줄이 바뀌었으니 "
+                                     "tables/cbom-fixed.csv 에서 그 줄을 다시 본다")
+        return None
+
+    def match(self, path, line, names=False):
         for e, ranges in self.index.get(path, ()):
+            if e["names_digest"] and not names:  # it approves names (match_names), never a line that a rule found
+                continue
             if ranges is None or (line is not None and any(a <= line <= b for a, b in ranges)):
                 return e
         return None
+
+    def copy_answers(self, other):
+        """The reading with the comments of 0.16.0 asks nothing, so an entry that only answers a question would look unused there."""
+        for e, o in zip(self.entries, other.entries):
+            for how, loc in o.get("answers", ()):
+                e[how].append(loc)
 
     def finish(self):
         """줄이 다 걸린 뒤 항목 상태를 정한다: allowed·review·unused(고전 줄 없음)·invalid·excluded·outside."""
@@ -519,7 +558,7 @@ class AllowList:
         if other is not None:
             for loc in locs:
                 m = re.fullmatch(r"(.+):([0-9]+)", loc)
-                e = other.match(m[1], int(m[2])) if m else None
+                e = other.match(m[1], int(m[2]), names=not self.ask) if m else None  # without ASK=1 counted as 0.17.0 did, which did not know names_digest
                 if e is not None:
                     hits.setdefault(e["n"], set()).add(loc)
         self.other_checked = other is not None
@@ -533,7 +572,8 @@ class AllowList:
             self.warnings.append(f"#{e['n']} {CONTROL.sub(' ', e['where'])[:80]}: {head}"
                                  + (f". 원본에서는 고전 {k}줄을 덮는다({', '.join(e['orig'][:3])}{' 외' if k > 3 else ''}): 이 목록을 "
                                     "원본 같은 다른 트리에 대면 그 줄을 가린다. 사람 확인 전으로 센다" if k else "")
-                                 + ". 쓰지 않는 항목이면 목록에서 지운다(REQUIRE_REVIEW=1 이면 실패)")
+                                 + (". ASK=1 의 물음에 답하는 칸이 있다: 그 답이면 그대로 둔다(REQUIRE_REVIEW=1 이면 실패)"
+                                    if not self.ask and not e.get("no_answer") and (e.get("names_digest") or e.get("tests_digest")) else ". 쓰지 않는 항목이면 목록에서 지운다(REQUIRE_REVIEW=1 이면 실패)"))
         return self
 
     def unused(self):

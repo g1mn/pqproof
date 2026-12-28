@@ -25,6 +25,8 @@ ABOUT = {
     5: ("pqproof 0.13.0 and later (format_version 5). Format 5 adds the optional systems field and params.systems, written only "
         "when SYSTEMS is set, and a third TLS handshake per target (tls.targets[].both, and tls.baseline[].both for the original tree's targets). An implementation check receipt has the "
         "same fields as in format 4", R.NOTE),
+    6: ("pqproof 0.18.0 and later (format_version 6). Format 6 adds three counts to cbom.fixed: explain (places a person has to explain), attached (names shown "
+        "beside a stop in the same file) and unasked (names that no rule judged and a run without ASK=1 does not ask about), and params.ask. inputs.*.view_sha256 is the tree hash of the copy in in/view-* when files are excluded", R.NOTE),
 }
 DESCRIBE = ("Generated from pqlite/receipt.py SCHEMA by tests/make_schemas.py. Fields named in guide/outputs.md as stable keep their "
             "meaning within a format_version. Text fields (checks[].title, expected, actual, note, warnings) are for people and can "
@@ -87,6 +89,10 @@ def receipt_v5():
     return receipt_with_impl(5)
 
 
+def receipt_v6():
+    return receipt_with_impl(6)
+
+
 ENTRY = {
     "type": "object",
     "required": ["where", "why"],
@@ -101,6 +107,10 @@ ENTRY = {
                         "description": "ISO 8601 date or date and time"},
         "reviewed_digest": {"type": ["string", "null"], "pattern": "^[0-9a-f]{16}$",
                             "description": "first 16 hex digits printed by the run; optional on an entry"},
+        "names_digest": {"type": "string", "pattern": "^[0-9a-f]{32}$",
+                         "description": "approves the names listed for the one file in where, as they stand; the run prints the value beside them (0.18.0)"},
+        "tests_digest": {"type": "string", "pattern": "^[0-9a-f]{32}$",
+                         "description": "approves the lines listed for the test code of the tree, as they stand; where is then free text (0.18.0)"},
         "residual_risk": {"type": "string", "minLength": 1, "description": "risk that remains while the place stays (0.6.0)"},
         "compensating_control": {"type": "string", "minLength": 1, "description": "what limits that risk meanwhile (0.6.0)"},
         "replacement_plan": {"type": "string", "minLength": 1, "description": "when and how the place gets replaced (0.6.0)"},
@@ -124,7 +134,7 @@ def unconverted():
 
 
 FILES = {"receipt-v2.schema.json": receipt_v2, "receipt-v3.schema.json": receipt_v3, "receipt-v4.schema.json": receipt_v4,
-         "receipt-v5.schema.json": receipt_v5,
+         "receipt-v5.schema.json": receipt_v5, "receipt-v6.schema.json": receipt_v6,
          "unconverted.schema.json": unconverted}
 
 

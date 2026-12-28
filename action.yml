@@ -39,6 +39,10 @@ inputs:
     description: "all (every classical public key) or kex (key exchange only) (SCOPE)"
     required: false
     default: "all"
+  ask:
+    description: "'true': also ask about classical names that no rule can judge; the run stays undecided until each is answered (ASK=1, needs scope all)"
+    required: false
+    default: "false"
   classic:
     description: "Old clients offering X25519, P-256 and P-384: allow or deny (CLASSIC)"
     required: false
@@ -110,6 +114,7 @@ runs:
         IN_REQUIRE_REVIEW: ${{ inputs.require-review }}
         IN_EXPECT: ${{ inputs.expect }}
         IN_SCOPE: ${{ inputs.scope }}
+        IN_ASK: ${{ inputs.ask }}
         IN_CLASSIC: ${{ inputs.classic }}
         IN_EXCLUDE: ${{ inputs.exclude }}
         IN_TLS: ${{ inputs.tls-targets }}
@@ -126,6 +131,7 @@ runs:
         export OUT="$out" PYTHON="$IN_PYTHON" EXPECT="$IN_EXPECT" SCOPE="$IN_SCOPE" CLASSIC="$IN_CLASSIC"
         [ -n "$IN_ALLOW" ] && export ALLOW="$IN_ALLOW"
         case "$IN_REQUIRE_REVIEW" in true|1|yes) export REQUIRE_REVIEW=1;; esac
+        case "$IN_ASK" in true|1|yes) export ASK=1;; esac
         [ -n "$IN_EXCLUDE" ] && export EXCLUDE="$IN_EXCLUDE"
         [ -n "$IN_TLS" ] && export TLS_TARGETS="$IN_TLS"
         [ -n "$IN_PROBE" ] && export PROBE_BIN_DIR="$IN_PROBE"
@@ -213,6 +219,9 @@ runs:
         print("| check | status | actual |\n|---|---|---|")
         for c in r["checks"]:
             print(f"| `{c['id']}` | {c['status']} | {literal(str(c.get('actual', ''))[:160])} |")
+        n = r.get("cbom", {}).get("fixed", {}).get("unasked")
+        if n:
+            print(f"\nPlaces with classical names not checked: {int(n)} (all of them are in tables/cbom-fixed.csv; with scope: all, ask: true asks about them)")
         if skipped:
             print(f"\nNot counted as passed (skipped or undecided): {', '.join(skipped)}")
         EOF

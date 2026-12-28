@@ -841,7 +841,7 @@ class Run(unittest.TestCase):
 
     def test_format_5_fields_are_refused_in_older_formats(self):
         r = json.loads(pathlib.Path(self.out, "receipt.json").read_text(encoding="utf-8"))
-        self.assertEqual(r["format_version"], 5)
+        self.assertGreaterEqual(r["format_version"], 5)
         self.assertFalse([m for m in rc.version_problems(r) if "format" in m])
         old = dict(r, format_version=4)
         got = rc.version_problems(old)
@@ -1021,7 +1021,7 @@ class LiveTls(unittest.TestCase):
                             ver = subprocess.run(["bash", str(PROOF / "prove.sh"), "--verify", gone], capture_output=True, text=True,
                                                  env=dict(os.environ, PYTHON=py), timeout=300)
                             self.assertEqual(ver.returncode, 1, ver.stdout[-3000:])
-                            self.assertIn("format_version 5 needs tls.targets[].", ver.stdout)
+                            self.assertIn("format_version 6 needs tls.targets[].", ver.stdout)
             finally:
                 r.stop()
 

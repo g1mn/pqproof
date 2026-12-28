@@ -1,6 +1,9 @@
 #!/bin/bash
 # Read-only. Key, DB and secret-like files are counted by name only: never read their contents.
 # Exit: 0 = CLEAN, 1 = RESIDUE, 2 = usage error. Must stay compatible with bash 3.2 and BWK awk.
+# mawk reads a large tree several times faster than gawk and prints the same rows. The oldest build compared with gawk is of January 2024:
+# 1.3.4 before July 2020 has no {n} in a pattern, and mawk 2 is another program.
+case "$(mawk -W version 2>/dev/null </dev/null)" in "mawk 1.3.4 202"[4-9]*) awk() { mawk "$@"; };; esac
 GIVEN=${1:?사용법: bash residue.sh <폴더>}; ROOT=$GIVEN
 ROOT=${ROOT%/}
 [ -d "$ROOT" ] || { echo "폴더 없음: $ROOT" >&2; exit 2; }
@@ -291,11 +294,14 @@ FNR == 1 {
   else { CODE = s; COM = "" }
   # Each reading judges the line by itself and the stricter status stays, so a mistake in the list can block more, never less.
   MORE = ((FNR " " REL) in NOTCOM) ? NOTCOM[FNR " " REL] : ""
+  # A Containerfile is a Dockerfile, so EXPECT reads both the same way. The rules that block do not.
+  EXP = CODE
+  if (TYP == "code" && BASE ~ /^Containerfile(\.|$)|\.Dockerfile$/ && s ~ /#/) { c0 = CODE; m0 = COM; splith(s); EXP = CODE; CODE = c0; COM = m0 }
   for (r = 1; r <= NRULE; r++) {
     k = KIND[r]
     if (k == "SITE" && BASE != FG[r]) continue
     if (k == "LWRITE" && !ISLEG) continue
-    if (k == "EXPECT") { if (!ISTEST && CODE ~ RE[r]) add(r, "P", FNR, s); continue }
+    if (k == "EXPECT") { if (!ISTEST && EXP ~ RE[r]) add(r, "P", FNR, s); continue }
     ST = judged(r, CODE); if (MORE != "" && (st = judged(r, MORE)) != "" && ST != "LEFT") ST = st
     if (ST != "") {
       if (ISTEST) { add(r, "TEST", FNR, s); continue }

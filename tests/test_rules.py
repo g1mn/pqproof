@@ -401,13 +401,13 @@ class ResidueRules(unittest.TestCase):
         # the awk run reads the file list from the temporary folder; without it there would be nothing to count
         g = os.path.join(self.tmp, "lostlist")
         write_tree(g, {"c/A.java": 'KeyFactory.getInstance("RSA");\n'})
-        real = shutil.which("awk")
         shim = os.path.join(self.tmp, "awkshim")
         os.makedirs(shim, exist_ok=True)
         tmpd = os.path.join(self.tmp, "lostlist-tmp")
         os.makedirs(tmpd, exist_ok=True)
-        pathlib.Path(shim, "awk").write_text(f'#!/bin/sh\nfor d in "{tmpd}"/residue.*; do rm -f "$d/files"; done\nexec "{real}" "$@"\n')
-        os.chmod(os.path.join(shim, "awk"), 0o755)
+        for name in ("awk", "mawk"):
+            pathlib.Path(shim, name).write_text(f'#!/bin/sh\nfor d in "{tmpd}"/residue.*; do rm -f "$d/files"; done\nexec "{shutil.which(name) or "/nonexistent"}" "$@"\n')
+            os.chmod(os.path.join(shim, name), 0o755)
         r = subprocess.run(["bash", str(PROOF / "scan" / "residue.sh"), g], capture_output=True, text=True,
                            env={**os.environ, "PATH": shim + os.pathsep + os.environ["PATH"], "TMPDIR": tmpd})
         self.assertEqual(r.returncode, 2, r.stdout[-800:] + r.stderr[-800:])
