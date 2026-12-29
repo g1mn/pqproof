@@ -537,7 +537,6 @@ h_gomod() {
 
 # Runs twice. The first time (FIRST=1) it writes only rows that block; the others wait for the rules that read names, or they would take a line that those rules block.
 scan_php() {
-  G $PHP -e 'OPENSSL_KEYTYPE_(RSA|DSA|DH|EC|X25519|ED25519|X448|ED448)([^A-Za-z0-9_]|$)' | each auto '@' 'OPENSSL_KEYTYPE_([A-Z0-9]+)'
   G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_pkey_new[[:space:]]*\(' | each auto '' '' h_phpkey
   G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(public_encrypt|private_decrypt|seal|open)[[:space:]]*\(' | each 암호화 'RSA(PHP openssl)' '' h_phpcall
   G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(private_encrypt|public_decrypt|spki_new|spki_verify)[[:space:]]*\(' | each 서명 'RSA(PHP openssl)' '' h_phpcall
@@ -551,13 +550,16 @@ scan_php() {
   G $PHP -e 'SODIUM_CRYPTO_(BOX|KX|SCALARMULT)_' | each 키교환 'X25519(libsodium crypto_box·kx)'
   G $PHP -e 'SODIUM_CRYPTO_SIGN_' | each 서명 'Ed25519(libsodium crypto_sign)'
   G -i $PHP -e 'phpseclib[0-9]?\\+Crypt\\+(\{|(RSA|DSA|DH|EC|PublicKeyLoader)([^A-Za-z0-9_]|$))|(^|[^A-Za-z0-9_])Crypt_RSA([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(RSA|DSA|DH|EC)::load[A-Za-z]*[[:space:]]*\(|[A-Za-z0-9_]::(createKey|createParameters|computeSecret|loadPrivateKey|loadPublicKey|loadParameters|loadFormat|loadPrivateKeyFormat|loadPublicKeyFormat|loadParametersFormat)[[:space:]]*\(|(^|[^A-Za-z0-9_])PublicKeyLoader::load[A-Za-z]*[[:space:]]*\(' | each auto '' '' h_phpseclib
+  G $PHP -e "Algorithm\\\\+([A-Za-z]+\\\\+)?(\\{([^}]*[^A-Za-z0-9_])?)?($JOSENAMES)([^A-Za-z0-9_]|\$)" | each auto '' '' h_phpjose
+  G $PHP -e '(Mdanter\\+Ecc|Elliptic\\+EC)([^A-Za-z0-9_]|$)' | each 서명·키교환 'EC(@)' '(Mdanter|Elliptic)\\+E'
+  G $PHP -e 'Halite\\+Asymmetric' | each 서명·키교환 'X25519·Ed25519(PHP Halite)'
+  # the rules below read names, so the general rules go first and their rows stay as they were
+  [ -n "$FIRST" ] && return 0
+  G $PHP -e 'OPENSSL_KEYTYPE_(RSA|DSA|DH|EC|X25519|ED25519|X448|ED448)([^A-Za-z0-9_]|$)' | each auto '@' 'OPENSSL_KEYTYPE_([A-Z0-9]+)'
   G $PHP -e "${Q}((RS|PS|ES)(256|384|512)|ES256K|EdDSA)${Q}" | each 서명 'JWT @' "${Q}((RS|PS|ES)(256|384|512)K?|EdDSA)${Q}"
   G -i $PHP -e 'JWT::(encode|decode)[[:space:]]*\(' | each 서명 '' '' h_phpjwt
   G $PHP -e 'Signer\\+(Rsa|Ecdsa|Eddsa)([^A-Za-z0-9_]|$)' | each 서명 '@(PHP JWT)' 'Signer\\+(Rsa|Ecdsa|Eddsa)'
-  G $PHP -e "Algorithm\\\\+([A-Za-z]+\\\\+)?(\\{([^}]*[^A-Za-z0-9_])?)?($JOSENAMES)([^A-Za-z0-9_]|\$)" | each auto '' '' h_phpjose
   G $PHP -e "${Q}curve_name${Q}[[:space:]]*(\\]|=>)" | each 서명·키교환 'EC @' "curve_name${Q}[]=>[:space:]*${Q}([A-Za-z0-9-]+)${Q}"
-  G $PHP -e '(Mdanter\\+Ecc|Elliptic\\+EC)([^A-Za-z0-9_]|$)' | each 서명·키교환 'EC(@)' '(Mdanter|Elliptic)\\+E'
-  G $PHP -e 'Halite\\+Asymmetric' | each 서명·키교환 'X25519·Ed25519(PHP Halite)'
   G --include=composer.json -e '"(phpseclib/phpseclib|firebase/php-jwt|lcobucci/jwt|web-token/jwt-[a-z-]+|tymon/jwt-auth|php-open-source-saver/jwt-auth|simplito/elliptic-php|paragonie/(halite|sodium_compat|ecc|paseto)|mdanter/ecc)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
 }
 scan_code() {
@@ -1199,21 +1201,21 @@ selftest() {
   ck gen/test/pair.crt:1 EC-256 "쇼어로 깨짐" "" "테스트·예제"; ck gen/test/pair.key:1 EC-256 "쇼어로 깨짐" P2 "테스트·예제 · 인증서 짝: gen/test/pair.crt"
   ck r2/scripts/ks.sh:1 RSA "" "" "-storepass ***"; nck r2/scripts/ks.sh:1 "s3cretPW"
   local H=php
-  ck $H/keys.php:2 "RSA-2048" "쇼어로 깨짐" P1; ck $H/keys.php:3 "EC prime256v1" "쇼어로 깨짐" P1; ck $H/keys.php:4 "키 종류는 옵션" "미확인" 확인
+  ck $H/keys.php:2 "RSA-2048" "쇼어로 깨짐" P1; ck $H/keys.php:3 prime256v1 "쇼어로 깨짐" P1; ck $H/keys.php:4 "키 종류는 옵션" "미확인" 확인
   ck $H/keys.php:5 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/keys.php:6 "알고리즘은 키 종류" "미확인" 확인; ck $H/keys.php:7 "RSA(PHP openssl)" "쇼어로 깨짐" P1
   ck $H/keys.php:8 openssl_pkey_derive "쇼어로 깨짐" P1; ck $H/keys.php:9 "알고리즘은 키 종류" "미확인" 확인; nck $H/keys.php:10 "쇼어로"
-  ck $H/keys.php:11 "RSA/ECDSA" "" "" 주석; ck $H/keys.php:12 "JWT RS256" "쇼어로 깨짐" P2; nck $H/keys.php:12 "주석"; ck $H/keys.php:13 "RSA(PHP openssl)" "쇼어로 깨짐" P1
+  ck $H/keys.php:11 "RSA/ECDSA" "" "" 주석; ck $H/keys.php:12 RS256 "쇼어로 깨짐" P2; nck $H/keys.php:12 "주석"; ck $H/keys.php:13 "RSA(PHP openssl)" "쇼어로 깨짐" P1
   ck $H/plain.php:2 RSA "쇼어로 깨짐" P1 "PHP 기본값은 RSA"; ck $H/sodium.php:2 "crypto_sign" "쇼어로 깨짐" P2; ck $H/sodium.php:3 "crypto_box" "쇼어로 깨짐" P1
   ck $H/sodium.php:4 "crypto_box" "쇼어로 깨짐" P1; nck $H/sodium.php:5 "쇼어로"; nck $H/sodium.php:6 "쇼어로"; nck $H/sodium.php:7 "쇼어로"
   ck $H/libs.php:2 "RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/libs.php:3 "EC(phpseclib)" "쇼어로 깨짐" P1; nck $H/libs.php:4 "쇼어로"; ck $H/libs.php:5 "RSA(phpseclib)" "쇼어로 깨짐" P1
-  ck $H/libs.php:6 PublicKeyLoader "미확인" 확인; ck $H/libs.php:7 "JWT HS256" "안전" 참고; ck $H/libs.php:8 "JWT RS256" "쇼어로 깨짐" P2; ck $H/libs.php:9 "알고리즘 미지정" "미확인" 확인
-  ck $H/libs.php:10 "Ecdsa(PHP JWT)" "쇼어로 깨짐" P2; ck $H/libs.php:11 "ES384(PHP JOSE)" "쇼어로 깨짐" P2; nck $H/libs.php:12 "쇼어로"; ck $H/libs.php:13 RSA "쇼어로 깨짐" ""
+  ck $H/libs.php:6 PublicKeyLoader "미확인" 확인; ck $H/libs.php:7 "JWT HS256" "안전" 참고; ck $H/libs.php:8 RS256 "쇼어로 깨짐" P2; ck $H/libs.php:9 "알고리즘 미지정" "미확인" 확인
+  ck $H/libs.php:10 Ecdsa "쇼어로 깨짐" P2; ck $H/libs.php:11 "ES384(PHP JOSE)" "쇼어로 깨짐" P2; nck $H/libs.php:12 "쇼어로"; ck $H/libs.php:13 RSA "쇼어로 깨짐" ""
   ck $H/calls.php:2 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/calls.php:8 "알고리즘은 키 종류" "미확인" 확인; ck $H/calls.php:14 "알고리즘은 키 종류" "미확인" 확인; ck $H/calls.php:15 "RSA/ECDSA 서명" "쇼어로 깨짐" P2
-  ck $H/calls.php:16 "EC(PHP openssl_pkey_new)" "쇼어로 깨짐" P1; ck $H/calls.php:23 "DH(PHP openssl_pkey_new)" "쇼어로 깨짐" P1; ck $H/calls.php:24 "s256" "쇼어로 깨짐" P2; ck $H/calls.php:25 "JWT ES256" "쇼어로 깨짐" P2
+  ck $H/calls.php:16 "EC(PHP openssl_pkey_new)" "쇼어로 깨짐" P1; ck $H/calls.php:23 "DH(PHP openssl_pkey_new)" "쇼어로 깨짐" P1; ck $H/calls.php:24 "s256" "쇼어로 깨짐" P2; ck $H/calls.php:25 ES256 "쇼어로 깨짐" P2
   ck $H/calls.php:26 "crypto_box" "쇼어로 깨짐" P1; ck $H/calls.php:27 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; nck $H/calls.php:28 "쇼어로"
   ck $H/alias.php:2 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:6 "EC·RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:7 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:8 "DH(phpseclib)" "쇼어로 깨짐" P1
   none $H/alias.php:9; nck $H/alias.php:10 "쇼어로"; none $H/other.php:2; none $H/other.php:3; none $H/other.php:4; none $H/other.php:5; none $H/other.php:6; none $H/other.php:7; ck $H/other.php:8 "RSA" "쇼어로 깨짐" P1
-  ck $H/late.php:2 rsa "쇼어로 깨짐" P1; ck $H/late.php:3 RS256 "쇼어로 깨짐" P2; ck $H/late.php:4 RS256 "쇼어로 깨짐" P2; ck $H/late.php:5 EC "쇼어로 깨짐" P1; nck $H/late.php:5 "EC kem"; nck $H/late.php:6 "쇼어로"
+  ck $H/late.php:2 rsa "쇼어로 깨짐" P1; ck $H/late.php:3 RS256 "쇼어로 깨짐" P2; ck $H/late.php:4 RS256 "쇼어로 깨짐" P2; ck $H/late.php:5 rsa "쇼어로 깨짐" P1; nck $H/late.php:5 "EC kem"; nck $H/late.php:6 "쇼어로"
   ck $H/late.php:7 "DH·RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/late.php:8 RSA "쇼어로 깨짐" P1; ck $H/late.php:9 "알고리즘 미지정" "미확인" 확인; ck $H/late.php:12 "키 종류는 옵션" "미확인" 확인
   ck $H/other.php:9 "알고리즘은 키 종류" "미확인" 확인; ck $H/composer.json:7 "rsa" "쇼어로 깨짐" ""
   ck $H/composer.json:4 "phpseclib/phpseclib ^3.0" "간접" 확인; none $H/composer.json:5; ck $H/composer.json:6 "firebase/php-jwt ^6.10" "간접" 확인
