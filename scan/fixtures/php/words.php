@@ -5,7 +5,7 @@ $ok = openssl_sign($data, $sig, $mldsaKey, 0); // wraps openssl_sign($d, $s, $k)
 $k = PublicKeyLoader::load($mldsaPem); // replaces EC
 throw new RuntimeException("openssl_sign() failed: $why");
 echo 'sent'; openssl_sign($data, $sig, $key, OPENSSL_ALGO_SHA256); echo 'it\'s done';
-<p>Don't</p><?php openssl_sign($data, $sig, $key, OPENSSL_ALGO_SHA256) ?>
+?><p>Don't</p><?php openssl_sign($data, $sig, $key, OPENSSL_ALGO_SHA256);
 $c = \ParagonIE\Sodium\Compat::crypto_box_seal($m, $pk);
 $plot = ['curve_name' => 'bezier'];
 openssl_pkey_export($key, $out); $o = ['curve_name' => $curve];
