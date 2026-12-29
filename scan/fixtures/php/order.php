@@ -14,3 +14,6 @@ $sig = sodium_crypto_sign_detached($mlkem512, $sk);
 $k = PhpRsa::load($pem);
 $svg = '<?xml version="1.0"?>'; $n = 'openssl_seal($a)';
 use phpseclib3\Crypt\RSA as PhpRsa;
+$ok = openssl_verify($m, $s, $k, OPENSSL_ALGO_SHA256) && $pq->verify('ML-DSA-65-ECDSA', $m);
+<?php } ?> Don't <?php openssl_sign($a, $b, $c, 'sha256'); ?>
+echo "<?php"; $k = openssl_pkey_new(["private_key_bits" => 4096]);

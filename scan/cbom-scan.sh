@@ -312,40 +312,48 @@ h_nodesign() { oT="미확인(키 종류가 정함)"; oP=확인; oR="같은 파�
 # PHP callers split a call over lines and nest other calls in it, so the arguments are taken apart by brackets, strings and comments.
 # ponytail: a call is read up to 60 lines and a heredoc is read as code; read it with a parser when that misses real code.
 PHPCODE='
+    # appends in blocks: adding each character to one long string takes quadratic time
+    function out(s) { O1 = O1 s; if (++OW % 256 == 0) { O2 = O2 O1; O1 = ""; if (OW % 65536 == 0) { O3 = O3 O2; O2 = "" } } }
     # the characters of C[1..n] with strings (unless KEEP is set) and comments blanked, up to a line comment
-    function mask(n,  i, ch, nx, m, b, w, k, p) {
-      for (i = 1; i < n; i++) if (C[i] == "<" && C[i + 1] == "?" && (C[i + 2] == "=" || tolower(C[i + 2] C[i + 3] C[i + 4]) == "php")) { for (p = 1; p <= i + 1; p++) b = b C[p]; break }
-      for (i = (i < n) ? i + 2 : 1; i <= n; i++) {
+    function mask(n,  i, ch, nx, k, p, x) {
+      O1 = O2 = O3 = ""; OW = 0
+      # text before the first tag of a line is HTML, unless the tag stands in a string of PHP code
+      for (i = 1; i < n; i++) {
+        if (ch == "" && C[i] !~ /[ \t]/) ch = C[i]
+        if (C[i] == "\"" || C[i] == "\047") x++
+        if (C[i] == "<" && C[i + 1] == "?" && (C[i + 2] == "=" || tolower(C[i + 2] C[i + 3] C[i + 4]) == "php")) { if (ch == "<" || x % 2 == 0) break; i = n }
+      }
+      if (i < n) { p = i + 1; for (i = 1; i <= p; i++) out(C[i]) } else i = 1
+      for (; i <= n; i++) {
         ch = C[i]; nx = (i < n) ? C[i + 1] : ""
-        if (++w % 512 == 0) { m = m b; b = "" }
-        if (k == "/") { if (ch == "*" && nx == "/") { k = ""; b = b "  "; i++ } else b = b " "; continue }
-        if (k != "") { if (ch == "\\") { b = b (KEEP ? ch nx : "  "); i++ } else if (ch == k) { k = ""; b = b ch } else b = b (KEEP ? ch : " "); continue }
-        if (ch == "/" && nx == "*") { k = "/"; b = b "  "; i++; continue }
+        if (k == "/") { if (ch == "*" && nx == "/") { k = ""; out("  "); i++ } else out(" "); continue }
+        if (k != "") { if (ch == "\\") { out(KEEP ? ch nx : (nx == "" ? " " : "  ")); i++ } else if (ch == k) { k = ""; out(ch) } else out(KEEP ? ch : " "); continue }
+        if (ch == "/" && nx == "*") { k = "/"; out("  "); i++; continue }
+        if (ch == "?" && nx == ">") { while (i <= n && !(C[i] == "<" && C[i + 1] == "?")) { out(" "); i++ } i--; continue }
         if ((ch == "/" && nx == "/") || (ch == "#" && nx != "[")) break
         if (ch == "\"" || ch == "\047") { k = ch; p = i }
-        b = b ch
+        out(ch)
       }
-      m = m b
-      if (k == "\"" || k == "\047") { m = substr(m, 1, p); for (i = p + 1; i <= n; i++) m = m C[i] }
-      return m
+      if (k == "\"" || k == "\047") { O3 = substr(O3 O2 O1, 1, p); O1 = O2 = ""; for (i = p + 1; i <= n; i++) out(C[i]) }
+      return O3 O2 O1
     }'
 phpcode() { awk -v KEEP="$1" "$PHPCODE"' { print mask(split($0, C, "")) }'; }
 phpargs() {
   isln "$2" || return 0
   sed -n "$2,$(( 10#$2 + 60 ))p" "$1" 2>/dev/null | CALLS="(^|[^a-z0-9_])($3)[[:space:]]*\\(" awk "$PHPCODE"'
-    function put() { gsub(/[[:space:]]+/, " ", a); sub(/^ /, "", a); sub(/ $/, "", a); if (a != "") printf "%d\t%d\t%s\n", c, ++k, a; a = "" }
+    function put() { gsub(/[[:space:]]+/, " ", a); sub(/^ /, "", a); sub(/ $/, "", a); if (a != "") printf "%d\t%d\t%s\n", c, ++k, a; a = ""; w = 0 }
     function eat(i, n,  ch, nx) {
       for (; i <= n; i++) {
         ch = C[i]; nx = (i < n) ? C[i + 1] : ""
         if (cm) { if (ch == "*" && nx == "/") { cm = 0; i++ } continue }
-        if (q != "") { a = a ch; if (ch == "\\") { i++; a = a nx } else if (ch == q) q = ""; continue }
+        if (q != "") { if (++w < 20000) a = a ch; if (ch == "\\") { i++; if (w < 20000) a = a nx } else if (ch == q) q = ""; continue }
         if (ch == "/" && nx == "*") { cm = 1; i++; continue }
         if ((ch == "/" && nx == "/") || (ch == "#" && nx != "[")) break
         if (ch == "\"" || ch == "\047") { q = ch; a = a ch; continue }
         if (ch == "(" || ch == "[" || ch == "{") d++
         if (ch == ")" || ch == "]" || ch == "}") { if (d == 0) { put(); on = 0; return i + 1 } d-- }
         if (ch == "," && d == 0) { put(); continue }
-        a = a ch
+        if (++w < 20000) a = a ch
       }
       a = a " "; return n + 1
     }
@@ -353,7 +361,7 @@ phpargs() {
       if (on) { eat(1, n); if (on) next }
       if (NR > 1) exit
       M = tolower(mask(n)); p = 1
-      while (!on && p <= n && match(substr(M, p), ENVIRON["CALLS"])) { c++; k = 0; d = 0; q = ""; cm = 0; a = ""; on = 1; printf "%d\t0\t\n", c; p = eat(p + RSTART + RLENGTH - 1, n) }
+      while (!on && p <= n && match(substr(M, p), ENVIRON["CALLS"])) { c++; k = 0; d = 0; q = ""; cm = 0; a = ""; w = 0; on = 1; printf "%d\t0\t\n", c; p = eat(p + RSTART + RLENGTH - 1, n) }
       if (!on) exit }
     END { if (on) put() }'
 }
@@ -416,7 +424,8 @@ PHPUF=""; PHPU=""
 # PHPLIB: how a file without such an import still names the classes (use phpseclib3\Crypt; or a file of the library itself)
 phpuses() {
   [ "$1" = "$PHPUF" ] && return; PHPUF=$1; PHPU=$(phpseclib_use < "$1"); PHPLIB=""
-  grep -q -i -E '^[[:space:]]*use[[:space:]]+\\?phpseclib[0-9]?(\\Crypt)?[[:space:]]*(;|as[[:space:]])' "$1" 2>/dev/null && PHPLIB='crypt\\(rsa|dsa|dh|ec)::'
+  PHPLIB=$(tr 'A-Z' 'a-z' < "$1" 2>/dev/null | sed -n -E 's/^[[:space:]]*use[[:space:]]+\\?phpseclib[0-9]?(\\crypt)?[[:space:]]*;.*/crypt/p; s/^[[:space:]]*use[[:space:]]+\\?phpseclib[0-9]?[[:space:]]+as[[:space:]].*/crypt/p; s/^[[:space:]]*use[[:space:]]+\\?phpseclib[0-9]?\\crypt[[:space:]]+as[[:space:]]+([a-z0-9_]+)[[:space:]]*;.*/\1/p' | sort -u | paste -s -d '|' -)
+  [ -n "$PHPLIB" ] && PHPLIB="(^|[^a-z0-9_])($PHPLIB)"'\\(rsa|dsa|dh|ec)::'
   grep -q -i -E '^[[:space:]]*(<\?php[[:space:]]+)?namespace[[:space:]]+phpseclib' "$1" 2>/dev/null && PHPLIB='(^|[^a-z0-9_])(rsa|dsa|dh|ec)::'
 }
 h_phpseclib() {
@@ -595,7 +604,8 @@ h_gomod() {
   esac
 }
 
-blocks() { case "$1" in 쇼어*|보안레벨*) return 0;; esac; return 1; }
+# A composite signature row goes first too: rules.py allows a classical row on such a line, so the look it needs would be lost.
+blocks() { case "$1" in 쇼어*|보안레벨*|"$COMPTH") return 0;; esac; return 1; }
 # The first row takes a line, so the rows that block are written first (FIRST=1), and the general rules go before the PHP
 # rules: a line they block keeps its row. A PHP row there could hide a signature behind a key exchange that hybrid code allows.
 scan_phplib() {
@@ -1293,7 +1303,7 @@ selftest() {
   none $H/words.php:2; none $H/words.php:3; ck $H/words.php:4 "openssl_sign·verify" "미확인" 확인; ck $H/words.php:5 PublicKeyLoader "미확인" 확인; none $H/words.php:6; ck $H/words.php:7 "RSA/ECDSA 서명" "쇼어로 깨짐" P2
   ck $H/words.php:8 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/words.php:9 "crypto_box" "쇼어로 깨짐" P1; ck $H/words.php:13 "crypto_sign" "쇼어로 깨짐" P2; none $H/words.php:10; ck $H/words.php:11 "EC" "쇼어로 깨짐" P1; none $H/words.php:12; ck $H/words.php:14 "ML-DSA-65" "안전(PQC)" 참고; ck $H/words.php:15 "RSA" "쇼어로 깨짐" P1
   none $H/shop.php:2; none $H/shop.php:3; ck $H/ed.php:2 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/ed.php:3 Ed25519 "쇼어로 깨짐" P2; ck $H/ed.php:4 "X25519(phpseclib)" "쇼어로 깨짐" P1
-  ck $H/order.php:8 dsa "쇼어로 깨짐" P2; nck $H/order.php:8 "DH(phpseclib)"; ck $H/order.php:9 Ed25519 "쇼어로 깨짐" P2; ck $H/order.php:13 mlkem512 "보안레벨 3 미만" P2; ck $H/order.php:14 "RSA(phpseclib)" "쇼어로 깨짐" P1; none $H/order.php:15; ck $H/order.php:10 "X448(phpseclib)" "쇼어로 깨짐" P1
+  ck $H/order.php:8 dsa "쇼어로 깨짐" P2; nck $H/order.php:8 "DH(phpseclib)"; ck $H/order.php:9 Ed25519 "쇼어로 깨짐" P2; ck $H/order.php:13 mlkem512 "보안레벨 3 미만" P2; ck $H/order.php:17 "ML-DSA-65" "복합 서명" P2; nck $H/order.php:17 "쇼어로"; ck $H/order.php:18 "PHP openssl" "쇼어로 깨짐" P2; ck $H/order.php:19 RSA-4096 "쇼어로 깨짐" P1; ck $H/ns.php:4 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/ns.php:5 "DH(phpseclib)" "쇼어로 깨짐" P1; none $H/ns.php:6; ck $H/order.php:14 "RSA(phpseclib)" "쇼어로 깨짐" P1; none $H/order.php:15; ck $H/order.php:10 "X448(phpseclib)" "쇼어로 깨짐" P1
   none $H/wrap.php:2; ck $H/wrap.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/wrap.php:11; nck $H/wrap.php:12 "쇼어로"
   ck $H/mixed.php:2 ecdh "쇼어로 깨짐" P1; ck $H/mixed.php:3 ECDH "쇼어로 깨짐" P1; ck $H/mixed.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:5 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:6 PublicKeyLoader "미확인" 확인
   ck $H/mixed.php:8 "ECDHESA256KW·RSAOAEP256(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/mixed.php:12 "EC" "쇼어로 깨짐" P1; ck $H/mixed.php:13 "JWT ES256K" "쇼어로 깨짐" P2; ck $H/mixed.php:14 "EC·RSA" "쇼어로 깨짐" P1; ck $H/mixed.php:15 "DSA" "쇼어로 깨짐" P2
