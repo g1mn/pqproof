@@ -10,6 +10,30 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [Unreleased]
+
+Unreleased: ruleset 18, evidence format 6 (unchanged).
+
+**Verdict impact (판정 영향): yes, for trees with PHP code.** None of the 47 golden cases moved. A PHP tree can get more rows, so a tree that passed with 0.18.0 can now fail or ask for a look.
+
+| Tree | 0.18.0 | Now |
+|---|---|---|
+| PHP that calls `openssl_*` or `sodium_*` public-key functions without an algorithm name on the line | no row | blocks |
+| PHP that uses phpseclib, or gives a classical algorithm to a JWT or JOSE library | a row only when the line had a name the generic rules know | blocks |
+| A PHP call that works with any key, such as `openssl_pkey_get_private` | no row | a "to check" row |
+| `composer.json` with a library for classical public-key cryptography | no row | a dependency row to check |
+| A PHP line with `legacy` in a name that signs, encrypts or makes a key | allowed by the rule for reading old data when the scanner saw it | blocks |
+
+On 75 PHP files with classical cryptography from 21 repositories that the rules had not been tested on, the share of files with no finding went from a weighted 10.5% to 2.6% (95% interval 0 to 7.5%). The limit set before the measurement was 2%, so **this release misses it**, and 75 files are half of the planned 150. The share of files without such cryptography that were blocked stayed at 0.6%.
+
+### Added
+
+- Rules for PHP: OpenSSL and libsodium functions, phpseclib, JWT and JOSE libraries, and `composer.json` packages. DESIGN.md, "Coverage", lists them and says what they do not read.
+
+### Fixed
+
+- A PHP attribute line that starts with `#[` is read as code, not as a comment.
+
 ## [0.18.0] - 2026-12-29
 
 Tool 0.18.0 (a new setting, and new file types that can move a verdict, so MINOR), ruleset 17, evidence format 6 (format 5 and older are still verified), `tls_probe` 0.8.0 (unchanged).
