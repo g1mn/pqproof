@@ -187,13 +187,13 @@ snip() { local s; s=$(trim "$1" | sed -E 's#[A-Za-z0-9+/=]{40,}#<가림>#g' | aw
 FS=$(printf '\034')
 lost() { : > "$TMP/werr"; kill -USR1 "$$"; }  # a row can be missing, so the table must not count as complete
 # A line of another shape means a path broke it, and it must not reach the rules.
+G() { GL --null "$@" | { awk '!/^[^\034]*\034[0-9]+:/ {exit 3} {print}' || lost; }; }
 # The two passes of scan() ask for the same lines: the second reads what the first kept (KEEP).
-G() {
+GL() {
   local c=""; [ -n "$KEEP" ] && c=$TMP/g.$(printf '%s\034' "$@" | cksum | tr -c '0-9\n' .)
-  [ -n "$c" ] && [ -f "$c" ] && { cat "$c" || lost; return; }
-  GL --null "$@" | { awk '!/^[^\034]*\034[0-9]+:/ {exit 3} {print}' || lost; } | { tee ${c:+"$c"} || lost; }
+  if [ -n "$c" ] && [ -f "$c" ]; then cat "$c" || lost; else GR "$@" | { tee ${c:+"$c"} || lost; }; fi
 }
-GL() { ( cd "$ROOT" && grep -rnIE "$@" $GX --exclude=cbom-scan.sh . 2>/dev/null ) | tr '\000' "$FS" |
+GR() { ( cd "$ROOT" && grep -rnIE "$@" $GX --exclude=cbom-scan.sh . 2>/dev/null ) | tr '\000' "$FS" |
   R="$ROOT" awk 'substr($0,1,2)=="./" {$0 = ENVIRON["R"] substr($0,2)} {print}' | skip_out "$SKIPL"; }
 # A grep without these options (BusyBox) prints an error that 2>/dev/null hides, and no rows would look like a clean tree.
 grep_ok() {
