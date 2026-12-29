@@ -240,7 +240,7 @@ function splith(s,   i, n, c, q, code) {  # 줄 끝 # 주석: 따옴표 밖이�
     c = substr(s, i, 1)
     if (q != "") { if (c == "\\") { code = code c substr(s, i + 1, 1); i++; continue } if (c == q) q = ""; code = code c; continue }
     if (c == "\"" || c == "\047") { q = c; code = code c; continue }
-    if (c == "#" && !(ISPHP && substr(s, i + 1, 1) == "[") && (i == 1 || substr(s, i - 1, 1) ~ /[ \t]/)) { CODE = code; COM = substr(s, i); return }
+    if (c == "#" && (i == 1 || substr(s, i - 1, 1) ~ /[ \t]/)) { CODE = code; COM = substr(s, i); return }
     code = code c
   }
   CODE = code; COM = ""

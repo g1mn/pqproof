@@ -1875,7 +1875,7 @@
    }
   },
   "18": {
-   "sha256": "4e4ee6666359b634a206576794a30fe9a7efd09f4e43a9cf40aa3a2ecba93bb7",
+   "sha256": "7818c7896c8180e732505855789e4116f7596c6bbd16a73d1dcdb063448f94f6",
    "since": "0.19.0",
    "verdict_impact": "yes",
    "files": [
@@ -1937,7 +1937,7 @@
     },
     {
      "path": "scan/residue.sh",
-     "sha256": "358c3986e913f32e3c14458d228a7cd24528085f3058c17b335c88eab0649bce"
+     "sha256": "fdf1b8844161127f187c1a68bc60a8b43ffb2d374c0820feec4a31ffcf4b7f7c"
     },
     {
      "path": "scan/skip-dirs",
@@ -1949,7 +1949,7 @@
     }
    ],
    "comment_free": {
-    "sha256": "0c6317202b5027dd3d22298e5026d262997f5eb84b4b32c115c17b5e65305643",
+    "sha256": "034727c95546edb9fe62b88e47f82b9647f95d9f25878d07719d623c39523612",
     "files": [
      {
       "path": "pqlite/allowlist.py",
@@ -2009,7 +2009,7 @@
      },
      {
       "path": "scan/residue.sh",
-      "sha256": "5d1c2a61c72f0bd0935d533ee6a071c092543dd877713b8b5cea82b26d8525bd"
+      "sha256": "45add00758095a8ac8f253e07117c3ff2982d00cfcc9cf31672b5de32e8a5e96"
      },
      {
       "path": "scan/skip-dirs",
