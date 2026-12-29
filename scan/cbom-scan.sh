@@ -289,8 +289,7 @@ each() {
     [ "$use" = auto ] && use=$(autouse "$alg")
     flag_of "$r" "$txt"; verdict "$use" "$alg"
     [ -n "$oT" ] && TH=$oT; [ -n "$oP" ] && PR=$oP; [ -n "$oR" ] && RP=$oR
-    [ -n "$FIRST" ] && [ "$TH" != "쇼어로 깨짐" ] && continue
-    [ "$FIRST" = kex ] && [ "${use#*키교환}" = "$use" ] && continue
+    [ -n "$FIRST" ] && ! blocks "$TH" && continue
     add "$r:$ln" "$use" "$alg" "$TH" "$PR" "$RP" "$(note "$FL" "$n" "$WN" "$(snip "$txt")")"
   done
 }
@@ -312,43 +311,49 @@ h_nodesign() { oT="미확인(키 종류가 정함)"; oP=확인; oR="같은 파�
 # A call without arguments prints call<TAB>0<TAB>. A name in a string or a comment is no call. A quote that never closes hides nothing.
 # PHP callers split a call over lines and nest other calls in it, so the arguments are taken apart by brackets, strings and comments.
 # ponytail: a call is read up to 60 lines and a heredoc is read as code; read it with a parser when that misses real code.
-PHPCODE='    function code(s,  i, n, ch, two, m, p, k, w) {
-      n = length(s); m = ""; i = index(s, "<?"); if (i) { m = substr(s, 1, i + 1); i++ }
-      for (i++; i <= n; i++) {
-        ch = substr(s, i, 1); two = substr(s, i, 2)
-        if (k == "/") { if (two == "*/") { k = ""; m = m "  "; i++ } else m = m " "; continue }
-        if (k != "") { if (ch == "\\") { m = m "  "; i++ } else if (ch == k) { k = ""; m = m ch } else m = m " "; continue }
-        if (two == "/*") { k = "/"; m = m "  "; i++; continue }
-        if (two == "//" || (ch == "#" && two != "#[")) break
+PHPCODE='
+    # the characters of C[1..n] with strings (unless KEEP is set) and comments blanked, up to a line comment
+    function mask(n,  i, ch, nx, m, b, w, k, p) {
+      for (i = 1; i < n; i++) if (C[i] == "<" && C[i + 1] == "?" && (C[i + 2] == "=" || tolower(C[i + 2] C[i + 3] C[i + 4]) == "php")) { for (p = 1; p <= i + 1; p++) b = b C[p]; break }
+      for (i = (i < n) ? i + 2 : 1; i <= n; i++) {
+        ch = C[i]; nx = (i < n) ? C[i + 1] : ""
+        if (++w % 512 == 0) { m = m b; b = "" }
+        if (k == "/") { if (ch == "*" && nx == "/") { k = ""; b = b "  "; i++ } else b = b " "; continue }
+        if (k != "") { if (ch == "\\") { b = b (KEEP ? ch nx : "  "); i++ } else if (ch == k) { k = ""; b = b ch } else b = b (KEEP ? ch : " "); continue }
+        if (ch == "/" && nx == "*") { k = "/"; b = b "  "; i++; continue }
+        if ((ch == "/" && nx == "/") || (ch == "#" && nx != "[")) break
         if (ch == "\"" || ch == "\047") { k = ch; p = i }
-        m = m ch
+        b = b ch
       }
-      return (k == "\"" || k == "\047") ? substr(m, 1, p) substr(s, p + 1) : m
+      m = m b
+      if (k == "\"" || k == "\047") { m = substr(m, 1, p); for (i = p + 1; i <= n; i++) m = m C[i] }
+      return m
     }'
-phpcode() { awk "$PHPCODE"' { print code($0) }'; }
+phpcode() { awk -v KEEP="$1" "$PHPCODE"' { print mask(split($0, C, "")) }'; }
 phpargs() {
   isln "$2" || return 0
   sed -n "$2,$(( 10#$2 + 60 ))p" "$1" 2>/dev/null | CALLS="(^|[^a-z0-9_])($3)[[:space:]]*\\(" awk "$PHPCODE"'
     function put() { gsub(/[[:space:]]+/, " ", a); sub(/^ /, "", a); sub(/ $/, "", a); if (a != "") printf "%d\t%d\t%s\n", c, ++k, a; a = "" }
-    function eat(s,  i, n, ch, two) {
-      n = length(s)
-      for (i = 1; i <= n; i++) {
-        ch = substr(s, i, 1); two = substr(s, i, 2)
-        if (cm) { if (two == "*/") { cm = 0; i++ } continue }
-        if (q != "") { a = a ch; if (ch == "\\") { i++; a = a substr(s, i, 1) } else if (ch == q) q = ""; continue }
-        if (two == "/*") { cm = 1; i++; continue }
-        if (two == "//" || (ch == "#" && two != "#[")) break
+    function eat(i, n,  ch, nx) {
+      for (; i <= n; i++) {
+        ch = C[i]; nx = (i < n) ? C[i + 1] : ""
+        if (cm) { if (ch == "*" && nx == "/") { cm = 0; i++ } continue }
+        if (q != "") { a = a ch; if (ch == "\\") { i++; a = a nx } else if (ch == q) q = ""; continue }
+        if (ch == "/" && nx == "*") { cm = 1; i++; continue }
+        if ((ch == "/" && nx == "/") || (ch == "#" && nx != "[")) break
         if (ch == "\"" || ch == "\047") { q = ch; a = a ch; continue }
         if (ch == "(" || ch == "[" || ch == "{") d++
-        if (ch == ")" || ch == "]" || ch == "}") { if (d == 0) { put(); on = 0; return substr(s, i + 1) } d-- }
+        if (ch == ")" || ch == "]" || ch == "}") { if (d == 0) { put(); on = 0; return i + 1 } d-- }
         if (ch == "," && d == 0) { put(); continue }
         a = a ch
       }
-      a = a " "; return ""
+      a = a " "; return n + 1
     }
-    { s = $0
-      if (on) { s = eat(s); if (on) next; if (NR > 1) exit }
-      while (NR == 1 && match(tolower(code(s)), ENVIRON["CALLS"])) { c++; k = 0; d = 0; q = ""; cm = 0; a = ""; on = 1; printf "%d\t0\t\n", c; s = eat(substr(s, RSTART + RLENGTH)) }
+    { n = split($0, C, "")
+      if (on) { eat(1, n); if (on) next }
+      if (NR > 1) exit
+      M = tolower(mask(n)); p = 1
+      while (!on && p <= n && match(substr(M, p), ENVIRON["CALLS"])) { c++; k = 0; d = 0; q = ""; cm = 0; a = ""; on = 1; printf "%d\t0\t\n", c; p = eat(p + RSTART + RLENGTH - 1, n) }
       if (!on) exit }
     END { if (on) put() }'
 }
@@ -369,7 +374,7 @@ phpnames() {
 h_phpcall() { [ -n "$(phpargs "$1" "$2" "$FN")" ] || skip=1; }
 # Other code has a curve_name too (a chart): a name that is no known curve does not count, and a variable counts only where the file makes keys.
 h_phpcurve() {
-  printf '%s\n' "$3" | grep -q -i -E "curve_name${Q}[]=>[:space:]]*${Q}(secp|sect|prime[0-9]|brainpool|wap-|c2(pnb|tnb)|sm2|oakley|x25519|x448|ed25519|ed448|p-?[0-9])" && return
+  printf '%s\n' "$3" | grep -q -i -E "curve_name${Q}[]=>[:space:]]*${Q}(secp|sect|prime[0-9]|brainpool|wap-|c2(pnb|tnb)|sm2|oakley|x25519|x448|ed25519|ed448|p-?(192|224|256|384|521))" && return
   printf '%s\n' "$3" | grep -q -i -E "curve_name${Q}[]=>[:space:]]*${Q}" && { skip=1; return; }
   grep -q -i -E 'openssl_pkey|KEYTYPE_EC' "$1" 2>/dev/null || skip=1
 }
@@ -404,7 +409,7 @@ phpseclib_use() {
     !on && s ~ /^[[:space:]]*use[[:space:]]+\\?phpseclib[0-9]?\\/ { on = 1; u = "" }
     on { sub(/(\/\/|#).*/, "", s); u = u " " s; if (s ~ /;/) { on = 0; sub(/;.*/, "", u); gsub(/[{},]/, "\n", u); m = split(u, x, "\n")
       for (i = 1; i <= m; i++) { y = x[i]; sub(/^[[:space:]]*(use[[:space:]]+)?/, "", y); gsub(/[[:space:]]+$/, "", y); z = y; sub(/^.*[[:space:]]as[[:space:]]+/, "", z); sub(/[[:space:]]+as[[:space:]].*$/, "", y); sub(/^.*\\/, "", y); sub(/^.*\\/, "", z)
-        if (y ~ /^(rsa|dsa|dh|ec)$/) print z "\t" toupper(y) } } }' 
+        if (y ~ /^(rsa|dsa|dh|ec)$/ && z ~ /^[a-z0-9_]+$/) print z "\t" toupper(y) } } }' 
 }
 # the aliases of a file, kept while the same file comes again
 PHPUF=""; PHPU=""
@@ -415,7 +420,7 @@ phpuses() {
   grep -q -i -E '^[[:space:]]*(<\?php[[:space:]]+)?namespace[[:space:]]+phpseclib' "$1" 2>/dev/null && PHPLIB='(^|[^a-z0-9_])(rsa|dsa|dh|ec)::'
 }
 h_phpseclib() {
-  local k="" l; phpuses "$1"
+  local k="" l x; phpuses "$1"
   if [ -z "$PHPU$PHPLIB" ]; then  # most X::createKey( lines are no cryptography: leave before a process starts
     shopt -s nocasematch; case "$3" in *phpseclib*|*crypt_rsa*|*publickeyloader*) ;; *) skip=1;; esac; shopt -u nocasematch
     [ -n "$skip" ] && return
@@ -431,9 +436,7 @@ h_phpseclib() {
        if [ -z "$k" ] && ! { [ -n "$PHPLIB" ] && printf '%s\n' "$l" | grep -q -E "$PHPLIB"; }; then skip=1; return; fi;;
   esac
   [ -z "$k" ] && k=$(printf '%s\n' "$l" | tr 'a-z' 'A-Z' | sed 's/CRYPT_RSA/ RSA /g;s/[^A-Z0-9_-]/ /g' | tr ' ' '\n' | grep -x -E 'RSA|DSA|DH|EC' | sort -u | paste -s -d ' ' -)
-  [ "$k" = EC ] && case "$(lc "$3")" in
-    *createkey*\(*ed25519*) alg="Ed25519(phpseclib)"; use=서명; return;; *createkey*\(*ed448*) alg="Ed448(phpseclib)"; use=서명; return;;
-    *createkey*\(*curve25519*) alg="X25519(phpseclib)"; use=키교환; return;; *createkey*\(*curve448*) alg="X448(phpseclib)"; use=키교환; return;; esac
+  [ "$k" = EC ] && { x=$(phpargs "$1" "$2" '[a-z0-9_]+::createkey' | cut -f 3- | tr -dc 'A-Za-z0-9\n' | sed -n 's/^[Ee][Dd]25519$/Ed25519/p;s/^[Ee][Dd]448$/Ed448/p;s/^[Cc]urve25519$/X25519/p;s/^[Cc]urve448$/X448/p' | sort -u | paste -s -d ' ' -); [ -n "$x" ] && k=$x; }
   if [ -n "$k" ]; then phpnames "$k"; alg="$alg(phpseclib)"
   elif [ "${l#*publickeyloader}" = "$l" ]; then skip=1
   else alg="phpseclib PublicKeyLoader(알고리즘은 키 종류)"; use=서명·키교환; h_phpanykey; fi
@@ -448,12 +451,16 @@ h_phpjwt() {
 }
 JOSENAMES='(RS|PS|ES)(256|384|512)|ES256K|EdDSA|Ed25519|Ed448|ECDHESA?[0-9]*(KW)?|ECDHSSA?[0-9]*(KW)?|RSAOAEP(256|384|512)?|RSA15'
 h_phpjose() {
-  local k; k=$(case "$3" in *'}'*) printf '%s\n' "$3";; *'\{'*) isln "$2" && sed -n "$2,/;/p" "$1" 2>/dev/null;; *) printf '%s\n' "$3";; esac |
+  local k; k=$(case "$3" in *'}'*) printf '%s\n' "$3" | phpcode 1;; *'\{'*) isln "$2" && sed -n "$2,$(( 10#$2 + 60 ))p" "$1" 2>/dev/null | phpcode 1 | sed '/;/q';; *) printf '%s\n' "$3" | phpcode 1;; esac |
     tr -c 'A-Za-z0-9_' '\n' | grep -x -E "$JOSENAMES" | sort -u | paste -s -d ' ' -)
   [ -z "$k" ] && { skip=1; return; }
   phpnames "$k"; alg="$alg(PHP JOSE)"
 }
-h_phptype() { phpnames "$(printf '%s\n' "$3" | tr -c 'A-Z0-9_' '\n' | sed -n 's/^OPENSSL_KEYTYPE_//p' | grep -x -E 'RSA|DSA|DH|EC|X25519|ED25519|X448|ED448' | sort -u | paste -s -d ' ' -)"; }
+h_phptype() {
+  local k; k=$(printf '%s\n' "$3" | phpcode 1 | tr -c 'A-Z0-9_' '\n' | sed -n 's/^OPENSSL_KEYTYPE_//p' | grep -x -E 'RSA|DSA|DH|EC|X25519|ED25519|X448|ED448' | sort -u | paste -s -d ' ' -)
+  [ -z "$k" ] && { skip=1; return; }
+  phpnames "$k"
+}
 h_cap() { oT="쇼어로 깨짐"; oP=P1; oR="상한을 TLS 1.3 으로(또는 설정 삭제): X25519MLKEM768 은 TLS 1.3 전용"; n="TLS 1.3 꺼짐 → ML-KEM 하이브리드 불가"; }
 h_wolf() { case "$4" in wc_ecc*|wc_Ecc*) alg="ECC(wolfSSL $4)";; wc_ed25519*) alg="Ed25519(wolfSSL $4)";; wc_curve25519*) alg="X25519(wolfSSL $4)";; *) alg="RSA(wolfSSL $4)";; esac; use=$(autouse "$alg"); }
 h_nimbus() { case "$4" in ECKeyGenerator|P_*|SECP256K1) alg="EC $4(Nimbus)";; RSAKeyGenerator) alg="RSA(Nimbus RSAKeyGenerator)";; Ed25519|Ed448) alg="$4(Nimbus)";; X25519|X448) alg="$4(Nimbus)";; *) alg="Ed25519·X25519(Nimbus OKP)";; esac; use=$(autouse "$alg"); }
@@ -489,6 +496,10 @@ h_npm() {
   local ver; ver=$(printf '%s' "$3" | sed -n -E 's/.*:[[:space:]]*"([^"]+)".*/\1/p'); alg="$4${ver:+ $ver}"; oT="간접(라이브러리)"; oP=확인; oR="PQC 지원 여부 확인"
   case "$4" in jsonwebtoken) oP=P2; oR="PQC 알고리즘 없음(HS/RS/PS/ES·none만: README) → ML-DSA JWS 라이브러리 또는 HS512";;
     @noble/post-quantum) oT="안전(PQC 라이브러리)"; oP=참고; oR=유지;; esac
+}
+COMPOSER='phpseclib/phpseclib|firebase/php-jwt|lcobucci/jwt|web-token/jwt-[a-z-]+|tymon/jwt-auth|php-open-source-saver/jwt-auth|simplito/elliptic-php|paragonie/(halite|sodium_compat|ecc|paseto)|mdanter/ecc'
+h_composer() {
+  local x; x=$(printf '%s\n' "$3" | grep -o -E "\"($COMPOSER)\"[[:space:]]*:[[:space:]]*(\"[^\"]*\")?" | head -1); h_npm "$1" "$2" "$x" "$(printf '%s' "$x" | cut -d '"' -f 2)"
 }
 # Wallet libraries of blockchains: the chain's protocol decides the signature scheme, so the replacement points there
 CHAINRP="체인 프로토콜이 정한 PQ 서명으로(체인 로드맵 확인) · 표준 후보 ML-DSA-65(FIPS 204)·SLH-DSA 192(FIPS 205)"
@@ -584,11 +595,11 @@ h_gomod() {
   esac
 }
 
-# PHP lines are read in this order, because the first row takes the line: libraries that name a key exchange (FIRST=kex),
-# then every rule but only its blocking rows (FIRST=1), then the rows that do not block. The general rules go before the
-# PHP rules, so a line they block keeps its row.
+blocks() { case "$1" in 쇼어*|보안레벨*) return 0;; esac; return 1; }
+# The first row takes a line, so the rows that block are written first (FIRST=1), and the general rules go before the PHP
+# rules: a line they block keeps its row. A PHP row there could hide a signature behind a key exchange that hybrid code allows.
 scan_phplib() {
-  G -i $PHP -e 'phpseclib[0-9]?\\+Crypt\\+(\{|(RSA|DSA|DH|EC|PublicKeyLoader)([^A-Za-z0-9_]|$))|(^|[^A-Za-z0-9_])Crypt_RSA([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(RSA|DSA|DH|EC)::load[A-Za-z]*[[:space:]]*\(|[A-Za-z0-9_]::(createKey|createParameters|computeSecret|loadPrivateKey|loadPublicKey|loadParameters|loadFormat|loadPrivateKeyFormat|loadPublicKeyFormat|loadParametersFormat)[[:space:]]*\(|(^|[^A-Za-z0-9_])PublicKeyLoader::load[A-Za-z]*[[:space:]]*\(' | each auto '' '' h_phpseclib
+  G -i $PHP -e 'phpseclib[0-9]?\\+Crypt\\+(\{|(RSA|DSA|DH|EC|PublicKeyLoader)([^A-Za-z0-9_]|$))|(^|[^A-Za-z0-9_])Crypt_RSA([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(RSA|DSA|DH|EC)::load[A-Za-z]*[[:space:]]*\(|[A-Za-z0-9_]::(load|createKey|createParameters|computeSecret|loadPrivateKey|loadPublicKey|loadParameters|loadFormat|loadPrivateKeyFormat|loadPublicKeyFormat|loadParametersFormat)[[:space:]]*\(|(^|[^A-Za-z0-9_])PublicKeyLoader::load[A-Za-z]*[[:space:]]*\(' | each auto '' '' h_phpseclib
   G $PHP -e "Algorithm\\\\+([A-Za-z]+\\\\+)?(\\{([^}]*[^A-Za-z0-9_])?)?($JOSENAMES)([^A-Za-z0-9_]|\$)" | each auto '' '' h_phpjose
   G $PHP -e 'Jose\\+.*Algorithm\\+([A-Za-z]+\\+)?\{[^}]*$' | each auto '' '' h_phpjose
 }
@@ -622,7 +633,7 @@ scan_phpnames() {
   G -i $PHP -e 'JWT::(encode|decode)[[:space:]]*\(' | each 서명 '' '' h_phpjwt
   G $PHP -e 'Signer\\+(Rsa|Ecdsa|Eddsa)([^A-Za-z0-9_]|$)' | each 서명 '@(PHP JWT)' 'Signer\\+(Rsa|Ecdsa|Eddsa)'
   G $PHP -e "${Q}curve_name${Q}[[:space:]]*(\\]|=>)" | each 서명·키교환 'EC @' "curve_name${Q}[]=>[:space:]]*${Q}([A-Za-z0-9-]+)${Q}" h_phpcurve
-  G --include=composer.json -e '"(phpseclib/phpseclib|firebase/php-jwt|lcobucci/jwt|web-token/jwt-[a-z-]+|tymon/jwt-auth|php-open-source-saver/jwt-auth|simplito/elliptic-php|paragonie/(halite|sodium_compat|ecc|paseto)|mdanter/ecc)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
+  G --include=composer.json -e "\"($COMPOSER)\"[[:space:]]*:" | each 라이브러리 '' '' h_composer
 }
 scan_code() {
   G $JAVA -e 'KeyPairGenerator\.getInstance\(' | each auto '@' 'getInstance\([[:space:]]*"([^"]+)"'
@@ -1061,9 +1072,9 @@ scan_generic() {
       [ $k -lt $b ] && { b=$k; bu=$u; bt=$TH; bp=$PR; br=$RP; }
     done
     [ -n "$pq" ] && [ $b -lt 5 ] && pq="PQC 이름도 함께 있음(전환·하이브리드 코드일 수 있음)" || pq=""
-    [ -n "$FIRST" ] && [ "$bt" != "쇼어로 깨짐" ] && continue
     local lt; lt=$(lc "$txt")
     if [[ $lt =~ $COMPRE ]] && ! [[ $lt =~ $WEAKPQ ]]; then bu=서명; bt=$COMPTH; bp=P2; br=$COMPRP; pq=""; fi
+    [ -n "$FIRST" ] && ! blocks "$bt" && continue
     flag_of "$r" "$txt"
     add "$r:$ln" "$bu" "$tk" "$bt" "$bp" "$br" "$(note "$FL" "일반 패턴: 문맥 확인" "$pq" "$w" "$(snip "$txt")")"
   done
@@ -1125,7 +1136,7 @@ scan() {
   SKIPL=$TMP/skip; skip_dirs "$ROOT" > "$SKIPL" || exit 2
   PRUNE="-mindepth 1 ( -type d ( $SK_PRUNEX ) ) -prune -o"
   GX=""; for x in $SK_PRUNEL; do GX="$GX --exclude-dir=$x"; done
-  scan_keys; scan_embedded; scan_ssh; scan_tls; scan_code; FIRST=kex; scan_phplib; FIRST=1; scan_generic; scan_phpnames; scan_phplib; scan_php; FIRST=""; scan_generic; scan_phpnames; scan_phplib; scan_php
+  scan_keys; scan_embedded; scan_ssh; scan_tls; scan_code; FIRST=1; scan_generic; scan_phpnames; scan_phplib; scan_php; FIRST=""; scan_generic; scan_phpnames; scan_phplib; scan_php
   local a l; for a in "$@"; do
     if [ -f "$a" ]; then while IFS= read -r l; do l=$(trim "${l%%#*}"); [ -n "$l" ] && probe "$l"; done < "$a"; else probe "$a"; fi; done
   pair_keys
@@ -1277,17 +1288,19 @@ selftest() {
   ck $H/calls.php:2 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/calls.php:8 "알고리즘은 키 종류" "미확인" 확인; ck $H/calls.php:14 "알고리즘은 키 종류" "미확인" 확인; ck $H/calls.php:15 "RSA/ECDSA 서명" "쇼어로 깨짐" P2
   ck $H/calls.php:16 EC "쇼어로 깨짐" P1; ck $H/calls.php:23 DH "쇼어로 깨짐" P1; ck $H/calls.php:24 "s256" "쇼어로 깨짐" P2; ck $H/calls.php:25 ES256 "쇼어로 깨짐" P2
   ck $H/calls.php:26 "crypto_box" "쇼어로 깨짐" P1; ck $H/calls.php:27 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; nck $H/calls.php:28 "쇼어로"
-  ck $H/alias.php:2 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:6 "EC·RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:7 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:8 "DH(phpseclib)" "쇼어로 깨짐" P1
+  ck $H/alias.php:2 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:6 "RSA" "쇼어로 깨짐" P1; ck $H/alias.php:7 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:8 "DH(phpseclib)" "쇼어로 깨짐" P1
   none $H/alias.php:9; nck $H/alias.php:10 "쇼어로"; none $H/other.php:2; none $H/other.php:3; none $H/other.php:4; none $H/other.php:5; none $H/other.php:6; none $H/chart.php:3; none $H/sym.php:2; none $H/sym.php:3; ck $H/sym.php:4 PublicKeyLoader "미확인" 확인; none $H/sym.php:5; none $H/sym.php:6; none $H/sym.php:7; ck $H/sym.php:8 "키 종류는 옵션" "미확인" 확인
   none $H/words.php:2; none $H/words.php:3; ck $H/words.php:4 "openssl_sign·verify" "미확인" 확인; ck $H/words.php:5 PublicKeyLoader "미확인" 확인; none $H/words.php:6; ck $H/words.php:7 "RSA/ECDSA 서명" "쇼어로 깨짐" P2
   ck $H/words.php:8 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/words.php:9 "crypto_box" "쇼어로 깨짐" P1; ck $H/words.php:13 "crypto_sign" "쇼어로 깨짐" P2; none $H/words.php:10; ck $H/words.php:11 "EC" "쇼어로 깨짐" P1; none $H/words.php:12; ck $H/words.php:14 "ML-DSA-65" "안전(PQC)" 참고; ck $H/words.php:15 "RSA" "쇼어로 깨짐" P1
   none $H/shop.php:2; none $H/shop.php:3; ck $H/ed.php:2 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/ed.php:3 Ed25519 "쇼어로 깨짐" P2; ck $H/ed.php:4 "X25519(phpseclib)" "쇼어로 깨짐" P1
+  ck $H/order.php:8 dsa "쇼어로 깨짐" P2; nck $H/order.php:8 "DH(phpseclib)"; ck $H/order.php:9 Ed25519 "쇼어로 깨짐" P2; ck $H/order.php:13 mlkem512 "보안레벨 3 미만" P2; ck $H/order.php:14 "RSA(phpseclib)" "쇼어로 깨짐" P1; none $H/order.php:15; ck $H/order.php:10 "X448(phpseclib)" "쇼어로 깨짐" P1
+  none $H/wrap.php:2; ck $H/wrap.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/wrap.php:11; nck $H/wrap.php:12 "쇼어로"
   ck $H/mixed.php:2 ecdh "쇼어로 깨짐" P1; ck $H/mixed.php:3 ECDH "쇼어로 깨짐" P1; ck $H/mixed.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:5 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:6 PublicKeyLoader "미확인" 확인
-  ck $H/mixed.php:8 "ECDHESA256KW·RSAOAEP256(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/mixed.php:12 "EC" "쇼어로 깨짐" P1; ck $H/mixed.php:13 "JWT ES256K" "쇼어로 깨짐" P2; ck $H/mixed.php:14 "EC·RSA" "쇼어로 깨짐" P1; ck $H/mixed.php:15 "DH·DSA(phpseclib)" "쇼어로 깨짐" P1
+  ck $H/mixed.php:8 "ECDHESA256KW·RSAOAEP256(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/mixed.php:12 "EC" "쇼어로 깨짐" P1; ck $H/mixed.php:13 "JWT ES256K" "쇼어로 깨짐" P2; ck $H/mixed.php:14 "EC·RSA" "쇼어로 깨짐" P1; ck $H/mixed.php:15 "DSA" "쇼어로 깨짐" P2
   ck $H/order.php:2 "EC sect571k1" "쇼어로 깨짐" P1; ck $H/order.php:3 "EC brainpoolP384r1" "쇼어로 깨짐" P1; ck $H/order.php:4 RSA "쇼어로 깨짐" P1; ck $H/order.php:5 EC "쇼어로 깨짐" P1; ck $H/order.php:6 RSA "쇼어로 깨짐" P1; ck $H/order.php:7 "X25519(libsodium" "쇼어로 깨짐" P1
    none $H/other.php:7; ck $H/other.php:8 "RSA" "쇼어로 깨짐" P1
   ck $H/late.php:2 rsa "쇼어로 깨짐" P1; ck $H/late.php:3 RS256 "쇼어로 깨짐" P2; ck $H/late.php:4 RS256 "쇼어로 깨짐" P2; ck $H/late.php:5 rsa "쇼어로 깨짐" P1; nck $H/late.php:5 "EC kem"; nck $H/late.php:6 "쇼어로"
-  ck $H/late.php:7 "DH·RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/late.php:8 RSA "쇼어로 깨짐" P1; ck $H/late.php:9 "알고리즘 미지정" "미확인" 확인; ck $H/late.php:12 "키 종류는 옵션" "미확인" 확인
+  ck $H/late.php:7 "RSA" "쇼어로 깨짐" P1; ck $H/late.php:8 RSA "쇼어로 깨짐" P1; ck $H/late.php:9 "알고리즘 미지정" "미확인" 확인; ck $H/late.php:12 "키 종류는 옵션" "미확인" 확인
   ck $H/other.php:9 "알고리즘은 키 종류" "미확인" 확인; ck $H/composer.json:7 "rsa" "쇼어로 깨짐" ""
   ck $H/composer.json:4 "phpseclib/phpseclib ^3.0" "간접" 확인; none $H/composer.json:5; ck $H/composer.json:6 "firebase/php-jwt ^6.10" "간접" 확인
   local C=chain
