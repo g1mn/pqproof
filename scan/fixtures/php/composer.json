@@ -1,0 +1,8 @@
+{
+  "require": {
+    "php": "^8.2",
+    "phpseclib/phpseclib": "^3.0",
+    "monolog/monolog": "^3.0",
+    "firebase/php-jwt": "^6.10"
+  }
+}

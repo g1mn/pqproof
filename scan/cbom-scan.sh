@@ -117,7 +117,7 @@ CODE='--include=*.java --include=*.kt --include=*.kts --include=*.scala --includ
 CFG='--include=*.yml --include=*.yaml --include=*.properties --include=*.toml --include=*.ini --include=*.env --include=.env* --include=*.tf --include=*.tfvars --include=*.xml --include=*.json --include=*.conf --include=*.cfg --include=*.cnf --include=*.sh --include=*.bash --include=Dockerfile* --include=*.Dockerfile --include=Containerfile --include=Containerfile.* --include=Makefile'
 NOLOCK='--exclude=package-lock.json --exclude=yarn.lock --exclude=pnpm-lock.yaml --exclude=*.min.js --exclude=*.lock'
 JAVA='--include=*.java --include=*.kt --include=*.kts --include=*.scala --include=*.groovy'; PY='--include=*.py'
-JS='--include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx --include=*.mts --include=*.cts --include=*.vue --include=*.svelte'; GO='--include=*.go'
+JS='--include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx --include=*.mts --include=*.cts --include=*.vue --include=*.svelte'; GO='--include=*.go'; PHP='--include=*.php'
 SH='--include=*.sh --include=*.bash --include=Dockerfile* --include=*.Dockerfile --include=Containerfile --include=Containerfile.* --include=Makefile --include=*.yml --include=*.yaml'
 Q="['\"]"
 # Compat is a '/' tuple: with a ':' list, a PQC-capable client whose first key share is X25519 still ends on X25519 (seen on OpenSSL 3.5.9 s_server and nginx 1.30.6).
@@ -209,7 +209,7 @@ flag_of() {
   local t=${2#"${2%%[![:space:]]*}"} b=${1##*/}; FL=""
   case "$t" in
     '//'*|'/*'*|'<!--'*) FL="주석";;
-    '#'*) case "$b" in *.java|*.kt|*.kts|*.scala|*.groovy|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.mts|*.cts|*.vue|*.svelte|*.go|*.c|*.h|*.cc|*.cpp|*.cxx|*.hpp|*.hh|*.cs|*.rs|*.swift|*.m|*.mm|*.dart) ;; *) FL="주석";; esac;;
+    '#'*) case "$b" in *.java|*.kt|*.kts|*.scala|*.groovy|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.mts|*.cts|*.vue|*.svelte|*.go|*.c|*.h|*.cc|*.cpp|*.cxx|*.hpp|*.hh|*.cs|*.rs|*.swift|*.m|*.mm|*.dart) ;; *.php) case "$t" in '#['*) ;; *) FL="주석";; esac;; *) FL="주석";; esac;;
     '*'*) case "$b" in *.java|*.kt|*.kts|*.scala|*.groovy|*.js|*.mjs|*.cjs|*.jsx|*.ts|*.tsx|*.go|*.c|*.h|*.cc|*.cpp|*.cxx|*.hpp|*.hh|*.cs|*.php|*.rs|*.swift|*.css|*.scss|*.dart) FL="주석";; esac;;
     '--'*) case "$b" in *.sql|*.lua|*.hs) FL="주석";; esac;;
     ';'*) case "$b" in *.ini|*.asm|*.s|*.lisp|*.clj|*.el|*.scm) FL="주석";; esac;;
@@ -305,6 +305,28 @@ h_gocurves() {
   case "$x" in *MLKEM*) oT="안전(PQC 하이브리드)"; oP=참고; oR=유지;; *) oR="tls.X25519MLKEM768 추가 또는 CurvePreferences 비움(Go 1.24+ 기본값)";; esac
 }
 h_nodesign() { oT="미확인(키 종류가 정함)"; oP=확인; oR="같은 파일의 키 생성(generateKeyPair·createPrivateKey) 행으로 판정"; n="알고리즘 인자가 null 이면 키 종류(RSA·EC·Ed25519·ML-DSA)를 따른다"; }
+# the call only: the next statement may name another key type
+phpcall() { win "$1" "$2" | sed '/;/q'; }
+# PHP makes an RSA key when private_key_type is absent (ext/openssl: OPENSSL_KEYTYPE_DEFAULT is RSA).
+h_phpkey() {
+  local c k o="private_key_type|OPENSSL_KEYTYPE_|${Q}(ec|dh|dsa|x25519|ed25519|x448|ed448)${Q}[[:space:]]*(=>|\\])"; c=$(phpcall "$1" "$2")
+  k=$(printf '%s\n' "$c" | grep -o -E 'OPENSSL_KEYTYPE_[A-Z0-9]+' | head -1); k=${k#OPENSSL_KEYTYPE_}
+  if [ -n "$k" ]; then alg="$k(PHP openssl_pkey_new)"
+  elif printf '%s\n' "$c" | grep -q -E "$o" || { printf '%s\n' "$c" | grep -q -i -E 'openssl_pkey_new[[:space:]]*\([[:space:]]*[^][:space:])[]' && ! printf '%s\n' "$c" | grep -q -i -E 'openssl_pkey_new[[:space:]]*\([[:space:]]*array' && grep -q -E "$o" "$1" 2>/dev/null; }; then
+    alg="PHP openssl_pkey_new(키 종류는 옵션)"; use=서명·키교환; h_phpanykey
+  else alg=RSA; n="private_key_type 이 없으면 PHP 기본값은 RSA"; fi
+}
+h_phpanykey() { oT="미확인(키 종류가 정함)"; oP=확인; oR="이 키를 만들거나 읽는 곳의 종류(RSA·EC·DH·ML-DSA)로 판정"; n="함수 이름만으로는 알고리즘을 알 수 없다"; }
+# A digest rules out ML-DSA: ext/openssl passes it to EVP_DigestSignInit, and only 0 leaves the choice to the key.
+h_phpsign() { printf '%s\n' "$3" | grep -q -E ',[[:space:]]*0[[:space:]]*[,)]' && { alg="PHP openssl_sign·verify(알고리즘은 키 종류)"; h_phpanykey; }; }
+h_phpseclib() {
+  local k; k=$(printf '%s\n' "$3" | grep -o -E '(^|[^A-Za-z0-9])(RSA|DSA|DH|EC)([^A-Za-z0-9]|$)' | tr -dc 'A-Z\n' | sort -u | paste -s -d , - | sed 's/,/·/g')
+  if [ -n "$k" ]; then alg="$k(phpseclib)"; else alg="phpseclib PublicKeyLoader(알고리즘은 키 종류)"; use=서명·키교환; h_phpanykey; fi
+}
+h_phpjwt() {
+  local x; x=$(phpcall "$1" "$2" | grep -o -E "${Q}((HS|RS|PS|ES)(256|384|512)K?|EdDSA)${Q}" | head -1 | tr -d "'\"")
+  if [ -n "$x" ]; then alg="JWT $x"; else alg="JWT(알고리즘 미지정)"; h_phpanykey; n="PHP JWT 라이브러리에 넘기는 알고리즘 값을 확인"; fi
+}
 h_cap() { oT="쇼어로 깨짐"; oP=P1; oR="상한을 TLS 1.3 으로(또는 설정 삭제): X25519MLKEM768 은 TLS 1.3 전용"; n="TLS 1.3 꺼짐 → ML-KEM 하이브리드 불가"; }
 h_wolf() { case "$4" in wc_ecc*|wc_Ecc*) alg="ECC(wolfSSL $4)";; wc_ed25519*) alg="Ed25519(wolfSSL $4)";; wc_curve25519*) alg="X25519(wolfSSL $4)";; *) alg="RSA(wolfSSL $4)";; esac; use=$(autouse "$alg"); }
 h_nimbus() { case "$4" in ECKeyGenerator|P_*|SECP256K1) alg="EC $4(Nimbus)";; RSAKeyGenerator) alg="RSA(Nimbus RSAKeyGenerator)";; Ed25519|Ed448) alg="$4(Nimbus)";; X25519|X448) alg="$4(Nimbus)";; *) alg="Ed25519·X25519(Nimbus OKP)";; esac; use=$(autouse "$alg"); }
@@ -469,8 +491,8 @@ scan_code() {
   G $PY -e '(^|[^A-Za-z_.])nacl\.signing|from[[:space:]]+nacl\.signing[[:space:]]+import|from[[:space:]]+nacl[[:space:]]+import.*signing' | each 서명 'Ed25519(PyNaCl signing)'
   G $JS -e 'nacl\.box(\.keyPair|\.before)?\(|nacl\.scalarMult\(' | each 키교환 'X25519(tweetnacl box)'
   G $JS -e 'nacl\.sign(\.keyPair|\.detached)?\(' | each 서명 'Ed25519(tweetnacl sign)'
-  G $JS $PY $GO --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs -e 'crypto_(box|kx|scalarmult)_?[a-z0-9_]*\(' | each 키교환 'X25519(libsodium crypto_box·kx)'
-  G $JS $PY $GO --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs -e 'crypto_sign_?[a-z0-9_]*\(' | each 서명 'Ed25519(libsodium crypto_sign)'
+  G $JS $PY $GO $PHP --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs -e 'crypto_(box|kx|scalarmult)_?[a-z0-9_]*\(' | each 키교환 'X25519(libsodium crypto_box·kx)'
+  G $JS $PY $GO $PHP --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs -e 'crypto_sign_?[a-z0-9_]*\(' | each 서명 'Ed25519(libsodium crypto_sign)'
   G $GO -e '"golang\.org/x/crypto/(nacl/box|curve25519)"' | each 키교환 'X25519(Go x/crypto/@)' '"golang\.org/x/crypto/([a-z0-9/]+)"'
   G $GO -e '"golang\.org/x/crypto/(nacl/sign|ed25519)"' | each 서명 'Ed25519(Go x/crypto/@)' '"golang\.org/x/crypto/([a-z0-9/]+)"'
   local WEB3='\.eth\.accounts\.(create|privateKeyToAccount|sign|signTransaction|signTypedData|wallet\.(add|create))\('
@@ -529,6 +551,24 @@ scan_code() {
     else v=$(printf '%s\n' "$txt" | sed -n -E 's#.*(ecdhCurve[[:space:]]*:|set_ecdh_curve\()[[:space:]]*([A-Za-z_$][A-Za-z0-9_.$]*).*#\2#p' | head -1)
       add "$r:$ln" 키교환 "TLS 그룹(변수 ${v:-?})" "미확인(값이 코드 밖)" 확인 "변수 값을 따라가 판정: $GRPRP" "$(note "$FL" "$(snip "$txt")")"; fi
   done
+  G $PHP -e 'OPENSSL_KEYTYPE_(RSA|DSA|DH|EC|X25519|ED25519|X448|ED448)([^A-Za-z0-9_]|$)' | each auto '@' 'OPENSSL_KEYTYPE_([A-Z0-9]+)'
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_pkey_new[[:space:]]*\(' | each auto '' '' h_phpkey
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(public_encrypt|private_decrypt|seal|open)[[:space:]]*\(' | each 암호화 'RSA(PHP openssl)'
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(private_encrypt|public_decrypt|spki_new|spki_verify)[[:space:]]*\(' | each 서명 'RSA(PHP openssl)'
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_dh_compute_key[[:space:]]*\(' | each 키교환 'DH(PHP openssl)'
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_pkey_derive[[:space:]]*\(' | each 키교환 'DH·ECDH(PHP openssl_pkey_derive)'
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(sign|verify)[[:space:]]*\(' | each 서명 'RSA/ECDSA 서명(PHP openssl)' '' h_phpsign
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_((pkcs7|cms)_(sign|verify|encrypt|decrypt)|csr_(new|sign|get_public_key)|x509_(verify|check_private_key)|pkcs12_(export|export_to_file|read)|pkey_(get_public|get_private|get_details|export|export_to_file)|get_(public|private)key)[[:space:]]*\(' | each 서명 'PHP openssl(알고리즘은 키 종류)' '' h_phpanykey
+  G $PHP -e 'SODIUM_CRYPTO_(BOX|KX|SCALARMULT)_' | each 키교환 'X25519(libsodium crypto_box·kx)'
+  G $PHP -e 'SODIUM_CRYPTO_SIGN_' | each 서명 'Ed25519(libsodium crypto_sign)'
+  G $PHP -e 'phpseclib[0-9]?\\+Crypt\\+(\{([^}]*[^A-Za-z0-9_])?)?(RSA|DSA|DH|EC|PublicKeyLoader)([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])Crypt_RSA([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(RSA|DSA|DH|EC)::(createKey|createParameters|computeSecret|load[A-Za-z]*)[[:space:]]*\(|(^|[^A-Za-z0-9_])PublicKeyLoader::load' | each auto '' '' h_phpseclib
+  G $PHP -e "${Q}((RS|PS|ES)(256|384|512)|ES256K|EdDSA)${Q}" | each 서명 'JWT @' "${Q}((RS|PS|ES)[0-9]+K?|EdDSA)${Q}"
+  G $PHP -e '(^|[^A-Za-z0-9_])JWT::(encode|decode)[[:space:]]*\(' | each 서명 '' '' h_phpjwt
+  G $PHP -e 'Signer\\+(Rsa|Ecdsa|Eddsa)([^A-Za-z0-9_]|$)' | each 서명 '@(PHP JWT)' 'Signer\\+(Rsa|Ecdsa|Eddsa)'
+  G $PHP -e 'Algorithm\\+((RS|PS|ES)(256|384|512)|ES256K|EdDSA|Ed25519|Ed448|ECDHES|ECDHSS|RSAOAEP|RSA15)' | each auto '@(PHP JOSE)' 'Algorithm\\+([A-Za-z]+[0-9]*K?)'
+  G $PHP -e "${Q}curve_name${Q}[[:space:]]*(\\]|=>)" | each 서명·키교환 'EC @' "${Q}curve_name${Q}[^'\"]*${Q}([A-Za-z0-9-]+)${Q}"
+  G $PHP -e '(Mdanter\\+Ecc|Elliptic\\+EC)([^A-Za-z0-9_]|$)' | each 서명·키교환 'EC(@)' '(Mdanter|Elliptic)\\+E'
+  G $PHP -e 'Halite\\+Asymmetric' | each 서명·키교환 'X25519·Ed25519(PHP Halite)'
   G $SH -e 'openssl[[:space:]]+(genrsa|genpkey|req|ecparam|dhparam|gendsa)' | each auto openssl '' h_osslcmd
   G $SH -e 'ssh-keygen[[:space:]].*-t[[:space:]]*[a-z0-9-]+' | each 서명 'SSH @' '-t[[:space:]]*([a-z0-9-]+)'
   G $SH -e 'keytool[[:space:]].*-keyalg[[:space:]]+[A-Za-z]+' | each auto '@' '-keyalg[[:space:]]+([A-Za-z]+)'
@@ -537,6 +577,7 @@ scan_code() {
   G -i --include=requirements*.txt --include=pyproject.toml --include=Pipfile --include=setup.py --include=setup.cfg \
     -e "(^|[[:space:]\"'])(cryptography|pycryptodomex?|pyjwt|pyopenssl|paramiko|python-jose|ecdsa|pynacl|libnacl|eth-account|eth_account|eth-keys|eth_keys|coincurve|solders|solana|web3)([[:space:]]*[=<>~!]=?[[:space:]]*[0-9][0-9.]*)?([[:space:]\"',;]|\$)" | each 라이브러리 '' '' h_pydep
   G --include=package.json -e '"(jsonwebtoken|jose|node-forge|node-rsa|elliptic|crypto-js|jsrsasign|@noble/post-quantum|openpgp|tweetnacl|libsodium-wrappers|sodium-native|@noble/curves|@noble/ed25519|@noble/secp256k1|ethers|web3|viem|@solana/web3\.js|@solana/kit|bitcoinjs-lib|ecpair|tiny-secp256k1|secp256k1|@stellar/stellar-sdk|stellar-sdk|@stellar/stellar-base|stellar-base|@mysten/sui|@ethersproject/wallet|@ethersproject/signing-key|@ethersproject/hdnode|web3-eth-accounts)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
+  G --include=composer.json -e '"(phpseclib/phpseclib|firebase/php-jwt|lcobucci/jwt|web-token/jwt-[a-z-]+|tymon/jwt-auth|php-open-source-saver/jwt-auth|simplito/elliptic-php|paragonie/(halite|sodium_compat|ecc|paseto)|mdanter/ecc)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
   local CRATES='ed25519-dalek|x25519-dalek|curve25519-dalek|p256|p384|k256|rsa|ring|secp256k1|schnorrkel|solana-sdk|solana-keypair|bitcoin|alloy|alloy-signer-local|ethers'
   G --include=Cargo.toml -e "^[[:space:]]*($CRATES)(\\.workspace)?[[:space:]]*=" | each 라이브러리 '@' '^[[:space:]]*([a-z0-9-]+)' h_cargo
   G --include=Cargo.toml -e "^\\[(workspace\\.)?(dev-|build-)?dependencies\\.($CRATES)\\]" | each 라이브러리 '@' 'dependencies\.([a-z0-9-]+)\]' h_cargo
@@ -1073,6 +1114,17 @@ selftest() {
   ck gen/test/ks.p12 RSA "쇼어로 깨짐" "" "테스트·예제"
   ck gen/test/pair.crt:1 EC-256 "쇼어로 깨짐" "" "테스트·예제"; ck gen/test/pair.key:1 EC-256 "쇼어로 깨짐" P2 "테스트·예제 · 인증서 짝: gen/test/pair.crt"
   ck r2/scripts/ks.sh:1 RSA "" "" "-storepass ***"; nck r2/scripts/ks.sh:1 "s3cretPW"
+  local H=php
+  ck $H/keys.php:2 "RSA-2048" "쇼어로 깨짐" P1; ck $H/keys.php:3 "EC prime256v1" "쇼어로 깨짐" P1; ck $H/keys.php:4 "키 종류는 옵션" "미확인" 확인
+  ck $H/keys.php:5 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/keys.php:6 "알고리즘은 키 종류" "미확인" 확인; ck $H/keys.php:7 "RSA(PHP openssl)" "쇼어로 깨짐" P1
+  ck $H/keys.php:8 openssl_pkey_derive "쇼어로 깨짐" P1; ck $H/keys.php:9 "알고리즘은 키 종류" "미확인" 확인; nck $H/keys.php:10 "쇼어로"
+  ck $H/keys.php:11 "RSA/ECDSA" "" "" 주석; ck $H/keys.php:12 "JWT RS256" "쇼어로 깨짐" P2; nck $H/keys.php:12 "주석"; ck $H/keys.php:13 "RSA(PHP openssl)" "쇼어로 깨짐" P1
+  ck $H/plain.php:2 RSA "쇼어로 깨짐" P1 "PHP 기본값은 RSA"; ck $H/sodium.php:2 "crypto_sign" "쇼어로 깨짐" P2; ck $H/sodium.php:3 "crypto_box" "쇼어로 깨짐" P1
+  ck $H/sodium.php:4 "crypto_box" "쇼어로 깨짐" P1; nck $H/sodium.php:5 "쇼어로"; nck $H/sodium.php:6 "쇼어로"; nck $H/sodium.php:7 "쇼어로"
+  ck $H/libs.php:2 "RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/libs.php:3 "EC(phpseclib)" "쇼어로 깨짐" P1; nck $H/libs.php:4 "쇼어로"; ck $H/libs.php:5 "RSA(phpseclib)" "쇼어로 깨짐" P1
+  ck $H/libs.php:6 PublicKeyLoader "미확인" 확인; ck $H/libs.php:7 "JWT HS256" "안전" 참고; ck $H/libs.php:8 "JWT RS256" "쇼어로 깨짐" P2; ck $H/libs.php:9 "알고리즘 미지정" "미확인" 확인
+  ck $H/libs.php:10 "Ecdsa(PHP JWT)" "쇼어로 깨짐" P2; ck $H/libs.php:11 "ES384(PHP JOSE)" "쇼어로 깨짐" P2; nck $H/libs.php:12 "쇼어로"
+  ck $H/composer.json:4 "phpseclib/phpseclib ^3.0" "간접" 확인; none $H/composer.json:5; ck $H/composer.json:6 "firebase/php-jwt ^6.10" "간접" 확인
   local C=chain
   ck $C/wallet.ts:4 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2 "체인 프로토콜이 정한 PQ 서명"; ck $C/wallet.ts:5 "secp256k1(viem·web3 account)" "쇼어로 깨짐" P2
   ck $C/wallet.ts:6 "web3.js" "쇼어로 깨짐" P2; ck $C/wallet.ts:7 "bitcoinjs ECPair" "쇼어로 깨짐" P2; ck $C/wallet.ts:8 "Ed25519(Solana Keypair)" "쇼어로 깨짐" P2
