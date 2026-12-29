@@ -350,6 +350,11 @@ phpnames() {
 }
 # A message such as 'openssl_sign() failed' holds no call: these functions need arguments.
 h_phpcall() { [ -n "$(phpargs "$1" "$2" 'openssl_[a-z0-9_]+')" ] || skip=1; }
+# Other code has a curve_name too (a chart): a name that is no known curve counts only where the file makes keys.
+h_phpcurve() {
+  printf '%s\n' "$3" | grep -q -i -E "curve_name${Q}[]=>[:space:]*${Q}(secp|sect|prime[0-9]|brainpool|wap-|c2(pnb|tnb)|sm2|x25519|x448|ed25519|ed448|p-?[0-9])" && return
+  grep -q -i -E 'openssl_pkey|KEYTYPE_EC' "$1" 2>/dev/null || skip=1
+}
 h_phpanycall() { h_phpanykey; h_phpcall "$1" "$2"; }
 # does the file name a key type? The answer is kept while the same file comes again
 PHPF=""; PHPR=1
@@ -559,7 +564,7 @@ scan_php() {
   G $PHP -e "${Q}((RS|PS|ES)(256|384|512)|ES256K|EdDSA)${Q}" | each 서명 'JWT @' "${Q}((RS|PS|ES)(256|384|512)K?|EdDSA)${Q}"
   G -i $PHP -e 'JWT::(encode|decode)[[:space:]]*\(' | each 서명 '' '' h_phpjwt
   G $PHP -e 'Signer\\+(Rsa|Ecdsa|Eddsa)([^A-Za-z0-9_]|$)' | each 서명 '@(PHP JWT)' 'Signer\\+(Rsa|Ecdsa|Eddsa)'
-  G $PHP -e "${Q}curve_name${Q}[[:space:]]*(\\]|=>)" | each 서명·키교환 'EC @' "curve_name${Q}[]=>[:space:]*${Q}([A-Za-z0-9-]+)${Q}"
+  G $PHP -e "${Q}curve_name${Q}[[:space:]]*(\\]|=>)" | each 서명·키교환 'EC @' "curve_name${Q}[]=>[:space:]*${Q}([A-Za-z0-9-]+)${Q}" h_phpcurve
   G --include=composer.json -e '"(phpseclib/phpseclib|firebase/php-jwt|lcobucci/jwt|web-token/jwt-[a-z-]+|tymon/jwt-auth|php-open-source-saver/jwt-auth|simplito/elliptic-php|paragonie/(halite|sodium_compat|ecc|paseto)|mdanter/ecc)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
 }
 scan_code() {
@@ -1214,7 +1219,7 @@ selftest() {
   ck $H/calls.php:16 "EC(PHP openssl_pkey_new)" "쇼어로 깨짐" P1; ck $H/calls.php:23 "DH(PHP openssl_pkey_new)" "쇼어로 깨짐" P1; ck $H/calls.php:24 "s256" "쇼어로 깨짐" P2; ck $H/calls.php:25 ES256 "쇼어로 깨짐" P2
   ck $H/calls.php:26 "crypto_box" "쇼어로 깨짐" P1; ck $H/calls.php:27 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; nck $H/calls.php:28 "쇼어로"
   ck $H/alias.php:2 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:6 "EC·RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:7 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:8 "DH(phpseclib)" "쇼어로 깨짐" P1
-  none $H/alias.php:9; nck $H/alias.php:10 "쇼어로"; none $H/other.php:2; none $H/other.php:3; none $H/other.php:4; none $H/other.php:5; none $H/other.php:6; none $H/other.php:7; ck $H/other.php:8 "RSA" "쇼어로 깨짐" P1
+  none $H/alias.php:9; nck $H/alias.php:10 "쇼어로"; none $H/other.php:2; none $H/other.php:3; none $H/other.php:4; none $H/other.php:5; none $H/other.php:6; none $H/chart.php:3; none $H/other.php:7; ck $H/other.php:8 "RSA" "쇼어로 깨짐" P1
   ck $H/late.php:2 rsa "쇼어로 깨짐" P1; ck $H/late.php:3 RS256 "쇼어로 깨짐" P2; ck $H/late.php:4 RS256 "쇼어로 깨짐" P2; ck $H/late.php:5 rsa "쇼어로 깨짐" P1; nck $H/late.php:5 "EC kem"; nck $H/late.php:6 "쇼어로"
   ck $H/late.php:7 "DH·RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/late.php:8 RSA "쇼어로 깨짐" P1; ck $H/late.php:9 "알고리즘 미지정" "미확인" 확인; ck $H/late.php:12 "키 종류는 옵션" "미확인" 확인
   ck $H/other.php:9 "알고리즘은 키 종류" "미확인" 확인; ck $H/composer.json:7 "rsa" "쇼어로 깨짐" ""
