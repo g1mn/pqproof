@@ -390,7 +390,7 @@ phpargs() {
     END { H = NR / 2; m = tolower(L[1]); p = 1
       while (H && match(substr(m, p), ENVIRON["CALLS"])) {
         s = p + RSTART - 1; b = (s > 12) ? substr(m, s - 12, 13) : substr(m, 1, s)
-        if (b ~ /(->|::|function[ \t]+&?)$/) { p = s + RLENGTH - 1; continue }  # a method or a definition of that name
+        if (b ~ /((->|::)[ \t]*|function[ \t]+&?)$/ && substr(m, s, RLENGTH) !~ /::/) { p = s + RLENGTH - 1; continue }  # a method or a definition of that name
         c++; k = 0; d = 0; on = 1; printf "%d\t0\t\n", c; p = eat(1, p + RSTART + RLENGTH - 1)
         for (r = 2; on && r <= H; r++) eat(r, 1)
         if (on) { put(); on = 0 }
@@ -1369,7 +1369,7 @@ selftest() {
   ck $H/shape.php:17 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/shape.php:20; ck $H/shape.php:21 RSA1_5 "쇼어로 깨짐" P1; ck $H/shape.php:22 "EC(phpseclib)" "쇼어로 깨짐" P1; none $H/import.php:2; none $H/import.php:3; none $H/import.php:5; none $H/import.php:6; ck $H/import.php:7 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/import.php:10 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/import.php:13 RSA "쇼어로 깨짐" P1; ck $H/import.php:14 RSA "쇼어로 깨짐" P1
   ck $H/import.php:15 "키 종류는 옵션" "미확인" 확인; ck $H/import.php:16 "EC brainpoolP384r1" "쇼어로 깨짐" P1; none $H/import.php:17; ck $H/import.php:18 "Ed448(phpseclib)" "쇼어로 깨짐" P2; ck $H/import.php:19 ML-DSA-65 "안전(PQC)" 참고
   none $H/short.php:2; ck $H/short.php:3 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/short.php:4 RSA "쇼어로 깨짐" P1; ck $H/short.php:5 "RSA(PHP openssl)" "쇼어로 깨짐" P1; none $H/short.php:6; ck $H/short.php:7 "키 종류는 옵션" "미확인" 확인; ck $H/short.php:8 "DH(phpseclib)" "쇼어로 깨짐" P1
-  none $H/method.php:2; ck $H/method.php:3 "crypto_box" "쇼어로 깨짐" P1; ck $H/method.php:4 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/method.php:6 RSA "쇼어로 깨짐" P1; none $H/method.php:7
+  none $H/method.php:2; ck $H/method.php:3 "crypto_box" "쇼어로 깨짐" P1; ck $H/method.php:4 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/method.php:6 RSA "쇼어로 깨짐" P1; none $H/method.php:7; ck $H/method.php:8 "JWT(알고리즘 미지정)" "미확인" 확인; none $H/method.php:9
   ck $H/open.php:3 RSA "쇼어로 깨짐" P1; ck $H/ns.php:4 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/ns.php:5 "DH(phpseclib)" "쇼어로 깨짐" P1; none $H/ns.php:6; ck $H/order.php:14 "RSA(phpseclib)" "쇼어로 깨짐" P1; none $H/order.php:15; ck $H/order.php:10 "X448(phpseclib)" "쇼어로 깨짐" P1
   none $H/wrap.php:2; ck $H/wrap.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/wrap.php:11; nck $H/wrap.php:12 "쇼어로"
   ck $H/mixed.php:2 ecdh "쇼어로 깨짐" P1; ck $H/mixed.php:3 ECDH "쇼어로 깨짐" P1; ck $H/mixed.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:5 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:6 PublicKeyLoader "미확인" 확인
