@@ -22,7 +22,7 @@ Unreleased: ruleset 18, evidence format 6 (unchanged).
 | PHP that uses phpseclib, or gives a classical algorithm to a JWT or JOSE library | a row only when the line had a name the generic rules know | blocks |
 | A PHP call that works with any key, such as `openssl_pkey_get_private` | no row | a "to check" row |
 | `composer.json` with a library for classical public-key cryptography | no row | a dependency row to check |
-| A PHP line with `legacy` in a name that signs, encrypts or makes a key, with the function name as the PHP manual writes it | allowed by the rule for reading old data when the scanner saw it | blocks |
+| A PHP line with `legacy` in a name that signs, encrypts or makes a key | allowed by the rule for reading old data when the scanner saw it | blocks |
 
 On 75 PHP files with classical cryptography from 21 repositories that the rules had not been tested on, the share of files with no finding went from a weighted 10.5% to 2.6% (95% interval 0 to 7.5%). The limit set before the measurement was 2%, so **this release misses it**, and 75 files are half of the planned 150. The share of files without such cryptography that were blocked stayed at 0.6%. The rules were corrected after this measurement, so the numbers belong to the version before the corrections.
 
@@ -32,7 +32,7 @@ On 75 PHP files with classical cryptography from 21 repositories that the rules 
 
 ### Fixed
 
-- A PHP attribute line that starts with `#[` is read as code, not as a comment.
+- `cbom-scan.sh` reads a PHP line that starts with an attribute (`#[`) as code, not as a comment.
 
 ## [0.18.0] - 2026-12-29
 

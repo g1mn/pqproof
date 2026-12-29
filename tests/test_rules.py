@@ -521,19 +521,24 @@ class AllowRules(unittest.TestCase):
               "x509.CreateCertificate(rand.Reader, t, t, pub, priv)", "const w = Wallet.createRandom();",
               "acct = w3.eth.account.create()", "k = coincurve.PrivateKey()", "const s = new Wallet(pk, provider);",
               "const k = ECPair.fromPrivateKey(b);", "const s = Keypair.random();", "web3.eth.accounts.wallet.add(pk)",
-              "key = w3.eth.account.decrypt(blob, pw)", "const legacyW = new eth.Wallet(pk);", "acct = LegacyAccount.create()",
-              "openssl_sign($data, $sig, $legacyKey, OPENSSL_ALGO_SHA256);", "$kp = sodium_crypto_sign_keypair();",
-              "$kp = sodium_crypto_sign_seed_keypair($legacySeed);", "$s = openssl_spki_new($legacyKey, $challenge);",
-              "openssl_pkcs7_sign($in, $out, $cert, $legacyKey, []);", "openssl_cms_encrypt($in, $out, $legacyCert, []);",
-              "$k = sodium_crypto_kx_client_session_keys($legacyKp, $pk);", "$legacy = RSA::createKey(3072);", "return DH::createKey($legacyParams);", "$pk = openssl_pkey_new();", "$t = JWT::encode($claims, $legacyKey, 'RS256');"]
+              "key = w3.eth.account.decrypt(blob, pw)", "const legacyW = new eth.Wallet(pk);", "acct = LegacyAccount.create()"]
     NOT_WRITES = ["pub.verify(sig, data)", "priv.decrypt(c)", "crypto.privateDecrypt(k, b)", "s.initVerify(k);", "x.generated()",
                   "c.init(Cipher.DECRYPT_MODE, k);", "byte[] signature = s;", "jwt.decode(tok, key, algorithms=['RS256'])",
                   "Jwts.parser().verifyWith(key)", "x509.ParseCertificate(der)", "w.connect(provider)", "acct.address",
                   "verifyMessage(m, sig)", "Wallet.fromPhraseHelper(m)", "myaccounts.created",
-                  'plain = legacy_account.decrypt(ciphertext, "RSA")', "k = LegacyKey.fromSecret(blob)", "k = legacy.fromPrivateKey(blob)",
-                  "openssl_verify($data, $sig, $legacyKey, OPENSSL_ALGO_SHA256);", "openssl_private_decrypt($in, $out, $legacyKey);",
-                  "$m = sodium_crypto_sign_open($sm, $legacyPk);", "$c = JWT::decode($t, $legacyKeys);", "my_openssl_sign($d);",
-                  "rc = openssl_sign(legacy_ctx, buf, n);", "let t = JWT::encode(claims, legacy_key());", "auto k = RSA::createKey(legacy_bits);"]
+                  'plain = legacy_account.decrypt(ciphertext, "RSA")', "k = LegacyKey.fromSecret(blob)", "k = legacy.fromPrivateKey(blob)"]
+    PHP_WRITES = ["openssl_sign($data, $sig, $legacyKey, OPENSSL_ALGO_SHA256);", "OpenSSL_Sign($d, $s, $legacyKey);", "openssl_seal($d, $o, $e, $k, 'aes256');",
+                  "return openssl_pkey_new();", "openssl_csr_new($dn, $legacyKey);", "openssl_csr_sign($csr, $ca, $k, 30);", "openssl_public_encrypt($a, $b, $k);",
+                  "openssl_private_encrypt($a, $b, $k);", "openssl_spki_new($legacyKey, $challenge);", "openssl_pkcs7_sign($in, $out, $cert, $legacyKey, []);",
+                  "openssl_pkcs7_encrypt($in, $out, $cert, []);", "openssl_cms_sign($in, $out, $cert, $legacyKey);", "openssl_cms_encrypt($in, $out, $legacyCert, []);",
+                  "$s = sodium_crypto_sign($m, $legacySk);", "sodium_crypto_sign_detached($m, $sk);", "sodium_crypto_box($m, $n, $kp);",
+                  "$legacy = sodium_crypto_box_detached($m, $n, $kp);", "\\Sodium\\crypto_box_seal($m, $legacyPk);", "Sodium\\Compat::crypto_box_seal($m, $pk);",
+                  "ParagonIE_Sodium_Compat::crypto_sign_detached($m, $sk);", "sodium_crypto_sign_keypair();", "sodium_crypto_box_seed_keypair($legacySeed);",
+                  "sodium_crypto_kx_keypair();", "sodium_crypto_kx_client_session_keys($legacyKp, $pk);", "sodium_crypto_kx_server_session_keys($legacyKp, $pk);", "$legacy = RSA::createKey(3072);", "EC::createKey('Ed25519');",
+                  "DSA::createKey();", "DH::createParameters($legacyBits);", "$t = JWT::encode($claims, $legacyKey, 'RS256');"]
+    PHP_NOT_WRITES = ["openssl_verify($data, $sig, $legacyKey, OPENSSL_ALGO_SHA256);", "openssl_private_decrypt($in, $out, $legacyKey);",
+                      "$m = sodium_crypto_sign_open($sm, $legacyPk);", "sodium_crypto_box_open($c, $n, $legacyKp);", "$c = JWT::decode($t, $legacyKeys);",
+                      "my_openssl_sign($d);", "$this->openssl_signer($d);", "RSA::load($legacyPem);"]
 
     def test_write_operations(self):
         for t in self.WRITES:
@@ -545,6 +550,18 @@ class AllowRules(unittest.TestCase):
         for alt in alternatives(rules.ALLOW_WRITEOPS.pattern):
             with self.subTest(alternative=alt):
                 self.assertTrue(any(re.search(alt, t) for t in self.WRITES), f"no row for {alt!r}")
+
+    def test_php_write_operations(self):
+        for t in self.PHP_WRITES:
+            with self.subTest(line=t):
+                self.assertTrue(rules.writes("a.php", t))
+                self.assertFalse(rules.writes("a.js", t))
+        for t in self.PHP_NOT_WRITES:
+            with self.subTest(line=t):
+                self.assertFalse(rules.writes("a.php", t))
+        for word in re.findall(r"[a-z0-9_]{4,}", rules.PHP_WRITEOPS.pattern):
+            with self.subTest(word=word):
+                self.assertTrue(any(word in t.lower() for t in self.PHP_WRITES), f"no row for {word!r}")
 
     def test_same_line_reasons(self):
         legacy_file, legacy_line = rules.LEGACY_REASONS

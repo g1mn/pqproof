@@ -279,10 +279,10 @@ ALLOW_WRITEOPS = re.compile(WRITEOPS.pattern + r"|\.sign\s*\(|\bSign(?:PKCS1v15|
                             r"sign_transaction|signMessage|sign_message|signTypedData|sign_typed_data|from_key)\s*\(|[Aa]ccounts?\.create\s*\(|"
                             r"coincurve\.PrivateKey\s*\(|new\s+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)\s*\(|"
                             r"(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)\s*\(|"
-                            r"Keypair\.random\s*\(|accounts\.wallet\.(create|add)\s*\(|\.eth\.account\.decrypt\s*\(|"
-                            r"(^|[^A-Za-z0-9_])sodium_crypto_(sign|sign_detached|box|box_seal|(sign|box|kx)_(seed_)?keypair|kx_(client|server)_session_keys)\s*\(|"
-                            r"^[^$]*[$].*[^A-Za-z0-9_](openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)|(RSA|DSA|DH|EC)::create(Key|Parameters)|JWT::encode)\s*\(|"
-                            r"^([^$]*[^A-Za-z0-9_$])?(openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)|(RSA|DSA|DH|EC)::create(Key|Parameters)|JWT::encode)\s*\([^$]*[$]")
+                            r"Keypair\.random\s*\(|accounts\.wallet\.(create|add)\s*\(|\.eth\.account\.decrypt\s*\(")
+# PHP names match in any case, and only in PHP files: other languages have calls of the same name.
+PHP_WRITEOPS = re.compile(r"(^|[^a-z0-9_])(openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)|(sodium_|sodium\\+(compat::)?|(paragonie_)?sodium_compat::)crypto_(sign|sign_detached|box|box_detached|box_seal|(sign|box|kx)_(seed_)?keypair|kx_(client|server)_session_keys)|"
+                          r"(rsa|dsa|dh|ec)::create(key|parameters)|jwt::encode)\s*\(", re.I)
 HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)
 HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<!sec)p-?(?:256|384)(?!k(?![a-z]))")
 # secp256k1 (Bitcoin, Ethereum) is in no hybrid key-exchange group, so it never counts as the classical half.
@@ -498,6 +498,10 @@ def name_rule(path, text):
     return bool(LEGACY_FILE.search(path) or (text is not None and ALLOWLINE.search(code_part(text))))
 
 
+def writes(path, code):
+    return bool(ALLOW_WRITEOPS.search(code) or path.lower().endswith(".php") and PHP_WRITEOPS.search(code))
+
+
 def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
     """허용 규칙(이름 규칙·같은 줄 ML-KEM)의 사유, 아니면 None. 이름 규칙은 쓰기 경로가 아닐 때만 쓴다: 그 줄(주석 뺀 코드)에 새 키·서명·
     암호화가 있으면 안 되고(ALLOW_WRITEOPS, 모든 언어), lines·line 을 주면 아래 3줄도 본다(write_near, 허용 목록과 같은 창)."""
@@ -506,7 +510,7 @@ def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
     c = COMPOSITE.search(code_part(text))
     if c and c[1] != "44":
         return COMPOSITE_REASON
-    if not chain and name_rule(path, text) and not ALLOW_WRITEOPS.search(code_part(text)) \
+    if not chain and name_rule(path, text) and not writes(path, code_part(text)) \
             and not (lines is not None and line and write_near(lines, path, line, text)):
         return LEGACY_REASONS[0] if LEGACY_FILE.search(path) else LEGACY_REASONS[1]
     if WRITEOPS.search(text):
@@ -521,13 +525,13 @@ def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
 
 def write_near(lines, path, line, text):
     """허용 목록 줄이 쓰기 경로인지: 그 줄과 아래 3줄(주석 뺀 코드, 다음 함수 머리 전까지)에 새 키·서명·암호화가 있는지."""
-    if text is not None and ALLOW_WRITEOPS.search(code_part(text)):
+    if text is not None and writes(path, code_part(text)):
         return True
     for k in range(line + 1, line + 4) if line else ():
         t = lines.get(path, k)
         if t is None or FUNC_START.search(t):
             break
-        if not COMMENT_LINE.match(t) and ALLOW_WRITEOPS.search(code_part(t)):
+        if not COMMENT_LINE.match(t) and writes(path, code_part(t)):
             return True
     return False
 

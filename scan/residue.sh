@@ -114,7 +114,8 @@ export RES_ALLOWLINE='[Ll][Ee][Gg][Aa][Cc][Yy]'
 # so prove.sh counts them apart for review. ML-DSA-44 composites are left out on purpose (below security level 3): they stay LEFT.
 export RES_COMPOSITE='[Mm][Ll][-_]?[Dd][Ss][Aa][-_]?(65|87)[-_](RSA|rsa|ECDSA|ecdsa|Ed25519|ed25519|Ed448|ed448)'
 export RES_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair'
-export RES_ALLOW_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair|\.sign[[:space:]]*\(|(^|[^A-Za-z0-9_])Sign(PKCS1v15|PSS|ASN1)?[[:space:]]*\(|\.encrypt[[:space:]]*\(|(^|[^A-Za-z0-9_])Encrypt(OAEP|PKCS1v15)[[:space:]]*\(|generate_private_key|(^|[^A-Za-z0-9_])GenerateKey[[:space:]]*\(|\.generate[[:space:]]*\(|createSign[[:space:]]*\(|publicEncrypt[[:space:]]*\(|generateKeyPair(Sync)?[[:space:]]*\(|(^|[^A-Za-z0-9_])jwt\.encode[[:space:]]*\(|\.SignedString[[:space:]]*\(|\.signWith[[:space:]]*\(|(^|[^A-Za-z0-9_])CreateCertificate[[:space:]]*\(|(^|[^A-Za-z0-9_])(createRandom|fromPhrase|fromMnemonic|fromEncryptedJson(Sync)?|privateKeyToAccount|mnemonicToAccount|hdKeyToAccount|generatePrivateKey|makeRandom|fromWIF|fromSecretKey|fromSeed|signTransaction|sign_transaction|signMessage|sign_message|signTypedData|sign_typed_data|from_key)[[:space:]]*\(|[Aa]ccounts?\.create[[:space:]]*\(|coincurve\.PrivateKey[[:space:]]*\(|new[[:space:]]+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)[[:space:]]*\(|(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)[[:space:]]*\(|Keypair\.random[[:space:]]*\(|accounts\.wallet\.(create|add)[[:space:]]*\(|\.eth\.account\.decrypt[[:space:]]*\(|(^|[^A-Za-z0-9_])sodium_crypto_(sign|sign_detached|box|box_seal|(sign|box|kx)_(seed_)?keypair|kx_(client|server)_session_keys)[[:space:]]*\(|^[^$]*[$].*[^A-Za-z0-9_](openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)|(RSA|DSA|DH|EC)::create(Key|Parameters)|JWT::encode)[[:space:]]*\(|^([^$]*[^A-Za-z0-9_$])?(openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)|(RSA|DSA|DH|EC)::create(Key|Parameters)|JWT::encode)[[:space:]]*\([^$]*[$]'
+export RES_ALLOW_WRITEOPS='ENCRYPT_MODE|WRAP_MODE|initSign|KeyPairGenerator|generateKeyPair|\.sign[[:space:]]*\(|(^|[^A-Za-z0-9_])Sign(PKCS1v15|PSS|ASN1)?[[:space:]]*\(|\.encrypt[[:space:]]*\(|(^|[^A-Za-z0-9_])Encrypt(OAEP|PKCS1v15)[[:space:]]*\(|generate_private_key|(^|[^A-Za-z0-9_])GenerateKey[[:space:]]*\(|\.generate[[:space:]]*\(|createSign[[:space:]]*\(|publicEncrypt[[:space:]]*\(|generateKeyPair(Sync)?[[:space:]]*\(|(^|[^A-Za-z0-9_])jwt\.encode[[:space:]]*\(|\.SignedString[[:space:]]*\(|\.signWith[[:space:]]*\(|(^|[^A-Za-z0-9_])CreateCertificate[[:space:]]*\(|(^|[^A-Za-z0-9_])(createRandom|fromPhrase|fromMnemonic|fromEncryptedJson(Sync)?|privateKeyToAccount|mnemonicToAccount|hdKeyToAccount|generatePrivateKey|makeRandom|fromWIF|fromSecretKey|fromSeed|signTransaction|sign_transaction|signMessage|sign_message|signTypedData|sign_typed_data|from_key)[[:space:]]*\(|[Aa]ccounts?\.create[[:space:]]*\(|coincurve\.PrivateKey[[:space:]]*\(|new[[:space:]]+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)[[:space:]]*\(|(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)[[:space:]]*\(|Keypair\.random[[:space:]]*\(|accounts\.wallet\.(create|add)[[:space:]]*\(|\.eth\.account\.decrypt[[:space:]]*\('
+export RES_PHP_WRITEOPS='(^|[^a-z0-9_])(openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)|(sodium_|sodium\\+(compat::)?|(paragonie_)?sodium_compat::)crypto_(sign|sign_detached|box|box_detached|box_seal|(sign|box|kx)_(seed_)?keypair|kx_(client|server)_session_keys)|(rsa|dsa|dh|ec)::create(key|parameters)|jwt::encode)[[:space:]]*\('
 
 skip_load || exit 2
 skip_names "$ROOT"; odd_names "$GIVEN" || exit 2
@@ -206,7 +207,7 @@ function judged(r, c,   wr) {
   if (c !~ RE[r]) return ""
   wr = (c ~ WRITEOPS)
   if (COMPOSITE != "" && ID[r] != "G-WEAK-PQC" && ID[r] != "G-AES128" && c ~ COMPOSITE) return "ALLOW"   # 복합 서명(X26)
-  if ((ISLEG || c ~ ALLOWLINE) && c !~ ALLOWWR && ID[r] != "G-WEAK-PQC") return "ALLOW"   # names below category 3 are never allowed
+  if ((ISLEG || c ~ ALLOWLINE) && c !~ ALLOWWR && !(ISPHP && tolower(c) ~ PHPWR) && ID[r] != "G-WEAK-PQC") return "ALLOW"   # names below category 3 are never allowed
   if (!wr && ALW[r] != "" && c ~ ALW[r]) return "ALLOW"   # 같은 줄 ML-KEM 도 코드에서만(주석 속 이름은 아님, X58)
   return "LEFT"
 }
@@ -268,7 +269,7 @@ BEGIN {
     while ((got = (getline f < ENVIRON["RES_CODE"])) > 0) { if ((getline g < ENVIRON["RES_CODE"]) > 0) NOTCOM[f] = g }
     if (got < 0) { print "residue: cannot read the list of code lines" > "/dev/stderr"; LOST = 1; exit 2 }
   }
-  ROOT = ENVIRON["RES_ROOT"]; ALLOWLINE = ENVIRON["RES_ALLOWLINE"]; COMPOSITE = ENVIRON["RES_COMPOSITE"]; WRITEOPS = ENVIRON["RES_WRITEOPS"]; ALLOWWR = ENVIRON["RES_ALLOW_WRITEOPS"]; TESTRE = ENVIRON["RES_TESTRE"]; MAINRE = ENVIRON["RES_MAINRE"]; MAXD = 100000
+  ROOT = ENVIRON["RES_ROOT"]; ALLOWLINE = ENVIRON["RES_ALLOWLINE"]; COMPOSITE = ENVIRON["RES_COMPOSITE"]; WRITEOPS = ENVIRON["RES_WRITEOPS"]; ALLOWWR = ENVIRON["RES_ALLOW_WRITEOPS"]; PHPWR = ENVIRON["RES_PHP_WRITEOPS"]; TESTRE = ENVIRON["RES_TESTRE"]; MAINRE = ENVIRON["RES_MAINRE"]; MAXD = 100000
   n = split(ENVIRON["RES_RULES"], LN, "\n"); NRULE = 0
   for (i = 1; i <= n; i++) {
     if (LN[i] == "" || substr(LN[i], 1, 1) == "#") continue
@@ -280,7 +281,7 @@ FNR == 1 {
   INBLOCK = 0; INDOC = ""; REL = FILENAME; if (index(REL, ROOT "/") == 1) REL = substr(REL, length(ROOT) + 2)
   BASE = FILENAME; sub(/.*\//, "", BASE); TYP = ftype(BASE, $0)
   TP = "/" REL; if (MAINRE != "" && match(TP, MAINRE)) TP = substr(TP, 1, RSTART); ISTEST = (TP ~ TESTRE)  # 본 소스 표시 앞부분만 본다
-  ISLEG = (BASE ~ /^Legacy[A-Za-z0-9_]*\.java$/); SEEN[BASE] = 1; NFILES++
+  ISPHP = (tolower(BASE) ~ /\.php$/); ISLEG = (BASE ~ /^Legacy[A-Za-z0-9_]*\.java$/); SEEN[BASE] = 1; NFILES++
 }
 {
   s = $0
