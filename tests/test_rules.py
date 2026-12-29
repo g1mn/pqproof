@@ -523,14 +523,17 @@ class AllowRules(unittest.TestCase):
               "const k = ECPair.fromPrivateKey(b);", "const s = Keypair.random();", "web3.eth.accounts.wallet.add(pk)",
               "key = w3.eth.account.decrypt(blob, pw)", "const legacyW = new eth.Wallet(pk);", "acct = LegacyAccount.create()",
               "openssl_sign($data, $sig, $legacyKey, OPENSSL_ALGO_SHA256);", "$kp = sodium_crypto_sign_keypair();",
-              "$legacy = RSA::createKey(3072);", "$t = JWT::encode($claims, $legacyKey, 'RS256');"]
+              "$kp = sodium_crypto_sign_seed_keypair($legacySeed);", "$s = openssl_spki_new($legacyKey, $challenge);",
+              "openssl_pkcs7_sign($in, $out, $cert, $legacyKey, []);", "openssl_cms_encrypt($in, $out, $legacyCert, []);",
+              "$k = sodium_crypto_kx_client_session_keys($legacyKp, $pk);", "$legacy = RSA::createKey(3072);", "return DH::createKey($legacyParams);", "$pk = openssl_pkey_new();", "$t = JWT::encode($claims, $legacyKey, 'RS256');"]
     NOT_WRITES = ["pub.verify(sig, data)", "priv.decrypt(c)", "crypto.privateDecrypt(k, b)", "s.initVerify(k);", "x.generated()",
                   "c.init(Cipher.DECRYPT_MODE, k);", "byte[] signature = s;", "jwt.decode(tok, key, algorithms=['RS256'])",
                   "Jwts.parser().verifyWith(key)", "x509.ParseCertificate(der)", "w.connect(provider)", "acct.address",
                   "verifyMessage(m, sig)", "Wallet.fromPhraseHelper(m)", "myaccounts.created",
                   'plain = legacy_account.decrypt(ciphertext, "RSA")', "k = LegacyKey.fromSecret(blob)", "k = legacy.fromPrivateKey(blob)",
                   "openssl_verify($data, $sig, $legacyKey, OPENSSL_ALGO_SHA256);", "openssl_private_decrypt($in, $out, $legacyKey);",
-                  "$m = sodium_crypto_sign_open($sm, $legacyPk);", "$c = JWT::decode($t, $legacyKeys);", "my_openssl_sign($d);"]
+                  "$m = sodium_crypto_sign_open($sm, $legacyPk);", "$c = JWT::decode($t, $legacyKeys);", "my_openssl_sign($d);",
+                  "rc = openssl_sign(legacy_ctx, buf, n);", "let t = JWT::encode(claims, legacy_key());", "auto k = RSA::createKey(legacy_bits);"]
 
     def test_write_operations(self):
         for t in self.WRITES:

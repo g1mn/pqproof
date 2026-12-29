@@ -280,9 +280,13 @@ ALLOW_WRITEOPS = re.compile(WRITEOPS.pattern + r"|\.sign\s*\(|\bSign(?:PKCS1v15|
                             r"coincurve\.PrivateKey\s*\(|new\s+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)\s*\(|"
                             r"(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)\s*\(|"
                             r"Keypair\.random\s*\(|accounts\.wallet\.(create|add)\s*\(|\.eth\.account\.decrypt\s*\(|"
-                            r"(^|[^A-Za-z0-9_])openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt)\s*\(|"
-                            r"sodium_crypto_(sign|sign_detached|sign_keypair|box|box_seal|box_keypair|kx_keypair)\s*\(|"
-                            r"(RSA|DSA|DH|EC)::createKey\s*\(|JWT::encode\s*\(")
+                            r"[$].*[^A-Za-z0-9_]openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)\s*\(|"
+                            r"(^|[^A-Za-z0-9_])openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)\s*\(.*[$]|"
+                            r"(^|[^A-Za-z0-9_])sodium_crypto_(sign|sign_detached|box|box_seal|(sign|box|kx)_(seed_)?keypair|kx_(client|server)_session_keys)\s*\(|"
+                            r"[$].*(RSA|DSA|DH|EC)::create(Key|Parameters)\s*\(|"
+                            r"(RSA|DSA|DH|EC)::create(Key|Parameters)\s*\(.*[$]|"
+                            r"[$].*JWT::encode\s*\(|"
+                            r"JWT::encode\s*\(.*[$]")
 HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)
 HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<!sec)p-?(?:256|384)(?!k(?![a-z]))")
 # secp256k1 (Bitcoin, Ethereum) is in no hybrid key-exchange group, so it never counts as the classical half.

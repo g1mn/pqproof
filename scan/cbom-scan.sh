@@ -112,7 +112,7 @@ exec 9<"$ROWS" 8<"$SEEN" || exit 2
 tmp_ok() { [ "$WERR" = 0 ] && [ ! -e "$TMP/werr" ] && [ -n "$TMPID" ] && [ -n "$ROWSID" ] && [ -n "$SEENID" ] && [ -r "$ROWS" ] && [ -r "$SEEN" ] \
   && [ "$(ls -di "$TMP" 2>/dev/null)" = "$TMPID" ] && [ "$(ls -i "$ROWS" 2>/dev/null)" = "$ROWSID" ] && [ "$(ls -i "$SEEN" 2>/dev/null)" = "$SEENID" ]; }
 
-PRUNE=""; GX=""; LATER=""
+PRUNE=""; GX=""; FIRST=""
 CODE='--include=*.java --include=*.kt --include=*.kts --include=*.scala --include=*.groovy --include=*.py --include=*.js --include=*.mjs --include=*.cjs --include=*.ts --include=*.jsx --include=*.tsx --include=*.mts --include=*.cts --include=*.vue --include=*.svelte --include=*.go --include=*.rb --include=*.php --include=*.cs --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs --include=*.swift'
 CFG='--include=*.yml --include=*.yaml --include=*.properties --include=*.toml --include=*.ini --include=*.env --include=.env* --include=*.tf --include=*.tfvars --include=*.xml --include=*.json --include=*.conf --include=*.cfg --include=*.cnf --include=*.sh --include=*.bash --include=Dockerfile* --include=*.Dockerfile --include=Containerfile --include=Containerfile.* --include=Makefile'
 NOLOCK='--exclude=package-lock.json --exclude=yarn.lock --exclude=pnpm-lock.yaml --exclude=*.min.js --exclude=*.lock'
@@ -277,18 +277,19 @@ refine() {
 }
 
 each() {
-  local h f rest ln txt r v use alg n oT oP oR later
+  local h f rest ln txt r v use alg n oT oP oR skip
   while IFS= read -r h; do
     f=${h%%$FS*}; rest=${h#*$FS}; ln=${rest%%:*}; txt=${rest#*:}; r=${f#"$ROOT"/}
     seen "$r:$ln" && continue
     v=""; [ -n "$3" ] && v=$(printf '%s\n' "$txt" | sed -n -E "s#.*$3.*#\\1#p" | head -1)
-    alg=$(trim "${2//@/$v}"); use=$1; n=""; oT=""; oP=""; oR=""; later=""
+    alg=$(trim "${2//@/$v}"); use=$1; n=""; oT=""; oP=""; oR=""; skip=""
     [ -n "$4" ] && "$4" "$f" "$ln" "$txt" "$v"
-    [ -n "$later" ] && [ -z "$LATER" ] && continue
+    [ -n "$skip" ] && continue
     refine "$f" "$ln" "$alg"; alg=$ALG
     [ "$use" = auto ] && use=$(autouse "$alg")
     flag_of "$r" "$txt"; verdict "$use" "$alg"
     [ -n "$oT" ] && TH=$oT; [ -n "$oP" ] && PR=$oP; [ -n "$oR" ] && RP=$oR
+    [ -n "$FIRST" ] && [ "$TH" != "쇼어로 깨짐" ] && continue
     add "$r:$ln" "$use" "$alg" "$TH" "$PR" "$RP" "$(note "$FL" "$n" "$WN" "$(snip "$txt")")"
   done
 }
@@ -306,28 +307,104 @@ h_gocurves() {
   case "$x" in *MLKEM*) oT="안전(PQC 하이브리드)"; oP=참고; oR=유지;; *) oR="tls.X25519MLKEM768 추가 또는 CurvePreferences 비움(Go 1.24+ 기본값)";; esac
 }
 h_nodesign() { oT="미확인(키 종류가 정함)"; oP=확인; oR="같은 파일의 키 생성(generateKeyPair·createPrivateKey) 행으로 판정"; n="알고리즘 인자가 null 이면 키 종류(RSA·EC·Ed25519·ML-DSA)를 따른다"; }
-# the call only: the next statement may name another key type
-phpcall() { win "$1" "$2" | sed '/;/q'; }
+# phpargs FILE LINE CALLS: the arguments of each call of CALLS (an ERE in lower case) that starts on LINE, as call<TAB>number<TAB>text.
+# PHP callers split a call over lines and nest other calls in it, so the arguments are taken apart by brackets, strings and comments.
+# ponytail: a call is read up to 60 lines and a heredoc is read as code; read it with a parser when that misses real code.
+phpargs() {
+  isln "$2" || return 0
+  sed -n "$2,$(( 10#$2 + 60 ))p" "$1" 2>/dev/null | CALLS="($3)[[:space:]]*\\(" awk '
+    function put() { gsub(/[[:space:]]+/, " ", a); sub(/^ /, "", a); sub(/ $/, "", a); if (a != "") printf "%d\t%d\t%s\n", c, ++k, a; a = "" }
+    function eat(s,  i, n, ch, two) {
+      n = length(s)
+      for (i = 1; i <= n; i++) {
+        ch = substr(s, i, 1); two = substr(s, i, 2)
+        if (cm) { if (two == "*/") { cm = 0; i++ } continue }
+        if (q != "") { a = a ch; if (ch == "\\") { i++; a = a substr(s, i, 1) } else if (ch == q) q = ""; continue }
+        if (two == "/*") { cm = 1; i++; continue }
+        if (two == "//" || (ch == "#" && two != "#[")) break
+        if (ch == "\"" || ch == "\047") { q = ch; a = a ch; continue }
+        if (ch == "(" || ch == "[" || ch == "{") d++
+        if (ch == ")" || ch == "]" || ch == "}") { if (d == 0) { put(); on = 0; return substr(s, i + 1) } d-- }
+        if (ch == "," && d == 0) { put(); continue }
+        a = a ch
+      }
+      a = a " "; return ""
+    }
+    { s = $0
+      if (on) { s = eat(s); if (on) next; if (NR > 1) exit }
+      while (NR == 1 && match(tolower(s), ENVIRON["CALLS"])) { c++; k = 0; d = 0; q = ""; cm = 0; a = ""; on = 1; s = eat(substr(s, RSTART + RLENGTH)) }
+      if (!on) exit }
+    END { if (on) put() }'
+}
+# the names joined with a middle dot, and the uses of all of them
+phpnames() {
+  local x u=""; alg=""
+  for x in $1; do
+    alg=${alg:+$alg·}$x
+    case "$x" in EC) x=서명·키교환;; *) x=$(autouse "$x");; esac
+    case "$x" in *서명*) case "$u" in *서명*) ;; *) u=$(printf '%s' "${u:+$u·}서명");; esac;; esac
+    case "$x" in *키교환*) case "$u" in *키교환*) ;; *) u=$(printf '%s' "${u:+$u·}키교환");; esac;; esac
+    case "$x" in *암호화*) case "$u" in *암호화*) ;; *) u=$(printf '%s' "${u:+$u·}암호화");; esac;; esac
+  done
+  use=$u
+}
+# A message such as 'openssl_sign() failed' holds no call: these functions need arguments.
+h_phpcall() { [ -n "$(phpargs "$1" "$2" 'openssl_[a-z0-9_]+')" ] || skip=1; }
+h_phpanycall() { h_phpanykey; h_phpcall "$1" "$2"; }
+# does the file name a key type? The answer is kept while the same file comes again
+PHPF=""; PHPR=1
+phptyped() { [ "$1" = "$PHPF" ] || { PHPF=$1; grep -q -E "$2" "$1" 2>/dev/null; PHPR=$?; }; return "$PHPR"; }
 # PHP makes an RSA key when private_key_type is absent (ext/openssl: OPENSSL_KEYTYPE_DEFAULT is RSA).
 h_phpkey() {
-  local c k o="private_key_type|OPENSSL_KEYTYPE_|${Q}(ec|dh|dsa|x25519|ed25519|x448|ed448)${Q}[[:space:]]*(=>|\\])"; c=$(phpcall "$1" "$2")
-  k=$(printf '%s\n' "$c" | grep -o -E 'OPENSSL_KEYTYPE_[A-Z0-9]+' | head -1); k=${k#OPENSSL_KEYTYPE_}
-  if [ -n "$k" ]; then alg="$k(PHP openssl_pkey_new)"
-  elif printf '%s\n' "$c" | grep -q -E "$o" || { printf '%s\n' "$c" | grep -q -i -E 'openssl_pkey_new[[:space:]]*\([[:space:]]*[^][:space:])[]' && ! printf '%s\n' "$c" | grep -q -i -E 'openssl_pkey_new[[:space:]]*\([[:space:]]*array' && grep -q -E "$o" "$1" 2>/dev/null; }; then
+  local a k o="private_key_type|OPENSSL_KEYTYPE_|${Q}(ec|dh|dsa|x25519|ed25519|x448|ed448)${Q}[[:space:]]*(=>|\\])"
+  a=$(phpargs "$1" "$2" openssl_pkey_new | cut -f 3-)
+  [ -z "$a" ] && printf '%s\n' "$3" | grep -q -i -E "${Q}[^'\"\$;.,(]*openssl_pkey_new\(\)[^'\"\$;.,(]*${Q}" && { skip=1; return; }
+  k=$(printf '%s\n' "$a" | grep -o -E 'OPENSSL_KEYTYPE_[A-Z0-9]+' | sed 's/^OPENSSL_KEYTYPE_//;s/^DEFAULT$/RSA/' | sort -u | paste -s -d ' ' -)
+  [ -z "$k" ] && k=$(printf '%s\n' "$a" | grep -o -i -E "${Q}(ec|dh|dsa|x25519|ed25519|x448|ed448)${Q}[[:space:]]*=>" | tr 'a-z' 'A-Z' | tr -dc 'A-Z0-9\n' | sort -u | paste -s -d ' ' -)
+  if [ -n "$k" ]; then phpnames "$k"; alg="$alg(PHP openssl_pkey_new)"
+  elif printf '%s\n' "$a" | grep -q -E 'private_key_type|\.\.\.' || { [ -n "$a" ] && ! printf '%s\n' "$a" | grep -q -i -E '^(options:[[:space:]]*)?(\[|array[[:space:]]*\(|null$)' && phptyped "$1" "$o"; }; then
     alg="PHP openssl_pkey_new(키 종류는 옵션)"; use=서명·키교환; h_phpanykey
   else alg=RSA; n="private_key_type 이 없으면 PHP 기본값은 RSA"; fi
 }
-h_phpanykey() { later=1; oT="미확인(키 종류가 정함)"; oP=확인; oR="이 키를 만들거나 읽는 곳의 종류(RSA·EC·DH·ML-DSA)로 판정"; n="함수 이름만으로는 알고리즘을 알 수 없다"; }
+h_phpanykey() { oT="미확인"; oP=확인; oR="이 키를 만들거나 읽는 곳의 종류(RSA·EC·DH·ML-DSA)로 판정"; n="함수 이름만으로는 알고리즘을 알 수 없다"; }
 # A digest rules out ML-DSA: ext/openssl passes it to EVP_DigestSignInit, and only 0 leaves the choice to the key.
-h_phpsign() { printf '%s\n' "$3" | grep -q -E ',[[:space:]]*0[[:space:]]*[,)]' && { alg="PHP openssl_sign·verify(알고리즘은 키 종류)"; h_phpanykey; }; }
-h_phpseclib() {
-  local k; k=$(printf '%s\n' "$3" | grep -o -E '(^|[^A-Za-z0-9])(RSA|DSA|DH|EC)([^A-Za-z0-9]|$)' | tr -dc 'A-Z\n' | sort -u | paste -s -d , - | sed 's/,/·/g')
-  if [ -n "$k" ]; then alg="$k(phpseclib)"; else alg="phpseclib PublicKeyLoader(알고리즘은 키 종류)"; use=서명·키교환; h_phpanykey; fi
+h_phpsign() {
+  h_phpcall "$1" "$2"; [ -n "$skip" ] && return
+  phpargs "$1" "$2" 'openssl_(sign|verify)' | awk -F '\t' '
+    { c[$1] = 1; v = $3; if (v ~ /^algorithm[ ]*:[^:]/) { sub(/^algorithm[ ]*:[ ]*/, "", v); g[$1] = v } else if ($2 == 4) g[$1] = v }
+    END { for (i in c) if (g[i] != "0") exit 1 }' && { alg="PHP openssl_sign·verify(알고리즘은 키 종류)"; h_phpanykey; }
 }
+# alias<TAB>class for each public-key class of phpseclib that the use statements on standard input import, in lower and upper case
+phpseclib_use() {
+  awk '
+    { s = tolower($0) }
+    !on && s ~ /^[[:space:]]*use[[:space:]]+\\?phpseclib[0-9]?\\/ { on = 1; u = "" }
+    on { sub(/(\/\/|#).*/, "", s); u = u " " s; if (s ~ /;/) { on = 0; sub(/;.*/, "", u); gsub(/[{},]/, "\n", u); m = split(u, x, "\n")
+      for (i = 1; i <= m; i++) { y = x[i]; sub(/^[[:space:]]*(use[[:space:]]+)?/, "", y); gsub(/[[:space:]]+$/, "", y); z = y; sub(/^.*[[:space:]]as[[:space:]]+/, "", z); sub(/[[:space:]]+as[[:space:]].*$/, "", y); sub(/^.*\\/, "", y); sub(/^.*\\/, "", z)
+        if (y ~ /^(rsa|dsa|dh|ec)$/) print z "\t" toupper(y) } } }' 
+}
+h_phpseclib() {
+  local k="" l; l=$(lc "$3")
+  case "$l" in
+    *phpseclib*crypt*'{'*) case "$l" in *'}'*) ;; *) isln "$2" || return 0; k=$(sed -n "$2,/;/p" "$1" 2>/dev/null | phpseclib_use | cut -f 2 | sort -u | paste -s -d ' ' -); [ -z "$k" ] && { skip=1; return; };; esac;;
+    *phpseclib*|*crypt_rsa*) ;;
+    *publickeyloader::*) ;;
+    *) k=$(printf '%s\n' "$l" | grep -o -E '[a-z0-9_]+::(createkey|createparameters|computesecret|load)' | sed 's/::.*//' | sort -u | while IFS= read -r x; do phpseclib_use < "$1" | awk -F '\t' -v x="$x" '$1 == x { print $2 }'; done | sort -u | paste -s -d ' ' -)
+       if [ -z "$k" ] && ! { grep -q -i phpseclib "$1" 2>/dev/null && printf '%s\n' "$l" | grep -q -E '(^|[^a-z0-9_])(rsa|dsa|dh|ec)::'; }; then skip=1; return; fi;;
+  esac
+  [ -z "$k" ] && k=$(printf '%s\n' "$l" | tr 'a-z' 'A-Z' | sed 's/CRYPT_RSA/ RSA /g;s/[^A-Z0-9_-]/ /g' | tr ' ' '\n' | grep -x -E 'RSA|DSA|DH|EC' | sort -u | paste -s -d ' ' -)
+  if [ -n "$k" ]; then phpnames "$k"; alg="$alg(phpseclib)"; else alg="phpseclib PublicKeyLoader(알고리즘은 키 종류)"; use=서명·키교환; h_phpanykey; fi
+}
+# A classical name in the call wins over HS256 beside it.
 h_phpjwt() {
-  local x; x=$(phpcall "$1" "$2" | grep -o -E "${Q}((HS|RS|PS|ES)(256|384|512)K?|EdDSA)${Q}" | head -1 | tr -d "'\"")
+  local a x; a=$(phpargs "$1" "$2" 'jwt::(encode|decode)' | cut -f 3-)
+  x=$(printf '%s\n' "$a" | tr 'a-z' 'A-Z' | grep -o -E '(^|[^A-Z0-9_])((RS|PS|ES)(256|384|512)|ES256K|EDDSA)([^A-Z0-9_]|$)' | tr -dc 'A-Z0-9\n' | head -1)
+  if [ -n "$x" ]; then alg="JWT $x"; return; fi
+  x=$(printf '%s\n' "$a" | grep -o -E "${Q}HS(256|384|512)${Q}" | head -1 | tr -d "'\"")
   if [ -n "$x" ]; then alg="JWT $x"; else alg="JWT(알고리즘 미지정)"; h_phpanykey; n="PHP JWT 라이브러리에 넘기는 알고리즘 값을 확인"; fi
 }
+JOSENAMES='(RS|PS|ES)(256|384|512)|ES256K|EdDSA|Ed25519|Ed448|ECDHESA?[0-9]*(KW)?|ECDHSSA?[0-9]*(KW)?|RSAOAEP(256|384|512)?|RSA15'
+h_phpjose() { phpnames "$(printf '%s\n' "$3" | grep -o -E "[\\\\{, ]($JOSENAMES)([^A-Za-z0-9_]|\$)" | tr -dc 'A-Za-z0-9\n' | sort -u | paste -s -d ' ' -)"; alg="$alg(PHP JOSE)"; }
 h_cap() { oT="쇼어로 깨짐"; oP=P1; oR="상한을 TLS 1.3 으로(또는 설정 삭제): X25519MLKEM768 은 TLS 1.3 전용"; n="TLS 1.3 꺼짐 → ML-KEM 하이브리드 불가"; }
 h_wolf() { case "$4" in wc_ecc*|wc_Ecc*) alg="ECC(wolfSSL $4)";; wc_ed25519*) alg="Ed25519(wolfSSL $4)";; wc_curve25519*) alg="X25519(wolfSSL $4)";; *) alg="RSA(wolfSSL $4)";; esac; use=$(autouse "$alg"); }
 h_nimbus() { case "$4" in ECKeyGenerator|P_*|SECP256K1) alg="EC $4(Nimbus)";; RSAKeyGenerator) alg="RSA(Nimbus RSAKeyGenerator)";; Ed25519|Ed448) alg="$4(Nimbus)";; X25519|X448) alg="$4(Nimbus)";; *) alg="Ed25519·X25519(Nimbus OKP)";; esac; use=$(autouse "$alg"); }
@@ -458,27 +535,30 @@ h_gomod() {
   esac
 }
 
-# Runs twice: a call that does not name its algorithm gets its row only after every rule that reads a name (LATER=1),
-# or it would take the line from a rule that blocks it.
+# Runs twice. The first time (FIRST=1) it writes only rows that block; the others wait for the rules that read names, or they would take a line that those rules block.
 scan_php() {
   G $PHP -e 'OPENSSL_KEYTYPE_(RSA|DSA|DH|EC|X25519|ED25519|X448|ED448)([^A-Za-z0-9_]|$)' | each auto '@' 'OPENSSL_KEYTYPE_([A-Z0-9]+)'
   G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_pkey_new[[:space:]]*\(' | each auto '' '' h_phpkey
-  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(public_encrypt|private_decrypt|seal|open)[[:space:]]*\(' | each 암호화 'RSA(PHP openssl)'
-  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(private_encrypt|public_decrypt|spki_new|spki_verify)[[:space:]]*\(' | each 서명 'RSA(PHP openssl)'
-  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_dh_compute_key[[:space:]]*\(' | each 키교환 'DH(PHP openssl)'
-  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_pkey_derive[[:space:]]*\(' | each 키교환 'DH·ECDH(PHP openssl_pkey_derive)'
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(public_encrypt|private_decrypt|seal|open)[[:space:]]*\(' | each 암호화 'RSA(PHP openssl)' '' h_phpcall
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(private_encrypt|public_decrypt|spki_new|spki_verify)[[:space:]]*\(' | each 서명 'RSA(PHP openssl)' '' h_phpcall
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_dh_compute_key[[:space:]]*\(' | each 키교환 'DH(PHP openssl)' '' h_phpcall
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_pkey_derive[[:space:]]*\(' | each 키교환 'DH·ECDH(PHP openssl_pkey_derive)' '' h_phpcall
   G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(sign|verify)[[:space:]]*\(' | each 서명 'RSA/ECDSA 서명(PHP openssl)' '' h_phpsign
-  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_((pkcs7|cms)_(sign|verify|encrypt|decrypt)|csr_(new|sign|get_public_key)|x509_(verify|check_private_key)|pkcs12_(export|export_to_file|read)|pkey_(get_public|get_private|get_details|export|export_to_file)|get_(public|private)key)[[:space:]]*\(' | each 서명 'PHP openssl(알고리즘은 키 종류)' '' h_phpanykey
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_((pkcs7|cms)_(sign|verify)|csr_(new|sign|get_public_key)|x509_(verify|check_private_key)|pkcs12_(export|export_to_file|read)|pkey_(get_public|get_private|get_details|export|export_to_file)|get_(public|private)key)[[:space:]]*\(' | each 서명 'PHP openssl(알고리즘은 키 종류)' '' h_phpanycall
+  G -i $PHP -e '(^|[^A-Za-z0-9_])openssl_(pkcs7|cms)_(encrypt|decrypt)[[:space:]]*\(' | each 암호화 'PHP openssl(알고리즘은 키 종류)' '' h_phpanycall
+  G -i $PHP -e '(sodium_|Sodium\\+|Sodium_Compat::)crypto_(box|kx|scalarmult)(_[a-z0-9_]+)?[[:space:]]*\(' | each 키교환 'X25519(libsodium crypto_box·kx)'
+  G -i $PHP -e '(sodium_|Sodium\\+|Sodium_Compat::)crypto_sign(_[a-z0-9_]+)?[[:space:]]*\(' | each 서명 'Ed25519(libsodium crypto_sign)'
   G $PHP -e 'SODIUM_CRYPTO_(BOX|KX|SCALARMULT)_' | each 키교환 'X25519(libsodium crypto_box·kx)'
   G $PHP -e 'SODIUM_CRYPTO_SIGN_' | each 서명 'Ed25519(libsodium crypto_sign)'
-  G $PHP -e 'phpseclib[0-9]?\\+Crypt\\+(\{([^}]*[^A-Za-z0-9_])?)?(RSA|DSA|DH|EC|PublicKeyLoader)([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])Crypt_RSA([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(RSA|DSA|DH|EC)::(createKey|createParameters|computeSecret|load[A-Za-z]*)[[:space:]]*\(|(^|[^A-Za-z0-9_])PublicKeyLoader::load' | each auto '' '' h_phpseclib
-  G $PHP -e "${Q}((RS|PS|ES)(256|384|512)|ES256K|EdDSA)${Q}" | each 서명 'JWT @' "${Q}((RS|PS|ES)[0-9]+K?|EdDSA)${Q}"
-  G $PHP -e '(^|[^A-Za-z0-9_])JWT::(encode|decode)[[:space:]]*\(' | each 서명 '' '' h_phpjwt
+  G -i $PHP -e 'phpseclib[0-9]?\\+Crypt\\+(\{|(RSA|DSA|DH|EC|PublicKeyLoader)([^A-Za-z0-9_]|$))|(^|[^A-Za-z0-9_])Crypt_RSA([^A-Za-z0-9_]|$)|(^|[^A-Za-z0-9_])(RSA|DSA|DH|EC)::load[A-Za-z]*[[:space:]]*\(|[A-Za-z0-9_]::(createKey|createParameters|computeSecret|loadPrivateKey|loadPublicKey|loadParameters|loadFormat|loadPrivateKeyFormat|loadPublicKeyFormat|loadParametersFormat)[[:space:]]*\(|(^|[^A-Za-z0-9_])PublicKeyLoader::load[A-Za-z]*[[:space:]]*\(' | each auto '' '' h_phpseclib
+  G $PHP -e "${Q}((RS|PS|ES)(256|384|512)|ES256K|EdDSA)${Q}" | each 서명 'JWT @' "${Q}((RS|PS|ES)(256|384|512)K?|EdDSA)${Q}"
+  G -i $PHP -e 'JWT::(encode|decode)[[:space:]]*\(' | each 서명 '' '' h_phpjwt
   G $PHP -e 'Signer\\+(Rsa|Ecdsa|Eddsa)([^A-Za-z0-9_]|$)' | each 서명 '@(PHP JWT)' 'Signer\\+(Rsa|Ecdsa|Eddsa)'
-  G $PHP -e 'Algorithm\\+((RS|PS|ES)(256|384|512)|ES256K|EdDSA|Ed25519|Ed448|ECDHES|ECDHSS|RSAOAEP|RSA15)' | each auto '@(PHP JOSE)' 'Algorithm\\+([A-Za-z]+[0-9]*K?)'
-  G $PHP -e "${Q}curve_name${Q}[[:space:]]*(\\]|=>)" | each 서명·키교환 'EC @' "${Q}curve_name${Q}[^'\"]*${Q}([A-Za-z0-9-]+)${Q}"
+  G $PHP -e "Algorithm\\\\+([A-Za-z]+\\\\+)?(\\{([^}]*[^A-Za-z0-9_])?)?($JOSENAMES)([^A-Za-z0-9_]|\$)" | each auto '' '' h_phpjose
+  G $PHP -e "${Q}curve_name${Q}[[:space:]]*(\\]|=>)" | each 서명·키교환 'EC @' "curve_name${Q}[]=>[:space:]*${Q}([A-Za-z0-9-]+)${Q}"
   G $PHP -e '(Mdanter\\+Ecc|Elliptic\\+EC)([^A-Za-z0-9_]|$)' | each 서명·키교환 'EC(@)' '(Mdanter|Elliptic)\\+E'
   G $PHP -e 'Halite\\+Asymmetric' | each 서명·키교환 'X25519·Ed25519(PHP Halite)'
+  G --include=composer.json -e '"(phpseclib/phpseclib|firebase/php-jwt|lcobucci/jwt|web-token/jwt-[a-z-]+|tymon/jwt-auth|php-open-source-saver/jwt-auth|simplito/elliptic-php|paragonie/(halite|sodium_compat|ecc|paseto)|mdanter/ecc)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
 }
 scan_code() {
   G $JAVA -e 'KeyPairGenerator\.getInstance\(' | each auto '@' 'getInstance\([[:space:]]*"([^"]+)"'
@@ -514,8 +594,8 @@ scan_code() {
   G $PY -e '(^|[^A-Za-z_.])nacl\.signing|from[[:space:]]+nacl\.signing[[:space:]]+import|from[[:space:]]+nacl[[:space:]]+import.*signing' | each 서명 'Ed25519(PyNaCl signing)'
   G $JS -e 'nacl\.box(\.keyPair|\.before)?\(|nacl\.scalarMult\(' | each 키교환 'X25519(tweetnacl box)'
   G $JS -e 'nacl\.sign(\.keyPair|\.detached)?\(' | each 서명 'Ed25519(tweetnacl sign)'
-  G $JS $PY $GO $PHP --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs -e 'crypto_(box|kx|scalarmult)_?[a-z0-9_]*\(' | each 키교환 'X25519(libsodium crypto_box·kx)'
-  G $JS $PY $GO $PHP --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs -e 'crypto_sign_?[a-z0-9_]*\(' | each 서명 'Ed25519(libsodium crypto_sign)'
+  G $JS $PY $GO --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs -e 'crypto_(box|kx|scalarmult)_?[a-z0-9_]*\(' | each 키교환 'X25519(libsodium crypto_box·kx)'
+  G $JS $PY $GO --include=*.c --include=*.h --include=*.cc --include=*.cpp --include=*.rs -e 'crypto_sign_?[a-z0-9_]*\(' | each 서명 'Ed25519(libsodium crypto_sign)'
   G $GO -e '"golang\.org/x/crypto/(nacl/box|curve25519)"' | each 키교환 'X25519(Go x/crypto/@)' '"golang\.org/x/crypto/([a-z0-9/]+)"'
   G $GO -e '"golang\.org/x/crypto/(nacl/sign|ed25519)"' | each 서명 'Ed25519(Go x/crypto/@)' '"golang\.org/x/crypto/([a-z0-9/]+)"'
   local WEB3='\.eth\.accounts\.(create|privateKeyToAccount|sign|signTransaction|signTypedData|wallet\.(add|create))\('
@@ -582,7 +662,6 @@ scan_code() {
   G -i --include=requirements*.txt --include=pyproject.toml --include=Pipfile --include=setup.py --include=setup.cfg \
     -e "(^|[[:space:]\"'])(cryptography|pycryptodomex?|pyjwt|pyopenssl|paramiko|python-jose|ecdsa|pynacl|libnacl|eth-account|eth_account|eth-keys|eth_keys|coincurve|solders|solana|web3)([[:space:]]*[=<>~!]=?[[:space:]]*[0-9][0-9.]*)?([[:space:]\"',;]|\$)" | each 라이브러리 '' '' h_pydep
   G --include=package.json -e '"(jsonwebtoken|jose|node-forge|node-rsa|elliptic|crypto-js|jsrsasign|@noble/post-quantum|openpgp|tweetnacl|libsodium-wrappers|sodium-native|@noble/curves|@noble/ed25519|@noble/secp256k1|ethers|web3|viem|@solana/web3\.js|@solana/kit|bitcoinjs-lib|ecpair|tiny-secp256k1|secp256k1|@stellar/stellar-sdk|stellar-sdk|@stellar/stellar-base|stellar-base|@mysten/sui|@ethersproject/wallet|@ethersproject/signing-key|@ethersproject/hdnode|web3-eth-accounts)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
-  G --include=composer.json -e '"(phpseclib/phpseclib|firebase/php-jwt|lcobucci/jwt|web-token/jwt-[a-z-]+|tymon/jwt-auth|php-open-source-saver/jwt-auth|simplito/elliptic-php|paragonie/(halite|sodium_compat|ecc|paseto)|mdanter/ecc)"[[:space:]]*:' | each 라이브러리 '@' '"([^"]+)"[[:space:]]*:' h_npm
   local CRATES='ed25519-dalek|x25519-dalek|curve25519-dalek|p256|p384|k256|rsa|ring|secp256k1|schnorrkel|solana-sdk|solana-keypair|bitcoin|alloy|alloy-signer-local|ethers'
   G --include=Cargo.toml -e "^[[:space:]]*($CRATES)(\\.workspace)?[[:space:]]*=" | each 라이브러리 '@' '^[[:space:]]*([a-z0-9-]+)' h_cargo
   G --include=Cargo.toml -e "^\\[(workspace\\.)?(dev-|build-)?dependencies\\.($CRATES)\\]" | each 라이브러리 '@' 'dependencies\.([a-z0-9-]+)\]' h_cargo
@@ -980,7 +1059,7 @@ scan() {
   SKIPL=$TMP/skip; skip_dirs "$ROOT" > "$SKIPL" || exit 2
   PRUNE="-mindepth 1 ( -type d ( $SK_PRUNEX ) ) -prune -o"
   GX=""; for x in $SK_PRUNEL; do GX="$GX --exclude-dir=$x"; done
-  scan_keys; scan_embedded; scan_ssh; scan_tls; scan_code; scan_php; scan_generic; LATER=1; scan_php; LATER=""
+  scan_keys; scan_embedded; scan_ssh; scan_tls; scan_code; FIRST=1; scan_php; FIRST=""; scan_generic; scan_php
   local a l; for a in "$@"; do
     if [ -f "$a" ]; then while IFS= read -r l; do l=$(trim "${l%%#*}"); [ -n "$l" ] && probe "$l"; done < "$a"; else probe "$a"; fi; done
   pair_keys
@@ -1129,6 +1208,14 @@ selftest() {
   ck $H/libs.php:2 "RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/libs.php:3 "EC(phpseclib)" "쇼어로 깨짐" P1; nck $H/libs.php:4 "쇼어로"; ck $H/libs.php:5 "RSA(phpseclib)" "쇼어로 깨짐" P1
   ck $H/libs.php:6 PublicKeyLoader "미확인" 확인; ck $H/libs.php:7 "JWT HS256" "안전" 참고; ck $H/libs.php:8 "JWT RS256" "쇼어로 깨짐" P2; ck $H/libs.php:9 "알고리즘 미지정" "미확인" 확인
   ck $H/libs.php:10 "Ecdsa(PHP JWT)" "쇼어로 깨짐" P2; ck $H/libs.php:11 "ES384(PHP JOSE)" "쇼어로 깨짐" P2; nck $H/libs.php:12 "쇼어로"; ck $H/libs.php:13 RSA "쇼어로 깨짐" ""
+  ck $H/calls.php:2 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/calls.php:8 "알고리즘은 키 종류" "미확인" 확인; ck $H/calls.php:14 "알고리즘은 키 종류" "미확인" 확인; ck $H/calls.php:15 "RSA/ECDSA 서명" "쇼어로 깨짐" P2
+  ck $H/calls.php:16 "EC(PHP openssl_pkey_new)" "쇼어로 깨짐" P1; ck $H/calls.php:23 "DH(PHP openssl_pkey_new)" "쇼어로 깨짐" P1; ck $H/calls.php:24 "s256" "쇼어로 깨짐" P2; ck $H/calls.php:25 "JWT ES256" "쇼어로 깨짐" P2
+  ck $H/calls.php:26 "crypto_box" "쇼어로 깨짐" P1; ck $H/calls.php:27 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; nck $H/calls.php:28 "쇼어로"
+  ck $H/alias.php:2 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:6 "EC·RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:7 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/alias.php:8 "DH(phpseclib)" "쇼어로 깨짐" P1
+  none $H/alias.php:9; nck $H/alias.php:10 "쇼어로"; none $H/other.php:2; none $H/other.php:3; none $H/other.php:4; none $H/other.php:5; none $H/other.php:6; none $H/other.php:7; ck $H/other.php:8 "RSA" "쇼어로 깨짐" P1
+  ck $H/late.php:2 rsa "쇼어로 깨짐" P1; ck $H/late.php:3 RS256 "쇼어로 깨짐" P2; ck $H/late.php:4 RS256 "쇼어로 깨짐" P2; ck $H/late.php:5 EC "쇼어로 깨짐" P1; nck $H/late.php:5 "EC kem"; nck $H/late.php:6 "쇼어로"
+  ck $H/late.php:7 "DH·RSA(phpseclib)" "쇼어로 깨짐" P1; ck $H/late.php:8 RSA "쇼어로 깨짐" P1; ck $H/late.php:9 "알고리즘 미지정" "미확인" 확인; ck $H/late.php:12 "키 종류는 옵션" "미확인" 확인
+  ck $H/other.php:9 "알고리즘은 키 종류" "미확인" 확인; ck $H/composer.json:7 "rsa" "쇼어로 깨짐" ""
   ck $H/composer.json:4 "phpseclib/phpseclib ^3.0" "간접" 확인; none $H/composer.json:5; ck $H/composer.json:6 "firebase/php-jwt ^6.10" "간접" 확인
   local C=chain
   ck $C/wallet.ts:4 "secp256k1(ethers Wallet)" "쇼어로 깨짐" P2 "체인 프로토콜이 정한 PQ 서명"; ck $C/wallet.ts:5 "secp256k1(viem·web3 account)" "쇼어로 깨짐" P2
