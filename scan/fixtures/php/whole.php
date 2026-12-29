@@ -9,3 +9,5 @@ $t = <<<SQL
 $m = 'line
  openssl_pkey_new() '; $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC]);
 file_put_contents($out, "<?php return " . var_export(['kp' => sodium_crypto_box_keypair()], true) . "; ?>");
+$ok = strlen($sig) === SODIUM_CRYPTO_SIGN_BYTES; // not SODIUM_CRYPTO_BOX_SEALBYTES
+$this->my__halt_compiler_flag = 1; $k = openssl_pkey_new();

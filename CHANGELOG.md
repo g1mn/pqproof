@@ -32,7 +32,7 @@ On 75 PHP files with classical cryptography from 21 repositories that the rules 
 
 ### Fixed
 
-- `cbom-scan.sh` reads a PHP line that starts with an attribute (`#[`) as code, not as a comment.
+- A PHP attribute (`#[`) is read as code, not as the start of a comment.
 
 ## [0.18.0] - 2026-12-29
 
