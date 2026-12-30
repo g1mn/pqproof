@@ -14,7 +14,7 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 Unreleased: ruleset 18, evidence format 6 (unchanged).
 
-**Verdict impact (판정 영향): yes, for trees with PHP code.** None of the 47 golden cases moved. A PHP tree can get more rows, so a tree that passed with 0.18.0 can now fail or ask for a look.
+**Verdict impact (판정 영향): yes, for trees with PHP code.** None of the 47 golden cases moved. A PHP tree can get more rows, so a tree that passed with 0.18.0 can now fail, or with `ASK=1` ask for a look.
 
 | Tree | 0.18.0 | Now |
 |---|---|---|
