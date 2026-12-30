@@ -1875,7 +1875,7 @@
    }
   },
   "18": {
-   "sha256": "081983cc8a53d87c9f24b1b67905a99cc9725e5b96db40e994bbf1e094ebf91a",
+   "sha256": "623ba6a63ea79c869cca34846ddb216f9a5bca429d6d095fb21b9e75e86a3801",
    "since": "0.19.0",
    "verdict_impact": "yes",
    "files": [
@@ -1901,7 +1901,7 @@
     },
     {
      "path": "pqlite/rules.py",
-     "sha256": "c1593ea3637244441aea0a7b079060aa8d00602a5c94e4e405599317aedb9667"
+     "sha256": "f1b95215d6ce5562cf921bf230776e703a35df2d18e3bc014a39a080f4e435bf"
     },
     {
      "path": "pqlite/scan.py",
@@ -1921,7 +1921,7 @@
     },
     {
      "path": "scan/cbom-scan.sh",
-     "sha256": "11c09546dae523dbf9568289faca5dd30db58d1b76bfe696e3b5d9ad0265e75a"
+     "sha256": "62d90efa60171b3cb49f84bbec13f6314762ed1f6edb19d1d9a47f7a3e7240b1"
     },
     {
      "path": "scan/kat",
@@ -1937,7 +1937,7 @@
     },
     {
      "path": "scan/residue.sh",
-     "sha256": "fdf1b8844161127f187c1a68bc60a8b43ffb2d374c0820feec4a31ffcf4b7f7c"
+     "sha256": "286fc97f1be9abb1970c162c6561cd1adcc0f808a3ef8912e5000e8461b51ee9"
     },
     {
      "path": "scan/skip-dirs",
@@ -1949,7 +1949,7 @@
     }
    ],
    "comment_free": {
-    "sha256": "58f5ba91d2970c24bf55970aa4bd2af9abac5878bda9c66a5744e1a627b106b5",
+    "sha256": "14a23ef4fc8c4b269bf8e30d60fde72b4d4adbe2ba66bb5d2feadd906028c592",
     "files": [
      {
       "path": "pqlite/allowlist.py",
@@ -1973,7 +1973,7 @@
      },
      {
       "path": "pqlite/rules.py",
-      "sha256": "caf715f5b531a6580dbb98fc072dc8bc863ea91411e1b4e022142d438abf6e7e"
+      "sha256": "998981fb091a6768a4c7d7953dfec0540e8b0f3add73432872d9fdf38c19b224"
      },
      {
       "path": "pqlite/scan.py",
@@ -1993,7 +1993,7 @@
      },
      {
       "path": "scan/cbom-scan.sh",
-      "sha256": "6fb988fda3a89476be694623eff8a31a1d657fd7bbbbdc5f349ac5b75675f780"
+      "sha256": "a73ac03871c3130aa1f76e236f90d028d59b926b764e2eabe543a1bd5ffb1c75"
      },
      {
       "path": "scan/kat",
@@ -2009,7 +2009,7 @@
      },
      {
       "path": "scan/residue.sh",
-      "sha256": "45add00758095a8ac8f253e07117c3ff2982d00cfcc9cf31672b5de32e8a5e96"
+      "sha256": "a84405709b190d5b51016bf513fed81adc678940945eb25a4b5cf62d3b044af9"
      },
      {
       "path": "scan/skip-dirs",
