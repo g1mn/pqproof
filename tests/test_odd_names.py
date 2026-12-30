@@ -136,6 +136,19 @@ exec {shutil.which("awk")} "$@"
                         self.assertEqual(r.returncode, 0 if what == "end" else 2, r.stderr[-300:])
                     self.assertEqual(os.listdir(more["TMPDIR"]), [])
 
+    def test_php_is_read_or_the_scan_is_not_complete(self):
+        name = "L" * 300000  # the awk of macOS stops on a pattern this long
+        php = f"<?php\n$t = <<<{name}\ntext\n{name};\n$k = openssl_pkey_new();\n"
+        for what, awk, code in (("a long heredoc name", "", 0), ("an awk that stops", '[ -n "$K" ] && exit 139\n', 2)):
+            with self.subTest(what), tempfile.TemporaryDirectory() as d:
+                write(d, {"tree/a.php": php, "bin/mawk": "#!/bin/bash\nexit 1\n", "bin/awk": f'#!/bin/bash\n{awk}exec {shutil.which("awk")} "$@"\n'})
+                for x in ("awk", "mawk"):
+                    os.chmod(os.path.join(d, "bin", x), 0o755)
+                r = self.scan(d, "cbom-scan.sh", os.path.join(d, "tree"), PATH=os.path.join(d, "bin") + os.pathsep + os.environ["PATH"])
+                self.assertEqual(r.returncode, code, r.stderr[-300:])
+                if code == 0:
+                    self.assertIn("a.php:5", r.stdout + "".join(pathlib.Path(p).read_text(encoding="utf-8-sig") for p in glob.glob(os.path.join(d, "out", "*.csv"))))
+
     def test_a_time_in_a_name_is_read(self):
         with tempfile.TemporaryDirectory() as d:
             write(d, {"tree/at 10:30 notes: x.py": RSA, "tree/a:b: c.py": RSA, "tree/v:1:/k.py": RSA})
