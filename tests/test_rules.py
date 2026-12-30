@@ -584,6 +584,10 @@ class AllowRules(unittest.TestCase):
         self.assertIsNone(rules.allow_reason("a.php", rows[2] + " sodium_crypto_sign_detached($m, $sk); " + rows[0], "X25519(libsodium crypto_box·kx)"))
         write_tree(root, {"a.php": rows[0] + "\n$s = X25519::exchange($sk, $p); // replaces the old RSA key"})
         self.assertTrue(rules.hybrid_ok(rules.Lines(root), "a.php", 2, "$s = X25519::exchange($sk, $p); // replaces the old RSA key", "X25519,RSA"))
+        for call, alg in (("use ParagonIE\\Halite\\Asymmetric\\Crypto;", "X25519·Ed25519(PHP Halite)"), ("openssl_public_encrypt($ecdhSecret, $c, $pk);", "RSA(PHP openssl)"),
+                          ("$k = openssl_pkey_new($ecdhConfig);", "RSA"), ("$k = JWKFactory::createOKPKey($curve);", "Ed25519·X25519(PHP JOSE)")):
+            write_tree(root, {"a.php": rows[0] + "\n" + call})
+            self.assertFalse(rules.hybrid_ok(rules.Lines(root), "a.php", 2, call, alg), call)
         start = time.process_time()
         self.assertFalse(rules.writes("a.php", "$legacy = 1; $json = \"{" + '\\"a\\":1,' * 40000 + "\\"))
         self.assertLess(time.process_time() - start, 5)
