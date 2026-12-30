@@ -20,7 +20,7 @@
 </p>
 
 ```bash
-uvx pqproof inventory .                      # no install, at the top of your repository
+uvx pqproof inventory .                      # with uv, no install, at the top of your repository
 pip install pqproof && pqproof inventory .   # the same with pip
 ```
 
@@ -39,7 +39,7 @@ pip install pqproof && pqproof inventory .   # the same with pip
 
 ## Quick start
 
-The result folder lands next to the folder you check, not in it (in a container where that parent folder is read-only, set `OUT`). After `pip install pqproof`, or with `uvx` in front:
+The result folder lands in the folder you run from, or next to the checked folder when you run from inside it (in a container where that parent folder is read-only, set `OUT`). After `pip install pqproof`, or with `uvx` in front:
 
 ```bash
 pqproof check .                      # the tree as it is now, with a verdict
@@ -48,7 +48,7 @@ pqproof --verify <output folder>     # recompute the evidence hash and every fil
 pqproof doctor                       # what it found on this machine and what is missing
 ```
 
-To try a full migration, run the bundled trees, where RSA and ECDSA moved to ML-KEM-768 and ML-DSA-65:
+To see a passing verdict, run the bundled before and after trees, where RSA and ECDSA moved to ML-KEM-768 and ML-DSA-65:
 
 ```bash
 ex=$(pqproof examples)

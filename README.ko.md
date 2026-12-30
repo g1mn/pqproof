@@ -20,7 +20,7 @@
 </p>
 
 ```bash
-uvx pqproof inventory .                      # 설치 없이, 저장소 맨 위에서
+uvx pqproof inventory .                      # uv가 있으면 설치 없이, 저장소 맨 위에서
 pip install pqproof && pqproof inventory .   # pip로 같은 일
 ```
 
@@ -39,7 +39,7 @@ pip install pqproof && pqproof inventory .   # pip로 같은 일
 
 ## 빠른 시작
 
-결과 폴더는 검사하는 폴더 안이 아니라 옆에 생깁니다(그 부모 폴더에 쓸 수 없는 컨테이너에서는 `OUT`을 줍니다). `pip install pqproof` 뒤에, 또는 앞에 `uvx`를 붙여서 씁니다.
+결과 폴더는 명령을 실행한 폴더에 생깁니다. 검사하는 폴더 안에서 실행하면 그 폴더 옆에 생깁니다(그 부모 폴더에 쓸 수 없는 컨테이너에서는 `OUT`을 줍니다). `pip install pqproof` 뒤에, 또는 앞에 `uvx`를 붙여서 씁니다.
 
 ```bash
 pqproof check .                      # 지금 트리 하나를 판정
@@ -48,7 +48,7 @@ pqproof --verify <output folder>     # 증적 해시와 모든 파일 해시를 
 pqproof doctor                       # 이 컴퓨터에서 찾은 것과 빠진 것
 ```
 
-전환을 끝까지 해 보려면 RSA·ECDSA를 ML-KEM-768·ML-DSA-65로 바꾼 번들 예제를 돌립니다.
+통과 판정을 직접 보려면 RSA·ECDSA를 ML-KEM-768·ML-DSA-65로 바꾼 번들 예제를 돌립니다.
 
 ```bash
 ex=$(pqproof examples)
@@ -83,13 +83,13 @@ PQ-Proof를 한 번이라도 돌려 보셨다면, 원하실 때 [Show and tell](
 
 ## 더 보기
 
-[g1mn.github.io/pqproof](https://g1mn.github.io/pqproof/?lang=ko)에 판정 기준, 공개 시험 결과, 한계, 릴리스 기록과 대응표(NIST IR 8547, 2026 시범전환 공모안내서, KISA 민간 전환 가이드 초안, KISA AI 보안 위협 대응 매뉴얼)가 있습니다. KpqC 알고리즘은 [구현 검증](https://github.com/g1mn/pqproof/blob/main/guide/impl.md)으로 구현을 실행하지 않고 답안을 고정한 참조 버전 KAT와 대조합니다.
+[g1mn.github.io/pqproof](https://g1mn.github.io/pqproof/?lang=ko)에 판정 기준, 공개 시험 결과, 한계, 릴리스 기록과 대응표(NIST IR 8547, 2026 시범전환 공모안내서, KISA 민간 전환 가이드 초안, KISA AI 보안 위협 대응 매뉴얼)가 있습니다. KpqC 알고리즘은 [구현 검증](https://github.com/g1mn/pqproof/blob/main/guide/impl.md)에서 답안을 미리 고정해 둔 참조 버전 KAT와 대조합니다. 구현은 실행하지 않습니다.
 
 <p align="center">
   <a href="https://g1mn.github.io/pqproof/?lang=ko#sec-flow"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/how-it-works.ko.gif" alt="PQ-Proof 동작 흐름: 전환 전과 후의 트리를 같은 규칙으로 검사해 판정과 누구나 다시 계산할 수 있는 증적 해시를 남긴다" width="100%"></a>
 </p>
 
-2026년 양자내성암호 전환 해커톤에서 이 도구를 쓴 출품작이 대상(부총리상)을 받았습니다. 과학기술정보통신부와 KISA가 검토하거나 보증하지 않았습니다.
+2026년 양자내성암호 전환 해커톤을 위해 만들었고, 이 도구를 쓴 출품작이 대상(부총리상)을 받았습니다. 과학기술정보통신부와 KISA가 이 도구를 검토하거나 보증하지 않았습니다.
 
 ## 기여
 
