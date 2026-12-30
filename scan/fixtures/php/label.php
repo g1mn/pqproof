@@ -13,3 +13,6 @@ $k = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_ML_DSA_65, 'config'
 $o = $pq ? ['curve_name' => null] : ['curve_name' => $c];
 $t = 'JWKFactory::createRSAKey()';
 $j = JWKFactory::createOctKey(256);
+$p = KeyFactory::loadSignatureKeyPair($path);
+$p = KeyFactory::importEncryptionPublicKey($hex);
+$p = KeyFactory::generateEncryptionKey();

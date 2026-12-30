@@ -570,6 +570,17 @@ class AllowRules(unittest.TestCase):
             with self.subTest(word=word):
                 self.assertTrue(any(word in t.lower() for t in self.PHP_WRITES), f"no row for {word!r}")
 
+    def test_a_php_call_that_signs_is_never_allowed(self):
+        self.assertTrue(rules.writes("a.php", '$m = "legacy order #$id"; openssl_sign($m, $s, $k, OPENSSL_ALGO_SHA256);'))
+        self.assertFalse(rules.writes("a.php", "$m = 'legacy'; // it's not openssl_sign($m, $s, $k)"))
+        rows = ["$x = Kem::encapsulate('ML-KEM-768', $pk);", "$c = Crypto::signAndEncrypt($m, $sk, $pk);", "$s = sodium_crypto_box($m, $n, $kp);"]
+        root = os.path.join(self.tmp, "php")
+        write_tree(root, {"a.php": "\n".join(rows)})
+        self.assertFalse(rules.hybrid_ok(rules.Lines(root), "a.php", 2, rows[1], "X25519·Ed25519(PHP Halite)"))
+        self.assertTrue(rules.hybrid_ok(rules.Lines(root), "a.php", 3, rows[2], "X25519(libsodium crypto_box·kx)"))
+        self.assertEqual(rules.allow_reason("a.php", rows[1] + rows[0], "X25519·Ed25519(PHP Halite)"), None)
+        self.assertTrue(rules.allow_reason("a.php", rows[2] + rows[0], "X25519(libsodium crypto_box·kx)"))
+
     def test_same_line_reasons(self):
         legacy_file, legacy_line = rules.LEGACY_REASONS
         rows = [

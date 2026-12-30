@@ -424,6 +424,7 @@ class Lines:
 TAIL_COMMENT = re.compile(r"/\*.*?(?:\*/|$)|(?:^|(?<=[\s;]))(?://|#|<!--).*$")
 # "#[" starts an attribute in PHP, not a comment.
 PHP_TAIL_COMMENT = re.compile(TAIL_COMMENT.pattern.replace("|#|", r"|#(?!\[)|"))
+PHP_STRING = re.compile(r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*["]""")
 
 
 def code_part(text):
@@ -504,7 +505,13 @@ def name_rule(path, text):
 def writes(path, text):
     php = path.lower().endswith(".php")
     code = (PHP_TAIL_COMMENT if php else TAIL_COMMENT).sub(" ", text)
-    return bool(ALLOW_WRITEOPS.search(code) or php and PHP_WRITEOPS.search(code))
+    # a string such as "order #1" holds no comment, so the call after it counts
+    return bool(ALLOW_WRITEOPS.search(code) or php and (PHP_WRITEOPS.search(code) or PHP_WRITEOPS.search(PHP_TAIL_COMMENT.sub(" ", PHP_STRING.sub("''", text)))))
+
+
+def no_hybrid(path, alg, code):
+    """A line that signs, or one with RSA, is no classical half of a hybrid. A PHP call can sign under a name that does not say so: its row does."""
+    return bool(HYB_NOT.search(f"{alg} {code}" if path.lower().endswith(".php") else code))
 
 
 def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
@@ -522,7 +529,7 @@ def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
         return None
     # ML-KEM must be in the code part: 'ECDH ... // ML-KEM-768 later' is not hybrid.
     code = code_part(text)
-    if use not in SIG_USES and not HYB_NOT.search(code) and not SECP256K1.search(f"{alg} {code}") \
+    if use not in SIG_USES and not no_hybrid(path, alg, code) and not SECP256K1.search(f"{alg} {code}") \
             and not (path.endswith(".rs") and RS_IMPORT_LINE.match(code)) and HYBRID_LINE.search(code) and HYBRID_PART.search(f"{alg} {code}"):
         return "같은 줄 ML-KEM(하이브리드)"
     return None
@@ -547,7 +554,7 @@ def hybrid_ok(lines, path, line, text, alg=""):
     if not line or text is None:
         return False
     code = code_part(text)
-    if COMMENT_LINE.match(text) or HYB_NOT.search(code) or SECP256K1.search(f"{alg} {code}") or imported_names(path, text, lines, line) \
+    if COMMENT_LINE.match(text) or no_hybrid(path, alg, code) or SECP256K1.search(f"{alg} {code}") or imported_names(path, text, lines, line) \
             or (path.endswith(".rs") and RS_IMPORT_LINE.match(code)):
         return False  # imports go to import_cover: a nearby MLKEM import must not make them hybrid
     kex, curve = HYB_KEX.search(f"{alg} {code}"), HYB_CURVE.search(f"{alg} {code}")
