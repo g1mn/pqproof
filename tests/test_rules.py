@@ -586,7 +586,8 @@ class AllowRules(unittest.TestCase):
         self.assertTrue(rules.hybrid_ok(rules.Lines(root), "a.php", 2, "$s = X25519::exchange($sk, $p); // replaces the old RSA key", "X25519,RSA"))
         self.assertTrue(rules.hybrid_ok(rules.Lines(root), "a.php", 2, "$ecdhSecret = Agreement::run($a, $b); // replaces RSA", "RSA"))
         for call, alg in (("use ParagonIE\\Halite\\Asymmetric\\Crypto;", "X25519·Ed25519(PHP Halite)"), ("openssl_public_encrypt($ecdhSecret, $c, $pk);", "RSA(PHP openssl)"),
-                          ("$k = openssl_pkey_new($ecdhConfig);", "RSA"), ("$k = JWKFactory::createOKPKey($curve);", "Ed25519·X25519(PHP JOSE)")):
+                          ("$k = openssl_pkey_new($ecdhConfig);", "RSA"), ("$k = JWKFactory::createOKPKey($curve);", "Ed25519·X25519(PHP JOSE)"),
+                          ("openssl_sign($t = openssl_pkey_derive($pub, $eph), $sig, $id);", "DH·ECDH(PHP openssl_pkey_derive)"), ("$ok = openssl_verify($m, $s, $x25519);", "X25519")):
             write_tree(root, {"a.php": rows[0] + "\n" + call})
             self.assertFalse(rules.hybrid_ok(rules.Lines(root), "a.php", 2, call, alg), call)
         start = time.process_time()

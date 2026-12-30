@@ -11,3 +11,7 @@ use ParagonIE\Halite\Asymmetric\
 use ParagonIE\Halite\Asymmetric\
 { SignaturePublicKey };
 use ParagonIE\Halite\Asymmetric;
+use ParagonIE\Halite\Asymmetric\ // {
+{ DecapsKey };
+use ParagonIE\Halite\Asymmetric\ /* keys */
+{ SignaturePublicKey };

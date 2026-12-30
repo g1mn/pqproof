@@ -426,7 +426,7 @@ TAIL_COMMENT = re.compile(r"/\*.*?(?:\*/|$)|(?:^|(?<=[\s;]))(?://|#|<!--).*$")
 PHP_TAIL_COMMENT = re.compile(TAIL_COMMENT.pattern.replace("|#|", r"|#(?!\[)|"))
 # a string that does not end on the line is taken to the end of it: a search from each quote in it would take quadratic time
 PHP_STRING = re.compile(r"""'(?:[^'\\]|\\.)*\\?(?:'|$)|"(?:[^"\\]|\\.)*\\?(?:"|$)""", re.S)
-PHP_SIGNS = re.compile(r"(?i)signandencrypt|crypto_sign")
+PHP_SIGNS = re.compile(r"(?i)signandencrypt|crypto_sign|openssl_(?:sign|verify|seal|csr|spki|pkcs7|cms|public_|private_)|jwt::")
 PHP_KEYS = re.compile(r"(?i)openssl_(?:pkey_new|keytype)")
 
 
