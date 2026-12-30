@@ -369,7 +369,10 @@ phpmask() {
 phpcode() { isln "$2" || return 0; phpmask "$1"; local f=$PHPM e=$(( 10#$2 + ${4:-0} )); [ -n "$3" ] && f=$PHPK; sed -n "$2,${e}p;${e}q" "$f" 2>/dev/null; }
 # phpimports FILE LINE: the names that the use statements starting on LINE import, as alias<TAB>full name
 phpimports() {
-  phpcode "$1" "$2" "" 60 | awk 'NR == 1 { print; s = tolower($0); sub(/.*;/, "", s); if (s !~ /(^|[^a-z0-9_$>:\\])use([ \t\r]|$)/) exit; next } p = index($0, ";") { print substr($0, 1, p); exit } { print }' | php_use
+  isln "$2" || return 0
+  local b=$(( 10#$2 > 5 ? 5 : 10#$2 - 1 ))  # `use` may stand alone on a line above the name
+  phpcode "$1" "$(( 10#$2 - b ))" "" "$(( 60 + b ))" | B=$b awk 'NR <= ENVIRON["B"] { w = w " " $0; next }
+    NR == ENVIRON["B"] + 1 { s = $0; if (tolower(w) ~ /(^|[^a-z0-9_$>:\\])use[ \t\r]*$/) s = "use " s; print s; s = tolower(s); sub(/.*;/, "", s); if (s !~ /(^|[^a-z0-9_$>:\\])use([ \t\r]|$)/) exit; next } p = index($0, ";") { print substr($0, 1, p); exit } { print }' | php_use
 }
 phpargs() {
   { phpcode "$1" "$2" "" 60; phpcode "$1" "$2" keep 60; } | CALLS="(^|[^a-z0-9_])($3)[[:space:]]*\\(" awk "$PHPADD"'
@@ -437,10 +440,10 @@ h_phpkey() {
     function names(s, re,  w) { while (match(s, re)) { w = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH); sub(/^OPENSSL_KEYTYPE_/, "", w); gsub(/["\047 =>]/, "", w); gsub(/_/, "-", w); print (w == "DEFAULT") ? "RSA" : w } }
     !$2 { c[$1] = "-"; next }
     { v = $0; sub(/^[^\t]*\t[^\t]*\t/, "", v)
-      if (v ~ /OPENSSL_KEYTYPE_[A-Z0-9]/) { names(v, "OPENSSL_KEYTYPE_[A-Z0-9_]+"); c[$1] = (tolower(v) ~ /^(options: *)?(\[|array *\()/) ? "" : "?" }
+      if (v ~ /OPENSSL_KEYTYPE_[A-Z0-9]/) { names(v, "OPENSSL_KEYTYPE_[A-Z0-9_]+"); c[$1] = (tolower(v) ~ /^(options *: *)?(\[|array *\()/) ? "" : "?" }
       else if (toupper(v) ~ /["\047](EC|DH|DSA|X25519|ED25519|X448|ED448)["\047] *=>/) { names(toupper(v), "[\"\047](EC|DH|DSA|X25519|ED25519|X448|ED448)[\"\047] *=>"); c[$1] = "" }
       else if (v ~ /private_key_type|\.\.\.|[])] *\+/) c[$1] = "?"
-      else if (tolower(v) !~ /^(options: *)?(\[|array *\(|null$)/) c[$1] = "$" }
+      else if (tolower(v) !~ /^(options *: *)?(\[|array *\(|null$)/) c[$1] = "$" }
     END { for (i in c) if (c[i] != "") print c[i] }' | sort -u)
   case "$a" in *'$'*) if phptyped "$1" "$o"; then a="$a
 ?"; else a="$a
@@ -459,10 +462,11 @@ h_phpsign() {
 }
 # alias<TAB>full name for each name that the use statements on standard input import
 php_use() {
-  tr -s '\t\r\n ' '    ' | awk 'BEGIN { RS = ";" }
+  # a closing brace ends a statement too: a trait block has no semicolon after it
+  tr -s '\t\r\n }' '    ;' | awk 'BEGIN { RS = ";" }
     match(tolower($0), /(^|[^a-z0-9_$>:\\])use +[a-z_\\]/) {
       u = substr($0, RSTART + RLENGTH - 1); pre = ""
-      if (b = index(u, "{")) { pre = substr(u, 1, b - 1); u = substr(u, b + 1); sub(/}.*/, "", u) }
+      if (b = index(u, "{")) { pre = substr(u, 1, b - 1); u = substr(u, b + 1) }
       gsub(/^ +| +$/, "", pre); m = split(u, x, ",")
       for (i = 1; i <= m; i++) {
         y = x[i]; gsub(/^ +| +$/, "", y); z = ""
@@ -493,7 +497,7 @@ h_phpseclib() {
     [ -n "$skip" ] && return
   fi
   l=$(lc "$(phpcode "$1" "$2")")
-  case "$l" in *use*phpseclib*)
+  case "$l" in *phpseclib*)
     x=$(phpimports "$1" "$2" | cut -f 2 | tr 'A-Z' 'a-z' | grep '^phpseclib')
     l=$(printf '%s\n' "$l" | sed -E 's/(^|[^a-z0-9_$>:\\])use[[:space:]]+[a-z_\\][^;]*/\1/g'; printf '%s\n' "$x");; esac
   k=$({ printf '%s\n' "$PHPU"; printf '\034\n%s\n' "$l"; } | PHPLIB=$PHPLIB awk -F '\t' '
@@ -514,7 +518,7 @@ h_phpjwt() {
   x=$(printf '%s\n' "$a" | grep -o -E "${Q}HS(256|384|512)${Q}" | head -1 | tr -d "'\"")
   if [ -n "$x" ]; then alg="JWT $x"; else alg="JWT(알고리즘 미지정)"; h_phpanykey; n="PHP JWT 라이브러리에 넘기는 알고리즘 값을 확인"; fi
 }
-JOSENAMES='(RS|PS|ES)(256|384|512)|ES256K|EdDSA|Ed25519|Ed448|ECDHESA?[0-9]*(KW)?|ECDHSSA?[0-9]*(KW)?|RSAOAEP(256|384|512)?|RSA15'
+JOSENAMES='(RS|PS|ES)(256|384|512)|ES256K|EdDSA|Ed25519|Ed448|ECDHESA?[0-9]*(KW)?|ECDHSSA?[0-9]*(KW)?|RSAOAEP(256|384|512)?|RSA1_?5'
 h_phpjose() {
   local k; k=$({ phpimports "$1" "$2" | cut -f 2 | grep 'Algorithm\\'; phpcode "$1" "$2" | grep -o -E "Algorithm\\\\+([A-Za-z]+\\\\+)?($JOSENAMES)([^A-Za-z0-9_]|\$)"; } |
     tr -c 'A-Za-z0-9_' '\n' | grep -x -E "$JOSENAMES" | sort -u | paste -s -d ' ' -)
@@ -1371,6 +1375,7 @@ selftest() {
   none $H/short.php:2; ck $H/short.php:3 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/short.php:4 RSA "쇼어로 깨짐" P1; ck $H/short.php:5 "RSA(PHP openssl)" "쇼어로 깨짐" P1; none $H/short.php:6; ck $H/short.php:7 "키 종류는 옵션" "미확인" 확인; ck $H/short.php:8 "DH(phpseclib)" "쇼어로 깨짐" P1
   none $H/method.php:2; ck $H/method.php:3 "crypto_box" "쇼어로 깨짐" P1; ck $H/method.php:4 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/method.php:6 RSA "쇼어로 깨짐" P1; none $H/method.php:7; ck $H/method.php:8 "JWT(알고리즘 미지정)" "미확인" 확인; none $H/method.php:9
   ck $H/close.php:1 "DH(phpseclib)" "쇼어로 깨짐" P1; none $H/close.php:2; ck $H/close.php:3 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/close.php:4 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/close.php:6 "EC(phpseclib)" "쇼어로 깨짐" P1; none $H/close.php:7
+  none $H/trait.php:2; ck $H/trait.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:6 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/trait.php:11 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:14 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:15 "RSA1_5(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/trait.php:16 DH "쇼어로 깨짐" P1
   ck $H/open.php:3 RSA "쇼어로 깨짐" P1; ck $H/ns.php:4 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/ns.php:5 "DH(phpseclib)" "쇼어로 깨짐" P1; none $H/ns.php:6; ck $H/order.php:14 "RSA(phpseclib)" "쇼어로 깨짐" P1; none $H/order.php:15; ck $H/order.php:10 "X448(phpseclib)" "쇼어로 깨짐" P1
   none $H/wrap.php:2; ck $H/wrap.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/wrap.php:11; nck $H/wrap.php:12 "쇼어로"
   ck $H/mixed.php:2 ecdh "쇼어로 깨짐" P1; ck $H/mixed.php:3 ECDH "쇼어로 깨짐" P1; ck $H/mixed.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:5 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:6 PublicKeyLoader "미확인" 확인
