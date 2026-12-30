@@ -272,7 +272,7 @@ verdict() {
 refine() {
   local a=$3 la w n c; la=$(lc "$a")
   w=$(win "$1" "$2")
-  case "$la" in *rsa*|*dsa*|dh|*diffie*|aes|*aes) case "$a" in *[0-9][0-9][0-9]*) ;; *)
+  case "${la//ml-dsa/}" in *rsa*|*dsa*|dh|*diffie*|aes|*aes) case "$a" in *[0-9][0-9][0-9]*) ;; *)
     n=$(printf '%s\n' "$w" | grep -o -i -E '(key_?size|modulusLength|initialize|\.init|GenerateKey\(rand\.Reader,|\.generate\(|bits|-b)[^0-9a-z]{0,6}[0-9]{3,5}' | head -1 | grep -o -E '[0-9]{3,5}$')
     [ -n "$n" ] && a="$a-$n";; esac;; esac
   case "$la" in ec|ec[!a-z]*|ecc*|*ecdsa*|*ecdh*) case "$la" in *secp*|*prime*|*p-[235]*|*p256*|*p384*|*p521*|*25519*|*448*|*brainpool*) ;; *)
@@ -347,7 +347,7 @@ phpmask() {
           else if (c == "/" && x == "*") { st = "block"; from = NR; gone(); gone(); i++ }
           else if ((c == "/" && x == "/") || (c == "#" && x != "[")) { st = "line"; gone() }
           else if (c == "\"" || c == "\047" || c == "`") { st = "string"; q = c; deep = 0; iq = ""; from = NR; code(c) }
-          else if (c == "<" && x == "<" && y == "<" && (r = substr($0, i + 3)) ~ /^[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?[ \t\r]*$/) { doc = r; gsub(/[^A-Za-z0-9_]/, "", doc); st = "doc"; from = NR; for (; i <= n; i++) text(C[i]) }
+          else if (c == "<" && x == "<" && y == "<" && n - i < 250 && (r = substr($0, i + 3)) ~ /^[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?[ \t\r]*$/) { doc = r; gsub(/[^A-Za-z0-9_]/, "", doc); st = "doc"; from = NR; for (; i <= n; i++) text(C[i]) }
           else if (c == "_" && C[i - 1] !~ /[A-Za-z0-9_$>:]/ && tolower(substr($0, i, 16)) ~ /^__halt_compiler[^a-z0-9_]?$/) { st = "halt"; gone() }
           else code(c)
         } else if (st == "halt") gone()
@@ -372,7 +372,7 @@ phpimports() {
   isln "$2" || return 0
   local b=$(( 10#$2 > 5 ? 5 : 10#$2 - 1 ))  # `use` may stand alone on a line above the name
   phpcode "$1" "$(( 10#$2 - b ))" "" "$(( 60 + b ))" | B=$b awk 'NR <= ENVIRON["B"] { w = w " " $0; next }
-    NR == ENVIRON["B"] + 1 { s = $0; if (tolower(w) ~ /(^|[^a-z0-9_$>:\\])use[ \t\r]*$/) s = "use " s; print s; s = tolower(s); sub(/.*;/, "", s); if (s !~ /(^|[^a-z0-9_$>:\\])use([ \t\r]|$)/) exit; next } p = index($0, ";") { print substr($0, 1, p); exit } { print }' | php_use
+    NR == ENVIRON["B"] + 1 { s = $0; if (tolower(w) ~ /(^|[^a-z0-9_$>:\\])use[ \t\r]*$/) s = "use " s; print s; s = tolower(s); if (index(s, ";")) sub(/.*;/, "", s); if (s !~ /(^|[^a-z0-9_$>:\\])use([ \t\r]|$)/) exit; next } p = index($0, ";") { print substr($0, 1, p); exit } { print }' | php_use
 }
 phpargs() {
   { phpcode "$1" "$2" "" 60; phpcode "$1" "$2" keep 60; } | CALLS="(^|[^a-z0-9_])($3)[[:space:]]*\\(" awk "$PHPADD"'
@@ -424,19 +424,23 @@ h_phphalite() {
 h_phpname() { phpcode "$1" "$2" keep | grep -q -E "$FN" || skip=1; }
 h_phpcall() { [ -n "$(phpargs "$1" "$2" "$FN")" ] || skip=1; }
 # Other code has a curve_name too (a chart): a name that is no known curve does not count, and a variable counts only where the file makes keys.
+# a curve_name set from a variable, in the file that phpmask read last
+h_phpanycurve() {
+  if grep -q -i 'KEYTYPE_EC' "$PHPM" 2>/dev/null; then alg=EC; return; fi
+  grep -q -i 'openssl_pkey' "$PHPM" 2>/dev/null || { skip=1; return; }
+  alg="PHP curve_name(키 종류는 옵션)"; h_phpanykey
+}
 h_phpcurve() {
   local c v k; c=$(phpcode "$1" "$2" keep); case "$(lc "$c")" in *curve_name*) ;; *) skip=1; return;; esac
-  phpmask "$1"; sed -n "$2{p;q;}" "$PHPM" | grep -q -E "${Q} {10}${Q}" || { skip=1; return; }  # in a heredoc the name and its quotes are text
+  phpmask "$1"; sed -n "$2{p;q;}" "$PHPM" | grep -q -i -E "${Q}( {10}|curve_name)${Q}" || { skip=1; return; }  # in a heredoc the name and its quotes are text
   v=$(printf '%s\n' "$c" | grep -o -i -E "curve_name${Q}[]=>[:space:]]*([?][?]=[[:space:]]*)?${Q}[^'\"]*" | sed -E "s/.*['\"]//")
   if [ -z "$v" ]; then  # a read, isset(), null, an empty text, a list and [ 'curve_name' => $c ] = $x set no curve
-    printf '%s\n' "$c" | grep -q -i -E "curve_name${Q}[[:space:]]*]?[[:space:]]*([?][?])?=>?[[:space:]]*(\$|[\$A-Za-z_\\\\(])" || { skip=1; return; }
-    printf '%s\n' "$c" | grep -q -i -E "curve_name${Q}[[:space:]]*(]?[[:space:]]*=>?[[:space:]]*(null|array)([^a-z0-9_]|\$)|=>[^]]*][[:space:]]*=[^=>])" && { skip=1; return; }
-    if grep -q -i 'KEYTYPE_EC' "$PHPM" 2>/dev/null; then alg=EC; return; fi
-    grep -q -i 'openssl_pkey' "$PHPM" 2>/dev/null || { skip=1; return; }
-    alg="PHP curve_name(키 종류는 옵션)"; h_phpanykey; return
+    printf '%s\n' "$c" | grep -q -i -E "curve_name${Q}[[:space:]]*]?[[:space:]]*([?][?])?=>?[[:space:]]*(\$|[\$A-Za-z_\\\\(!])" || { skip=1; return; }
+    printf '%s\n' "$c" | grep -q -i -E "curve_name${Q}[[:space:]]*(]?[[:space:]]*=>?[[:space:]]*(null|false|array)([^a-z0-9_]|\$)|=>[^]]*][[:space:]]*=[^=>])|(^|[^a-z0-9_])(as[[:space:]]*\[|list[[:space:]]*\()[^])]*curve_name" && { skip=1; return; }
+    h_phpanycurve; return
   fi
   k=$(printf '%s\n' "$v" | grep -i -E '^(secp[0-9]|sect[0-9]|prime[0-9]|brainpool|wap-|c2(pnb|tnb)|sm2|oakley|x25519$|x448$|ed25519$|ed448$|p-?(192|224|256|384|521)$)' | grep -x -E '[A-Za-z0-9-]+' | sort -u)
-  [ -z "$k" ] && { skip=1; return; }
+  [ -z "$k" ] && { case "$v" in *'$'[A-Za-z_]*|*'${'*) h_phpanycurve;; *) skip=1;; esac; return; }  # "$curve" is a variable
   alg="EC $(printf '%s\n' "$k" | paste -s -d '/' -)"
   printf '%s\n' "$k" | grep -q -v -i '^ed' || use=서명
   printf '%s\n' "$k" | grep -q -v -i '^x' || use=키교환
@@ -1391,6 +1395,7 @@ selftest() {
   none $H/trait.php:2; ck $H/trait.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:6 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/trait.php:11 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:14 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:15 "RSA1_5(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/trait.php:16 DH "쇼어로 깨짐" P1
   ck $H/halite.php:2 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/halite.php:3 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; nck $H/halite.php:3 키교환; ck $H/halite.php:4 "X25519(PHP Halite)" "쇼어로 깨짐" P1; ck $H/halite.php:5 "X25519·Ed25519" "쇼어로 깨짐" P1; ck $H/halite.php:6 "X25519·Ed25519" "쇼어로 깨짐" P1; ck $H/halite.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/halite.php:10; none $H/halite.php:11; nck $H/halite.php:13 "쇼어로"; none $H/halite.php:14; ck $H/halite.php:15 "curve_name" "미확인" 확인; ck $H/halite.php:16 "키 종류는 옵션" "미확인" 확인; none $H/halite.php:17; none $H/halite.php:18; ck $H/halite.php:19 "curve_name" "미확인" 확인; ck $H/halite.php:20 "키 종류는 옵션" "미확인" 확인; ck $H/halite.php:21 "키 종류는 옵션" "미확인" 확인
   nck $H/curve.php:3 "쇼어로"; none $H/curve.php:4; none $H/curve.php:5; ck $H/curve.php:6 "curve_name" "미확인" 확인; none $H/curve.php:8; ck $H/curve.php:10 "키 종류는 옵션" "미확인" 확인; ck $H/curve.php:11 "ML-DSA" "안전(PQC)" 참고; ck $H/curve.php:12 "openssl_sign" "미확인" 확인; none $H/curve.php:13; ck $H/curve.php:14 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/curve.php:15 "PHP Halite" "쇼어로 깨짐" P1; ck $H/curve2.php:3 EC "쇼어로 깨짐" P1
+  ck $H/curve.php:17 "ML-DSA-65" "안전(PQC)" 참고; nck $H/curve.php:17 "65-4096"; ck $H/curve.php:18 "curve_name" "미확인" 확인; ck $H/curve.php:19 "curve_name" "미확인" 확인; none $H/curve.php:20; none $H/curve.php:21; none $H/curve.php:22; ck $H/curve3.php:2 EC "쇼어로 깨짐" P1; ck $H/curve3.php:4 "EC sect571k1" "쇼어로 깨짐" P1
   ck $H/open.php:3 RSA "쇼어로 깨짐" P1; ck $H/ns.php:4 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/ns.php:5 "DH(phpseclib)" "쇼어로 깨짐" P1; none $H/ns.php:6; ck $H/order.php:14 "RSA(phpseclib)" "쇼어로 깨짐" P1; none $H/order.php:15; ck $H/order.php:10 "X448(phpseclib)" "쇼어로 깨짐" P1
   none $H/wrap.php:2; ck $H/wrap.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/wrap.php:11; nck $H/wrap.php:12 "쇼어로"
   ck $H/mixed.php:2 ecdh "쇼어로 깨짐" P1; ck $H/mixed.php:3 ECDH "쇼어로 깨짐" P1; ck $H/mixed.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:5 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:6 PublicKeyLoader "미확인" 확인
