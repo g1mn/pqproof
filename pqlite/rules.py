@@ -427,6 +427,7 @@ PHP_TAIL_COMMENT = re.compile(TAIL_COMMENT.pattern.replace("|#|", r"|#(?!\[)|"))
 # a string that does not end on the line is taken to the end of it: a search from each quote in it would take quadratic time
 PHP_STRING = re.compile(r"""'(?:[^'\\]|\\.)*\\?(?:'|$)|"(?:[^"\\]|\\.)*\\?(?:"|$)""", re.S)
 PHP_SIGNS = re.compile(r"(?i)signandencrypt|crypto_sign")
+PHP_KEYS = re.compile(r"(?i)openssl_(?:pkey_new|keytype)")
 
 
 def code_part(text):
@@ -512,9 +513,9 @@ def writes(path, text):
 
 
 def no_hybrid(path, alg, code):
-    """A line that signs, or one with RSA, is no classical half of a hybrid. The row of a PHP call says what the call does; a list of names
-    (with a comma) can hold a name of the comment."""
-    return bool(HYB_NOT.search(code) or path.lower().endswith(".php") and (PHP_SIGNS.search(code) or ("(" in alg or "," not in alg) and HYB_NOT.search(alg)))
+    """A line that signs, or one with RSA, is no classical half of a hybrid. The row of a PHP call says what the call does; the names of
+    any other row can come from the comment."""
+    return bool(HYB_NOT.search(code) or path.lower().endswith(".php") and (PHP_SIGNS.search(code) or ("(" in alg or "," not in alg and PHP_KEYS.search(code)) and HYB_NOT.search(alg)))
 
 
 def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):

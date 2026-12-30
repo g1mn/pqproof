@@ -419,20 +419,14 @@ phpnames() {
 # the name of the rule stands in code: not in a comment, and for h_phpcode not in a string either
 h_phpcode() { phpcode "$1" "$2" | grep -q -i -E "$FN" || skip=1; }
 h_phpconst() { phpcode "$1" "$2" | grep -q -E "$FN" || skip=1; }  # PHP constants keep their case
-# Halite 6 signs with ML-DSA-44 and encrypts with X-Wing (ML-KEM-768 and X25519) under the names of Halite 5: only its KEM key names tell them apart
-halite6() {
-  tr '\n' ' ' < "$PHPM" | grep -q -i -E 'Halite\\[^;$]*((En|De)capsKey|EncapsulationKeyPair)([^a-z0-9_]|$)|(^|[^a-z0-9_$])KeyFactory::[a-z]+(EncapsulationKeyPair|(En|De)capsKey)[[:space:]]*\(' &&
-    ! grep -q -i -E '(^|[^a-z0-9_$])(Encryption(KeyPair|PublicKey|SecretKey)|KeyFactory::[a-z]+Encryption(KeyPair|PublicKey|SecretKey))([^a-z0-9_]|$)' "$PHPM"
-}
-h_phphalkey() { h_phpcall "$1" "$2"; [ "$use" = 서명 ] && halite6 && alg="ML-DSA-44(PHP Halite)"; grep -q -i -E '(^|[^a-z0-9_])Halite([^a-z0-9_]|$)' "$PHPM" 2>/dev/null || skip=1; }  # other code has a KeyFactory too
+h_phphalkey() { h_phpcall "$1" "$2"; grep -q -i -E '(^|[^a-z0-9_])Halite([^a-z0-9_]|$)' "$PHPM" 2>/dev/null || skip=1; }  # other code has a KeyFactory too
 h_phphalite() {
   local a; a=$(phpcode "$1" "$2" | grep -o -i -E 'Halite\\+Asymmetric(\\+[[:space:]]*[A-Za-z{]*([[:space:]]*::[[:space:]]*[A-Za-z]+)?)?([^A-Za-z0-9_]|$)' | sed -E 's/[^A-Za-z{]$//' | tr -d ' '); [ -z "$a" ] && { skip=1; return; }
+  # the KEM keys of Halite 6 alone are no classical key
+  if ! printf '%s\n' "$a" | grep -q -v -x -i -E 'Halite\\+Asymmetric\\+[{]?(En|De)capsKey(::[a-z]+)?' && ! phpcode "$1" "$2" | grep -q -i -E '(^|[^a-z0-9_$>])(Signature|Crypto|Encryption)|Asymmetric.[{][^}]*$'; then skip=1; return; fi
   alg="X25519·Ed25519(PHP Halite)"
   if ! printf '%s\n' "$a" | grep -q -v -x -i -E 'Halite\\+Asymmetric\\+(Signature[a-z]*(::[a-z]+)?|Crypto::(sign|verify))'; then alg="Ed25519(PHP Halite)"; use=서명
-  elif ! printf '%s\n' "$a" | grep -q -v -x -i -E 'Halite\\+Asymmetric\\+(Encryption[a-z]*(::[a-z]+)?|Crypto::(encrypt|decrypt|seal|unseal)|(En|De)capsKey(::[a-z]+)?)'; then alg="X25519(PHP Halite)"; use=키교환; fi
-  halite6 || return 0
-  a=$(phpcode "$1" "$2"); case "$a" in *'}'*) ;; *'{'*) a=$(phpimports "$1" "$2");; esac  # the names of a group stand on the next lines
-  if [ "$use" = 키교환 ] || ! printf '%s\n' "$a" | grep -q -i -E 'Signature|Crypto([^a-z]|$)'; then skip=1; else alg="ML-DSA-44(PHP Halite)"; use=서명; fi
+  elif ! printf '%s\n' "$a" | grep -q -v -x -i -E 'Halite\\+Asymmetric\\+(Encryption[a-z]*(::[a-z]+)?|Crypto::(encrypt|decrypt|seal|unseal))'; then alg="X25519(PHP Halite)"; use=키교환; fi
 }
 h_phpname() { phpcode "$1" "$2" keep | grep -q -E "$FN" || skip=1; }
 h_phpcall() { [ -n "$(phpargs "$1" "$2" "$FN")" ] || skip=1; }
@@ -1418,9 +1412,7 @@ selftest() {
   none $H/method.php:2; ck $H/method.php:3 "crypto_box" "쇼어로 깨짐" P1; ck $H/method.php:4 "RSA/ECDSA 서명" "쇼어로 깨짐" P2; ck $H/method.php:6 RSA "쇼어로 깨짐" P1; none $H/method.php:7; ck $H/method.php:8 "JWT(알고리즘 미지정)" "미확인" 확인; none $H/method.php:9
   ck $H/close.php:1 "DH(phpseclib)" "쇼어로 깨짐" P1; none $H/close.php:2; ck $H/close.php:3 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/close.php:4 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/close.php:6 "EC(phpseclib)" "쇼어로 깨짐" P1; none $H/close.php:7
   none $H/trait.php:2; ck $H/trait.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:6 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/trait.php:11 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:14 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:15 "RSA1_5(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/trait.php:16 DH "쇼어로 깨짐" P1
-  ck $H/halite5.php:2 "X25519·Ed25519(PHP Halite)" "쇼어로 깨짐" P1; ck $H/halite5.php:3 "X25519(PHP Halite)" "쇼어로 깨짐" P1; ck $H/halite5.php:5 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2
-  none $H/halite6g.php:2; none $H/halite6g.php:3; none $H/halite6g.php:7; ck $H/halite6g.php:8 "ML-DSA-44(PHP Halite)" "보안레벨 3 미만" P2
-  none $H/halite6.php:2; ck $H/halite6.php:3 "ML-DSA-44(PHP Halite)" "보안레벨 3 미만" P2; nck $H/halite6.php:3 "쇼어로"; none $H/halite6.php:5; ck $H/halite6.php:6 "ML-DSA-44(PHP Halite)" "보안레벨 3 미만" P2; none $H/halite6.php:7; ck $H/halite6.php:8 "ML-DSA-44(PHP Halite)" "보안레벨 3 미만" P2
+  none $H/halite6.php:2; none $H/halite6.php:3; ck $H/halite6.php:4 "X25519·Ed25519(PHP Halite)" "쇼어로 깨짐" P1; none $H/halite6.php:5; ck $H/halite6.php:6 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/halite6.php:7 "X25519(PHP Halite)" "쇼어로 깨짐" P1; ck $H/halite6.php:8 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; none $H/halite6.php:10
   ck $H/halite.php:2 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/halite.php:3 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; nck $H/halite.php:3 키교환; ck $H/halite.php:4 "X25519(PHP Halite)" "쇼어로 깨짐" P1; ck $H/halite.php:5 "X25519·Ed25519" "쇼어로 깨짐" P1; ck $H/halite.php:6 "X25519·Ed25519" "쇼어로 깨짐" P1; ck $H/halite.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/halite.php:10; none $H/halite.php:11; nck $H/halite.php:13 "쇼어로"; none $H/halite.php:14; ck $H/halite.php:15 "curve_name" "미확인" 확인; ck $H/halite.php:16 "키 종류는 옵션" "미확인" 확인; none $H/halite.php:17; none $H/halite.php:18; ck $H/halite.php:19 "curve_name" "미확인" 확인; ck $H/halite.php:20 "키 종류는 옵션" "미확인" 확인; ck $H/halite.php:21 "키 종류는 옵션" "미확인" 확인
   nck $H/curve.php:3 "쇼어로"; none $H/curve.php:4; none $H/curve.php:5; ck $H/curve.php:6 "curve_name" "미확인" 확인; none $H/curve.php:8; ck $H/curve.php:10 "키 종류는 옵션" "미확인" 확인; ck $H/curve.php:11 "ML-DSA" "안전(PQC)" 참고; ck $H/curve.php:12 "openssl_sign" "미확인" 확인; none $H/curve.php:13; ck $H/curve.php:14 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/curve.php:15 "PHP Halite" "쇼어로 깨짐" P1; ck $H/curve2.php:3 EC "쇼어로 깨짐" P1
   none $H/curve4.php:3; ck $H/curve4.php:4 "curve_name" "미확인" 확인; ck $H/curve4.php:5 "curve_name" "미확인" 확인; ck $H/curve4.php:6 "curve_name" "미확인" 확인; none $H/curve4.php:8; none $H/curve4.php:13; none $H/curve4.php:14; none $H/curve4.php:15; none $H/label.php:3; ck $H/label.php:6 RSA "쇼어로 깨짐" P1; ck $H/label.php:7 "RSA(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/label.php:8 "EC(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/label.php:9 "X25519" "쇼어로 깨짐" P1; ck $H/label.php:10 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/label.php:11 "X25519(PHP Halite)" "쇼어로 깨짐" P1; ck $H/label.php:12 "ML-DSA-65" "안전(PQC)" 참고; ck $H/label.php:13 "curve_name" "미확인" 확인; none $H/label.php:14; none $H/label.php:15; ck $H/label.php:16 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/label.php:17 "X25519(PHP Halite)" "쇼어로 깨짐" P1; none $H/label.php:18; none $H/nokey.php:3; none $H/nokey.php:4; ck $H/nokey.php:6 "ML-DSA-65" "안전(PQC)" 참고; none $H/nokey.php:7; ck $H/nokey.php:5 "JWT(알고리즘 미지정)" "미확인" 확인; ck $H/weak.php:2 "ML-DSA-44" "보안레벨 3 미만"; ck $H/weak.php:5 "키 종류는 옵션" "미확인" 확인; ck $H/weak.php:6 "ML-DSA-65" "안전(PQC)" 참고; none $H/curve4.php:10; none $H/curve4.php:11; ck $H/curve4.php:12 "curve_name" "미확인" 확인; ck $H/names.js:1 "ml-dsa-65-4096" "안전(PQC)" 참고
