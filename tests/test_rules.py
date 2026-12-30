@@ -535,14 +535,17 @@ class AllowRules(unittest.TestCase):
                   "$legacy = sodium_crypto_box_detached($m, $n, $kp);", "\\Sodium\\crypto_box_seal($m, $legacyPk);", "Sodium\\Compat::crypto_box_seal($m, $pk);",
                   "ParagonIE_Sodium_Compat::crypto_sign_detached($m, $sk);", "sodium_crypto_sign_keypair();", "sodium_crypto_box_seed_keypair($legacySeed);",
                   "sodium_crypto_kx_keypair();", "sodium_crypto_kx_client_session_keys($legacyKp, $pk);", "sodium_crypto_kx_server_session_keys($legacyKp, $pk);", "$legacy = RSA::createKey(3072);", "$legacyKey = $rsa->createKey(2048);", "$legacyKeys = (new \\phpseclib\\Crypt\\RSA())->createKey(2048);", "$k = $legacyCrypt->createKey(2048);",
-                  "$legacyBox = \\ParagonIE\\Halite\\Asymmetric\\Crypto::signAndEncrypt($m, $sk, $pk);", "$legacySig = \\ParagonIE\\Halite\\Asymmetric\\Crypto::sign($m, $sk);", "$c = Asymmetric::encrypt($legacy, $sk, $pk);",
+                  "$legacyBox = \\ParagonIE\\Halite\\Asymmetric\\Crypto::signAndEncrypt($m, $sk, $pk);",
+                  "$sig = JWT::sign($msg, $legacyKey, 'RS256');", "$legacyJwk = JWKFactory::createRSAKey(4096);", "$legacyJwk = JWKFactory::createECKey('P-256');", "$legacyJwk = JWKFactory::createOKPKey('X25519');",
+                  "$jws = $b->addSignature($legacyJwk, ['alg' => 'RS256']);", "$t = $builder->getToken(new Sha256(), $legacyKey);", "$t = $builder->getToken($this->signer, $legacyKey);",
+                  "$c = AsymmetricCrypto::encrypt($m, $legacySk, $pk);", "$pair = $legacyEc->genKeyPair();", "$k = $legacy['rsa']->createKey(2048);", "$legacySig = \\ParagonIE\\Halite\\Asymmetric\\Crypto::sign($m, $sk);", "$c = Asymmetric::encrypt($legacy, $sk, $pk);",
                   "$c = HaliteCrypto::seal($legacy, $pk);", "$legacyPair = KeyFactory::generateEncryptionKeyPair();", "$k = KeyFactory::deriveSignatureKeyPair($legacyPw, $salt);", "EC::createKey('Ed25519');",
                   "DSA::createKey();", "DH::createParameters($legacyBits);", "$t = JWT::encode($claims, $legacyKey, 'RS256');", "$rsa->sign($legacyMessage);", "$legacyRsa->encrypt($m);", "$legacy = PhpRsa::createKey(2048);", "$p = LegacyExchange::createParameters(2048);", "$legacyToken = MyJWT::encode($c, $k, 'RS256');",
                   "$legacyFn = #[Pure] fn($d) => openssl_sign($d, $s, $k);"]
     PHP_NOT_WRITES = ["openssl_verify($data, $sig, $legacyKey, OPENSSL_ALGO_SHA256);", "openssl_private_decrypt($in, $out, $legacyKey);",
                       "$m = sodium_crypto_sign_open($sm, $legacyPk);", "sodium_crypto_box_open($c, $n, $legacyKp);", "$c = JWT::decode($t, $legacyKeys);",
                       "my_openssl_sign($d);", "$this->openssl_signer($d);", "RSA::load($legacyPem);", "$legacyRsa->decrypt($m);", "$legacy->signature($m);", "$cacheKey = $this->cache->createKey($legacyId);",
-                      "$c = Crypto::encrypt($legacyText, $aesKey);", "Crypto::verify($m, $legacyPk, $s);"]
+                      "$c = Crypto::encrypt($legacyText, $aesKey);", "$t = $legacyForm->getToken('rsa');", "Crypto::verify($m, $legacyPk, $s);"]
 
     def test_write_operations(self):
         for t in self.WRITES:

@@ -282,8 +282,8 @@ ALLOW_WRITEOPS = re.compile(WRITEOPS.pattern + r"|\.sign\s*\(|\bSign(?:PKCS1v15|
                             r"Keypair\.random\s*\(|accounts\.wallet\.(create|add)\s*\(|\.eth\.account\.decrypt\s*\(")
 # PHP names match in any case, and only in PHP files: other languages have calls of the same name.
 PHP_WRITEOPS = re.compile(r"((^|[^a-z0-9_])(openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)|(sodium_|sodium\\+(compat::)?|(paragonie_)?sodium_compat::)crypto_(sign|sign_detached|box|box_detached|box_seal|(sign|box|kx)_(seed_)?keypair|kx_(client|server)_session_keys)|"
-                          r"[a-z0-9_]+::create(key|parameters)|[a-z0-9_]*jwt::encode"
-                          r"|asymmetric(\\+crypto)?::(sign|encrypt|seal|signandencrypt)|[a-z0-9_]*crypto::(sign|seal|signandencrypt)|keyfactory::(generate|derive)(encryption|signature)keypair)|->\s*(sign|encrypt)|(rsa|crypt)[a-z0-9_()]*\s*->\s*createkey)\s*\(", re.I)
+                          r"[a-z0-9_]+::create(key|parameters)|[a-z0-9_]*jwt::(encode|sign)|[a-z0-9_]*jwkfactory::create(rsa|ec|okp)key"
+                          r"|[a-z0-9_]*asymmetric(\\*crypto)?::(sign|encrypt|seal|signandencrypt)|[a-z0-9_]*crypto::(sign|seal|signandencrypt)|keyfactory::(generate|derive)(encryption|signature)keypair)|->\s*(sign|encrypt|addsignature|genkeypair)|(rsa|crypt)[^a-z_>-]*->\s*createkey)\s*\(|->\s*gettoken\s*\(\s*(new\s|\$[a-z0-9_>-]*signer)", re.I)
 HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)
 HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<!sec)p-?(?:256|384)(?!k(?![a-z]))")
 # secp256k1 (Bitcoin, Ethereum) is in no hybrid key-exchange group, so it never counts as the classical half.
