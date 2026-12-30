@@ -335,10 +335,10 @@ phpmask() {
     function gone() { add("m", " "); add("k", " ") }
     BEGIN { st = "html" }
     { n = split($0, C, ""); O[NR] = $0; i = 1
-      hd = (index($0, "<<<") && match($0, /<<<[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?[ \t\r]*$/)) ? RSTART : 0
+      hd = (index($0, "<<<") && match($0, /<<<[ \t]*["\047]?([A-Za-z_]|[^\001-\177])([A-Za-z0-9_]|[^\001-\177])*["\047]?[ \t\r]*$/)) ? RSTART : 0
       if (st == "line") st = "php"
       if (st == "doc") { w = $0; sub(/^[ \t]+/, "", w); e = n - length(w) + length(doc)
-        if (substr(w, 1, length(doc)) == doc && substr(w, length(doc) + 1, 1) !~ /[A-Za-z0-9_]/) { for (; i <= e; i++) text(C[i]); st = "php" } }
+        if (substr(w, 1, length(doc)) == doc && substr(w, length(doc) + 1, 1) !~ /[A-Za-z0-9_]|[^\001-\177]/) { for (; i <= e; i++) text(C[i]); st = "php" } }
       for (; i <= n; i++) {
         c = C[i]; x = (i < n) ? C[i + 1] : ""; y = (i + 1 < n) ? C[i + 2] : ""
         if (st == "html") {
@@ -350,7 +350,7 @@ phpmask() {
           else if (c == "/" && x == "*") { st = "block"; from = NR; gone(); gone(); i++ }
           else if ((c == "/" && x == "/") || (c == "#" && x != "[")) { st = "line"; gone() }
           else if (c == "\"" || c == "\047" || c == "`") { st = "string"; q = c; deep = 0; iq = ""; from = NR; code(c) }
-          else if (i == hd) { doc = substr($0, i + 3); gsub(/[^A-Za-z0-9_]/, "", doc); st = "doc"; from = NR; for (; i <= n; i++) text(C[i]) }
+          else if (i == hd) { doc = substr($0, i + 3); gsub(/[ \t\r"\047]/, "", doc); st = "doc"; from = NR; for (; i <= n; i++) text(C[i]) }
           else if (c == "_" && C[i - 1] !~ /[A-Za-z0-9_$>:]/ && tolower(substr($0, i, 16)) ~ /^__halt_compiler[^a-z0-9_]?$/) { st = "halt"; gone() }
           else code(c)
         } else if (st == "halt") gone()
@@ -441,9 +441,8 @@ h_phpcurve() {
   if [ -z "$v" ]; then  # a read, isset(), null, an empty text, a list and [ 'curve_name' => $c ] = $x set no curve
     # brackets without a curve_name go first (four levels), so that the ones around a curve_name are whole
     b="s/\[[^][$FS]*\]/0/g;"
-    c=$(lc "$c" | sed -E -e "s/curve_name/$FS/g" -e "$b$b$b$b" -e "s/(^|[^a-z0-9_\$>:])(as[[:space:]]*(\\\$[a-z0-9_]+[[:space:]]*=>[[:space:]]*)?\[|list[[:space:]]*\()[^])]*//g; s/\[[^][]*=>[^][]*\][][:space:]]*=([^=>]|\$)/ /g" -e "s/$FS/curve_name/g")
+    c=$(lc "$c" | sed -E -e "s/curve_name/$FS/g" -e "$b$b$b$b" -e "s/(^|[^a-z0-9_\$>:])(as[[:space:]]*(\\\$[a-z0-9_]+[[:space:]]*=>[[:space:]]*)?\[|list[[:space:]]*\()[^])]*//g; s/\[[^][]*=>[^][]*\][][:space:]]*=([^=>]|\$)/ /g" -e "s/$FS/curve_name/g" -e "s/curve_name${Q}[[:space:]]*]?[[:space:]]*([?][?])?=>?[[:space:]]*(null|true|false|array)[[:space:]]*([^a-z0-9_[:space:]!=]|\$)/ /g")
     printf '%s\n' "$c" | grep -q -i -E "curve_name${Q}[[:space:]]*]?[[:space:]]*([?][?])?=>?[[:space:]]*(\$|[\$A-Za-z_\\\\(!])" || { skip=1; return; }
-    printf '%s\n' "$c" | grep -q -i -E "curve_name${Q}[[:space:]]*]?[[:space:]]*([?][?])?=>?[[:space:]]*(null|true|false|array)[[:space:]]*([^a-z0-9_[:space:]!=]|\$)" && { skip=1; return; }
     h_phpanycurve; return
   fi
   k=$(printf '%s\n' "$v" | grep -i -E '^(secp[0-9]|sect[0-9]|prime[0-9]|brainpool|wap-|c2(pnb|tnb)|sm2|oakley|x25519$|x448$|ed25519$|ed448$|p-?(192|224|256|384|521)$)' | grep -x -E '[A-Za-z0-9-]+' | sort -u)
@@ -464,7 +463,7 @@ h_phpkey() {
     function names(s, re,  w) { while (match(s, re)) { w = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH); sub(/^OPENSSL_KEYTYPE_/, "", w); gsub(/["\047 =>]/, "", w); gsub(/_/, "-", w); print (w == "DEFAULT") ? "RSA" : w } }
     !$2 { c[$1] = "-"; next }
     { v = $0; sub(/^[^\t]*\t[^\t]*\t/, "", v)
-      if (v ~ /OPENSSL_KEYTYPE_[A-Z0-9]/) { names(v, "OPENSSL_KEYTYPE_[A-Z0-9_]+"); if (v ~ /private_key_type["\047] *=>/ && v !~ /private_key_type["\047] *=>([^,?]*[?] *\\?OPENSSL_KEYTYPE_[A-Z0-9_]+ *:)? *\\?OPENSSL_KEYTYPE_[A-Z0-9_]+ *([],)]|$)/) print "?"; if (v ~ /OPENSSL_KEYTYPE_.*\.\.\. *[$\\A-Za-z([]/) print "?"; c[$1] = (tolower(v) ~ /^(options *: *)?(\[|array *\()/) ? "" : "?" }
+      if (v ~ /OPENSSL_KEYTYPE_[A-Z0-9]/) { names(v, "OPENSSL_KEYTYPE_[A-Z0-9_]+"); if (v ~ /private_key_type["\047] *=>/ && v !~ /private_key_type["\047] *=>([^,?]*[?] *\\?OPENSSL_KEYTYPE_[A-Z0-9_]+ *:)? *\\?OPENSSL_KEYTYPE_[A-Z0-9_]+ *([],)]|$)/) print "?"; if (v ~ /OPENSSL_KEYTYPE_.*, *\.\.\. *[$\\A-Za-z([]/) print "?"; c[$1] = (tolower(v) ~ /^(options *: *)?(\[|array *\()/) ? "" : "?" }
       else if (toupper(v) ~ /["\047](EC|DH|DSA|X25519|ED25519|X448|ED448)["\047] *=>/) { names(toupper(v), "[\"\047](EC|DH|DSA|X25519|ED25519|X448|ED448)[\"\047] *=>"); c[$1] = "" }
       else if (v ~ /private_key_type|\.\.\.|[])] *\+/) c[$1] = "?"
       else if (tolower(v) !~ /^(options *: *)?(\[|array *\(|null$)/) c[$1] = "$" }
@@ -542,6 +541,12 @@ h_phpjwt() {
   if [ -n "$x" ]; then alg="JWT $x"; return; fi
   x=$(printf '%s\n' "$a" | grep -o -E "${Q}HS(256|384|512)${Q}" | head -1 | tr -d "'\"")
   if [ -n "$x" ]; then alg="JWT $x"; else alg="JWT(알고리즘 미지정)"; h_phpanykey; n="PHP JWT 라이브러리에 넘기는 알고리즘 값을 확인"; fi
+}
+h_phpjwk() {
+  local x k=""
+  for x in "rsa RSA" "ec EC" "okp Ed25519 X25519"; do [ -n "$(phpargs "$1" "$2" "[a-z0-9_]*jwkfactory::create${x%% *}key")" ] && k="$k ${x#* }"; done
+  [ -z "$k" ] && { skip=1; return; }
+  phpnames "$k"; alg="$alg(PHP JOSE)"
 }
 JOSENAMES='(RS|PS|ES)(256|384|512)|ES256K|EdDSA|Ed25519|Ed448|ECDHESA?[0-9]*(KW)?|ECDHSSA?[0-9]*(KW)?|RSAOAEP(256|384|512)?|RSA1_?5'
 h_phpjose() {
@@ -731,6 +736,9 @@ scan_phpnames() {
   G $PHP -e 'OPENSSL_KEYTYPE_(RSA|DSA|DH|EC|X25519|ED25519|X448|ED448)([^A-Za-z0-9_]|$)' | each auto '' '' h_phptype
   FN="${Q}((RS|PS|ES)(256|384|512)|ES256K|EdDSA)${Q}"; G $PHP -e "$FN" | each 서명 'JWT @' "${Q}((RS|PS|ES)(256|384|512)K?|EdDSA)${Q}" h_phpname
   FN="${Q}RSA1_5${Q}"; G $PHP -e "$FN" | each 암호화 'RSA1_5(PHP JOSE)' '' h_phpname
+  G -i $PHP -e 'JWKFactory::create(RSA|EC|OKP)Key[[:space:]]*\(' | each auto '' '' h_phpjwk
+  FN='keyfactory::(generate|derive)signaturekeypair'; G -i $PHP -e "(^|[^A-Za-z0-9_])($FN)[[:space:]]*\\(" | each 서명 'Ed25519(PHP Halite)' '' h_phpcall
+  FN='keyfactory::(generate|derive)encryptionkeypair'; G -i $PHP -e "(^|[^A-Za-z0-9_])($FN)[[:space:]]*\\(" | each 키교환 'X25519(PHP Halite)' '' h_phpcall
   G -i $PHP -e 'JWT::(encode|decode|sign)[[:space:]]*\(' | each 서명 '' '' h_phpjwt
   G $PHP -e "${Q}curve_name${Q}[[:space:]]*(\\]|=>)" | each 서명·키교환 'EC @' "curve_name${Q}[]=>[:space:]]*${Q}([A-Za-z0-9-]+)${Q}" h_phpcurve
   G --include=composer.json -e "\"($COMPOSER)\"[[:space:]]*:" | each 라이브러리 '' '' h_composer
@@ -1403,7 +1411,7 @@ selftest() {
   none $H/trait.php:2; ck $H/trait.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:6 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/trait.php:11 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:14 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/trait.php:15 "RSA1_5(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/trait.php:16 DH "쇼어로 깨짐" P1
   ck $H/halite.php:2 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/halite.php:3 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; nck $H/halite.php:3 키교환; ck $H/halite.php:4 "X25519(PHP Halite)" "쇼어로 깨짐" P1; ck $H/halite.php:5 "X25519·Ed25519" "쇼어로 깨짐" P1; ck $H/halite.php:6 "X25519·Ed25519" "쇼어로 깨짐" P1; ck $H/halite.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/halite.php:10; none $H/halite.php:11; nck $H/halite.php:13 "쇼어로"; none $H/halite.php:14; ck $H/halite.php:15 "curve_name" "미확인" 확인; ck $H/halite.php:16 "키 종류는 옵션" "미확인" 확인; none $H/halite.php:17; none $H/halite.php:18; ck $H/halite.php:19 "curve_name" "미확인" 확인; ck $H/halite.php:20 "키 종류는 옵션" "미확인" 확인; ck $H/halite.php:21 "키 종류는 옵션" "미확인" 확인
   nck $H/curve.php:3 "쇼어로"; none $H/curve.php:4; none $H/curve.php:5; ck $H/curve.php:6 "curve_name" "미확인" 확인; none $H/curve.php:8; ck $H/curve.php:10 "키 종류는 옵션" "미확인" 확인; ck $H/curve.php:11 "ML-DSA" "안전(PQC)" 참고; ck $H/curve.php:12 "openssl_sign" "미확인" 확인; none $H/curve.php:13; ck $H/curve.php:14 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/curve.php:15 "PHP Halite" "쇼어로 깨짐" P1; ck $H/curve2.php:3 EC "쇼어로 깨짐" P1
-  none $H/curve4.php:3; ck $H/curve4.php:4 "curve_name" "미확인" 확인; ck $H/curve4.php:5 "curve_name" "미확인" 확인; ck $H/curve4.php:6 "curve_name" "미확인" 확인; none $H/curve4.php:8; none $H/curve4.php:13; none $H/curve4.php:14; none $H/curve4.php:15; none $H/nokey.php:3; none $H/nokey.php:4; ck $H/nokey.php:5 "JWT(알고리즘 미지정)" "미확인" 확인; ck $H/weak.php:2 "ML-DSA-44" "보안레벨 3 미만"; ck $H/weak.php:5 "키 종류는 옵션" "미확인" 확인; ck $H/weak.php:6 "ML-DSA-65" "안전(PQC)" 참고; none $H/curve4.php:10; none $H/curve4.php:11; ck $H/curve4.php:12 "curve_name" "미확인" 확인; ck $H/names.js:1 "ml-dsa-65-4096" "안전(PQC)" 참고
+  none $H/curve4.php:3; ck $H/curve4.php:4 "curve_name" "미확인" 확인; ck $H/curve4.php:5 "curve_name" "미확인" 확인; ck $H/curve4.php:6 "curve_name" "미확인" 확인; none $H/curve4.php:8; none $H/curve4.php:13; none $H/curve4.php:14; none $H/curve4.php:15; none $H/label.php:3; ck $H/label.php:6 RSA "쇼어로 깨짐" P1; ck $H/label.php:7 "RSA(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/label.php:8 "EC(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/label.php:9 "X25519" "쇼어로 깨짐" P1; ck $H/label.php:10 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/label.php:11 "X25519(PHP Halite)" "쇼어로 깨짐" P1; ck $H/label.php:12 "ML-DSA-65" "안전(PQC)" 참고; ck $H/label.php:13 "curve_name" "미확인" 확인; none $H/label.php:14; none $H/label.php:15; none $H/nokey.php:3; none $H/nokey.php:4; ck $H/nokey.php:5 "JWT(알고리즘 미지정)" "미확인" 확인; ck $H/weak.php:2 "ML-DSA-44" "보안레벨 3 미만"; ck $H/weak.php:5 "키 종류는 옵션" "미확인" 확인; ck $H/weak.php:6 "ML-DSA-65" "안전(PQC)" 참고; none $H/curve4.php:10; none $H/curve4.php:11; ck $H/curve4.php:12 "curve_name" "미확인" 확인; ck $H/names.js:1 "ml-dsa-65-4096" "안전(PQC)" 참고
   ck $H/curve.php:17 "ML-DSA-65" "안전(PQC)" 참고; nck $H/curve.php:17 "65-4096"; ck $H/curve.php:18 "curve_name" "미확인" 확인; ck $H/curve.php:19 "curve_name" "미확인" 확인; none $H/curve.php:20; none $H/curve.php:21; none $H/curve.php:22; ck $H/curve3.php:2 EC "쇼어로 깨짐" P1; ck $H/curve3.php:4 "EC sect571k1" "쇼어로 깨짐" P1
   ck $H/open.php:3 RSA "쇼어로 깨짐" P1; ck $H/ns.php:4 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/ns.php:5 "DH(phpseclib)" "쇼어로 깨짐" P1; none $H/ns.php:6; ck $H/order.php:14 "RSA(phpseclib)" "쇼어로 깨짐" P1; none $H/order.php:15; ck $H/order.php:10 "X448(phpseclib)" "쇼어로 깨짐" P1
   none $H/wrap.php:2; ck $H/wrap.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/wrap.php:11; nck $H/wrap.php:12 "쇼어로"
