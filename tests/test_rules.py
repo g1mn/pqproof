@@ -18,6 +18,7 @@ import shutil
 import sys
 import subprocess
 import tempfile
+import time
 import unittest
 import zipfile
 from unittest import mock
@@ -580,6 +581,12 @@ class AllowRules(unittest.TestCase):
         self.assertTrue(rules.hybrid_ok(rules.Lines(root), "a.php", 3, rows[2], "X25519(libsodium crypto_box·kx)"))
         self.assertEqual(rules.allow_reason("a.php", rows[1] + rows[0], "X25519·Ed25519(PHP Halite)"), None)
         self.assertTrue(rules.allow_reason("a.php", rows[2] + rows[0], "X25519(libsodium crypto_box·kx)"))
+        self.assertIsNone(rules.allow_reason("a.php", rows[2] + " sodium_crypto_sign_detached($m, $sk); " + rows[0], "X25519(libsodium crypto_box·kx)"))
+        write_tree(root, {"a.php": rows[0] + "\n$s = X25519::exchange($sk, $p); // replaces the old RSA key"})
+        self.assertTrue(rules.hybrid_ok(rules.Lines(root), "a.php", 2, "$s = X25519::exchange($sk, $p); // replaces the old RSA key", "X25519,RSA"))
+        start = time.process_time()
+        self.assertFalse(rules.writes("a.php", "$legacy = 1; $json = \"{" + '\\"a\\":1,' * 40000 + "\\"))
+        self.assertLess(time.process_time() - start, 5)
 
     def test_same_line_reasons(self):
         legacy_file, legacy_line = rules.LEGACY_REASONS
