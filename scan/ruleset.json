@@ -1875,7 +1875,7 @@
    }
   },
   "18": {
-   "sha256": "ee5ad3318724ce5d6dd8364780b41412a60a15bb66d2387b40657f53fe69a3ea",
+   "sha256": "49583b1d5fde41d7b83a560c197fa6a313da51694ddf292025e09ad24ddd1bdc",
    "since": "0.19.0",
    "verdict_impact": "yes",
    "files": [
@@ -1921,7 +1921,7 @@
     },
     {
      "path": "scan/cbom-scan.sh",
-     "sha256": "84af973e3476eaee99db83973fd842a7d7cdf5bb988e6c3230a7bb2c25357cff"
+     "sha256": "d63c595004b01648cafd012d6c833d71ea7cb3dee8f67f89a129ea0e567e781b"
     },
     {
      "path": "scan/kat",
@@ -1949,7 +1949,7 @@
     }
    ],
    "comment_free": {
-    "sha256": "8c43663df05e64a91af270ebefac35437b7a790e2a852881496de67c31931968",
+    "sha256": "986330ccfcb6a147138c389492fca3298936a71d49b272ffe252966e37bebbc2",
     "files": [
      {
       "path": "pqlite/allowlist.py",
@@ -1993,7 +1993,7 @@
      },
      {
       "path": "scan/cbom-scan.sh",
-      "sha256": "63fc9f1a1f25472211e63aa467aeeb795e414de5dd987768ed26e17de4c5245e"
+      "sha256": "364d131b756964e638ffa68d8756b4fe273525883fd7a1b009af28199e03ac45"
      },
      {
       "path": "scan/kat",
