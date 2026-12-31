@@ -81,7 +81,7 @@
     "Symmetric key lengths and hash output lengths are not judged against that guideline."
    ],
    "remaining_ko": [
-    "스캐너가 길이를 읽지 못하는 형식은 하한과 비교하지 못하고 허용 목록에 넣으면 통과한다. 예: C, C#, Ruby, Rust와 PHP의 phpseclib·JOSE 라이브러리의 키 생성, YAML 설정값, 변수로 준 길이, 문자열에 이름으로만 적힌 RSA-1024, ElGamal.",
+    "스캐너가 길이를 읽지 못하는 형식은 하한과 비교하지 못하고 허용 목록에 넣으면 통과한다. 예: C, C#, Ruby, Rust의 키 생성, PHP phpseclib·JOSE 라이브러리의 키 생성, YAML 설정값, 변수로 준 길이, 문자열에 이름으로만 적힌 RSA-1024, ElGamal.",
     "시험 경로와 주석의 키, SCOPE=kex에서 키 교환이 아닌 줄은 막지 않는다.",
     "대칭키 길이와 해시 출력 길이는 그 기준으로 판정하지 않는다."
    ]

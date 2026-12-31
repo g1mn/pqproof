@@ -89,7 +89,7 @@ PQ-Proof를 한 번이라도 돌려 보셨다면, 원하실 때 [Show and tell](
   <a href="https://g1mn.github.io/pqproof/?lang=ko#sec-flow"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/how-it-works.ko.gif" alt="PQ-Proof 동작 흐름: 전환 전과 후의 트리를 같은 규칙으로 검사해 판정과 누구나 다시 계산할 수 있는 증적 해시를 남긴다" width="100%"></a>
 </p>
 
-2026년 양자내성암호 전환 해커톤을 위해 만들었고, 이 도구를 쓴 출품작이 대상(부총리상)을 받았습니다. 과학기술정보통신부와 KISA가 이 도구를 검토하거나 보증하지 않았습니다.
+2026년 양자내성암호 전환 해커톤을 위해 만들었고, 이 도구를 쓴 출품작이 대상(부총리상)을 받았습니다. 과학기술정보통신부, KISA, 국가정보원 어느 곳도 이 도구를 검토하거나 보증하지 않았습니다.
 
 ## 기여
 
