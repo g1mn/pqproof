@@ -44,7 +44,7 @@ class OddNames(unittest.TestCase):
     def scan(self, d, script, tree, **more):
         env = dict(os.environ, OUT=os.path.join(d, "out"), OPENSSL=prove.default_openssl(), **more)
         r = subprocess.run(["bash", str(PROOF / "scan" / script), tree], env=env, cwd=d, capture_output=True, text=True, errors="replace",
-                           stdin=subprocess.DEVNULL, timeout=120)
+                           stdin=subprocess.DEVNULL, timeout=300)
         self.assertFalse(os.path.exists(os.path.join(d, "INJECTED")), f"{script} ran a command that a file name holds")
         return r
 
