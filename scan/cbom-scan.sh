@@ -751,8 +751,8 @@ scan_php_more() {
     # A short label can be hash input and the RFC 8410 OIDs look like IPv4 addresses.
     function field() { return substr(k, RSTART > 80 ? RSTART-80 : 1, RSTART > 80 ? 80 : RSTART-1) ~ /(^|[^a-z0-9])((public_?key|private_?key|key(_?type)?|alg(orithm)?|sig(n(ature)?)?|curve|encryption|named|set)_?)*(alg(o|orithm)?|oid(_[a-z0-9_]+)?|curve(_?name)?|key_?type|sign_?type)["\047]?\]? *(=|=>|==|===|!=|!==|:|\() *$/ }
     function context(t) {
-      gsub(/(^|[^a-z0-9_])crypt *::|encrypter *->/, " ", t)
-      return t ~ /(->|::|function +&?|[a-z0-9_])(en|de)crypt([a-df-z0-9_][a-z0-9_]*)? *\(/
+      gsub(/\t/, " ", t); gsub(/(^|[^a-z0-9_])(crypt *::|(encrypter|app *\( *["\047]? *["\047]? *\)) *[?]?->)/, " ", t)
+      return t ~ /(->|::|function +&?|[a-z0-9_])(en|de)crypt((e[^dr(]|i[^o(]|o[^r(]|[a-df-hj-np-z0-9_])[a-z0-9_]*)? *\(/
     }
     function row(u, a) { print ENVIRON["P"] ":" NR "\034" u "\034" a "\034" $0 }
     BEGIN {
@@ -817,7 +817,7 @@ scan_php_more() {
         v = substr(m, RSTART, RLENGTH)
         row("서명", match(v, /(keys\\version[1-4]\\\{.*|version[1-4]\\asymmetric[a-z]*.?)$/) ? paseto[substr(v, index(substr(v, RSTART), "version") + RSTART + 6, 1)] "(PASETO)" : "?PASETO"); next
       }
-      if (m ~ /(^|[^a-z0-9_$])namespace[ {]/) alias = ""
+      if (m ~ /(^ *(<[?]php)?|[;{}]) *namespace *( [a-z_]|\{)/) alias = ""
       if (match(m, /(^|[^a-z0-9_])use +\\?paragonie_sodium_compat +as +[a-z_][a-z0-9_]*/)) {
         alias = substr(m, RSTART, RLENGTH); sub(/^.* /, "", alias)
       }
@@ -1535,7 +1535,7 @@ selftest() {
   for i in 8 9 10 11; do none "$H/forms.php:$i"; done; ck $H/forms.php:12 VAPID "쇼어로 깨짐" P2; for i in 2 3 4 5 6 7 8 9 10; do none "$H/ease.php:$i"; done
   none $H/study.php:2; none $H/study.php:4; ck $H/forms.php:18 VAPID "쇼어로 깨짐" P2; ck $H/forms.php:22 "ES256(COSE -7)" "쇼어로 깨짐" P2; none $H/forms.php:23
   for i in 24 25; do ck "$H/forms.php:$i" "EC SM2" "쇼어로 깨짐"; done; ck $H/forms.php:26 VAPID "쇼어로 깨짐" P2; for i in 27 28 31; do none "$H/forms.php:$i"; done; for i in 32 33 34; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done; ck $H/forms.php:35 VAPID "쇼어로 깨짐" P2
-  ck $H/typed.php:2 "EC SM2" "쇼어로 깨짐" P1; for i in 2 5 8 9; do none "$H/closed.php:$i"; done; ck $H/closed.php:11 VAPID "쇼어로 깨짐" P2; none $H/deck.php:2; none $H/deck.php:4; none $H/deck.php:5; none $H/deck.php:7; ck $H/parent.php:2 "EC SM2" "쇼어로 깨짐" P1; ck $H/parent.php:6 "Ed25519(PHP sodium)" "쇼어로 깨짐" P2; for i in 29 30; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done
+  ck $H/typed.php:2 "EC SM2" "쇼어로 깨짐" P1; for i in 2 5 8 9; do none "$H/closed.php:$i"; done; ck $H/closed.php:11 VAPID "쇼어로 깨짐" P2; none $H/deck.php:2; none $H/deck.php:4; none $H/deck.php:5; none $H/deck.php:7; ck $H/parent.php:2 "EC SM2" "쇼어로 깨짐" P1; ck $H/parent.php:10 "Ed25519(PHP sodium)" "쇼어로 깨짐" P2; ck $H/encrypter.php:2 "EC SM2" "쇼어로 깨짐" P1; for i in 29 30; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
   for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
