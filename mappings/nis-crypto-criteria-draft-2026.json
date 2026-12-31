@@ -26,8 +26,8 @@
    "about_en": "Classical asymmetric cryptography at 112-bit strength stays allowed for a limited time, until 2036.",
    "about_ko": "보안 강도 112비트 기존 비대칭 키 암호는 2036년 전까지 한시적으로 허용한다.",
    "status": "partial",
-   "note_en": "a-cbom and c-classic block classical public-key lines left without a recorded reason, in the forms the scanners know, and keeping one within this allowance needs an allowlist entry with a reason. With REQUIRE_REVIEW=1, an entry no person has reviewed fails. From 0.6.0 (ruleset 7) a classical key whose size is read from a key-making API call, a key file or a PEM block and is below 112-bit security (RSA, DSA or DH under 2048 bits, a curve under 224 bits) blocks in a-cbom even with an allow rule, a hybrid or an allowlist entry.",
-   "note_ko": "a-cbom과 c-classic은 스캐너 규칙이 아는 형식의 기존 공개키 줄이 사유 없이 남아 있으면 막고, 이 허용 범위에서 남기려면 사유를 적은 허용 목록 항목이 있어야 한다. REQUIRE_REVIEW=1이면 사람이 확인하지 않은 항목은 실패한다. 0.6.0(규칙 묶음 7)부터 키를 만드는 API 호출, 키 파일, PEM에서 읽은 길이가 112비트 보안 강도 미만인 기존 키(RSA·DSA·DH 2048비트 미만, 224비트 미만 곡선)는 허용 규칙·하이브리드·허용 목록이 있어도 a-cbom에서 막는다.",
+   "note_en": "a-cbom and c-classic block classical public-key lines left without a recorded reason, in the forms the scanners know, and keeping one within this allowance needs an allowlist entry with a reason. With REQUIRE_REVIEW=1, an entry no person has reviewed fails. A read-only line named legacy and the classical half of a hybrid are allowed without an entry. From 0.6.0 (ruleset 7) a classical key whose size is read from a key-making API call, a key file or a PEM block and is below 112-bit security (RSA, DSA or DH under 2048 bits, a curve under 224 bits) blocks in a-cbom even with an allow rule, a hybrid or an allowlist entry.",
+   "note_ko": "a-cbom과 c-classic은 스캐너 규칙이 아는 형식의 기존 공개키 줄이 사유 없이 남아 있으면 막고, 이 허용 범위에서 남기려면 사유를 적은 허용 목록 항목이 있어야 한다. REQUIRE_REVIEW=1이면 사람이 확인하지 않은 항목은 실패한다. 이름에 legacy가 있는 읽기 줄과 하이브리드의 기존 암호 쪽은 항목 없이도 허용한다. 0.6.0(규칙 묶음 7)부터 키를 만드는 API 호출, 키 파일, PEM에서 읽은 길이가 112비트 보안 강도 미만인 기존 키(RSA·DSA·DH 2048비트 미만, 224비트 미만 곡선)는 허용 규칙·하이브리드·허용 목록이 있어도 a-cbom에서 막는다.",
    "evidence": [
     {
      "file": "pqlite/rules.py",

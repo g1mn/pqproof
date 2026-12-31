@@ -19,7 +19,7 @@ def _rx(s):
 
 CURVE_OK = _rx(rf"secp?-?(?:224|256)r1|prime256v1|{_B}(?:nist|curve)?p[-_]?(?:224|256)(?![0-9k])|sect(?:233|283)[rk]1|{_B}[bk]-(?:233|283){_E}|{_B}es256{_E}")
 EC = _rx(rf"ecdsa|ecdh|kcdsa|elliptic|{_B}ecc?{_E}|{_B}ec_")
-RSA = _rx(rf"rsa|{_B}(?:rs|ps)256{_E}")
+RSA = _rx(rf"(?<!ive)rsa|{_B}(?:rs|ps)256{_E}")
 RSA_SIZE = _rx(r"rsa(?:(?!kem|ml|dsa|dh)[^0-9,:/+]){0,40}([0-9]{4,5})(?![0-9])|rsa[-_ ]?(512|768)(?![0-9])")
 RULES = (
     (_rx(r"secp?-?(?:160|192|256k|384|521)|brainpool|prime(?:192|239)|sect(?!(?:233|283)[rk]1)[0-9]+|"
@@ -27,7 +27,7 @@ RULES = (
     (_rx(r"x25519|x448|curve25519|curve448|ed25519|ed448|eddsa|sr25519|crypto_(?:box|scalarmult|sign|kx)|tweetnacl"), ABSENT, "표 6·7에 없는 알고리즘"),
     (_rx(r"(?<![a-z0-9_-])dsa(?![a-z0-9])|ssh-dss|with-?dsa|elgamal"), ABSENT, "DSA·ElGamal은 표에 없다"),
     (_rx(r"fn[-_]?dsa|falcon|sntrup|kyber|dilithium|sphincs|hqc|mceliece|frodo|xmss|" + rf"{_B}(?:lms|hss)(?![a-z])"), ABSENT, "후보군에 없는 양자내성암호"),
-    (_rx(rf"(?:{_B}|triple|3)des3?{_E}|desede|camellia|salsa20|{_B}(?:sm4|rc5){_E}|des-(?:ede|cbc)|{_B}a?rc[24]{_E}|arcfour|blowfish|chacha|{_B}(?:cast5|idea){_E}"), ABSENT, "표 2에 없는 암호"),
+    (_rx(rf"(?:{_B}|triple|3)des3?{_E}|desede|tdes|tdea|camellia|salsa20|{_B}(?:sm4|rc5){_E}|des-(?:ede|cbc)|{_B}a?rc[24]{_E}|arcfour|blowfish|chacha|{_B}(?:cast5|idea){_E}"), ABSENT, "표 2에 없는 암호"),
     (_rx(rf"md[245](?![0-9])|{_B}sm3{_E}|whirlpool|sha[-_]?1(?![0-9])|[-_]sha(?=$|[:,\s])|{_B}ssh-rsa{_E}|ripemd|blake"), ABSENT, "표 1에 없는 해시"),
     (_rx(rf"{_B}(?:rs|ps)(?:384|512){_E}|sha-?(?:384|512)with-?(?:rsa|ecdsa)|ecdsa-with-sha-?(?:384|512)|rsa-sha2-(?:384|512)|rsa_(?:pkcs1|pss_[a-z]{{1,8}})_sha(?:384|512)"), ABSENT, "이 해시와의 조합은 표 6에 없다"),
     (_rx(r"sha-?512[/_-](?:224|256)(?![0-9])"), ABSENT, "SHA-512/224와 SHA-512/256은 표 1에 없다"),
