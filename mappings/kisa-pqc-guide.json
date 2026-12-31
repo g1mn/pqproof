@@ -463,8 +463,8 @@
    "about_en": "Review that the change introduced no misconfiguration, unsuitable algorithm or unintended drop in security level.",
    "about_ko": "설정 오류, 부적절한 알고리즘 선택, 의도하지 않은 보안 수준 저하가 없는지 검토한다.",
    "status": "partial",
-   "note_en": "In the converted tree it blocks unexplained classical public-key lines, PQC below security level 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512, FN-DSA-512) and classical keys below 112-bit strength when the key size is written. b-weakening catches TLS weakening introduced during the change, such as switching off certificate verification.",
-   "note_ko": "고친 판에 사유 없이 남은 기존 공개키 줄, 보안레벨 3 미만 PQC(ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512, FN-DSA-512), 키 길이가 적힌 112비트 보안 강도 미만 기존 키를 막는다. b-weakening은 전환 중 인증서 검증 끄기 같은 TLS 약화 변경을 잡는다.",
+   "note_en": "In the converted tree it blocks unexplained classical public-key lines, PQC below security level 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512, FN-DSA-512) and classical keys below 112-bit strength when the scanner can read the key size. b-weakening catches the TLS weakening changes its rules know, such as a name or setting that switches off certificate verification appearing more often.",
+   "note_ko": "전환 후 트리에 사유 없이 남은 기존 공개키 줄, 보안레벨 3 미만 PQC(ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512, FN-DSA-512), 스캐너가 길이를 읽은 112비트 보안 강도 미만 기존 키를 막는다. b-weakening은 전환 중 인증서 검증을 끄는 이름이나 설정이 늘어난 것처럼 규칙에 있는 TLS 약화 변경을 잡는다.",
    "evidence": [
     {
      "file": "pqlite/rules.py",
@@ -499,11 +499,13 @@
    ],
    "remaining_en": [
     "Performance and stability are not tested; known vulnerabilities (CVEs) and implementation safety are not checked.",
-    "Only the offered classical groups (X25519, P-256, P-384) are tried, so a server that prefers another classical group (P-521, Brainpool curves) over the hybrid group is not caught."
+    "Only the offered classical groups (X25519, P-256, P-384) are tried, so a server that prefers another classical group (P-521, Brainpool curves) over the hybrid group is not caught.",
+    "Low parameter sets of SMAUG-T, NTRU+, HAETAE and AIMer, and ways to turn TLS verification off that the rules do not know, do not block."
    ],
    "remaining_ko": [
     "성능·안정성은 시험하지 않는다. 알려진 취약점(CVE)과 구현 안전성은 보지 않는다.",
-    "제시하는 기존 그룹은 X25519·P-256·P-384뿐이라, 그 밖의 기존 그룹(P-521, 브레인풀 곡선 등)을 하이브리드보다 먼저 고르는 서버는 못 잡는다."
+    "제시하는 기존 그룹은 X25519·P-256·P-384뿐이라, 그 밖의 기존 그룹(P-521, 브레인풀 곡선 등)을 하이브리드보다 먼저 고르는 서버는 못 잡는다.",
+    "SMAUG-T, NTRU+, HAETAE, AIMer의 낮은 파라미터와 규칙에 없는 방식의 TLS 검증 끄기는 막지 않는다."
    ]
   },
   {

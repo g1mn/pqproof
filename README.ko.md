@@ -8,56 +8,56 @@
 
 <p align="center">
   <a href="https://github.com/g1mn/pqproof/actions/workflows/ci.yml"><img src="https://github.com/g1mn/pqproof/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/g1mn/pqproof/releases"><img src="https://github.com/g1mn/pqproof/actions/workflows/release.yml/badge.svg" alt="Release"></a>
   <a href="https://pypi.org/project/pqproof/"><img src="https://img.shields.io/badge/pypi-v0.18.0-blue" alt="PyPI"></a>
   <a href="https://github.com/g1mn/pqproof/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/g1mn/pqproof"><img src="https://api.scorecard.dev/projects/github.com/g1mn/pqproof/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/projects/16982"><img src="https://www.bestpractices.dev/projects/16982/badge" alt="OpenSSF Best Practices"></a>
-  <a href="https://g1mn.github.io/pqproof/?lang=ko"><img src="https://img.shields.io/badge/site-g1mn.github.io%2Fpqproof-brightgreen" alt="Site"></a>
 </p>
 
 <p align="center">
-  <b>코드에 남은 기존 공개키 암호를 찾고, PQC 전환이 끝났는지 오프라인으로 확인해 누구나 다시 계산할 수 있는 검증 증적을 남깁니다.</b><br>
-  전환 전 코드와 후 코드를 같은 규칙으로 판정하며, 판정에 AI 모델을 쓰지 않습니다. KpqC 구현도 실행하지 않고 고정한 참조판 KAT와 대조합니다.
+  <b>PQC 전환 전후에, 코드 속 RSA·ECDSA 같은 양자 취약 공개키 암호를 찾습니다.</b><br>
+  오프라인 정적 분석 도구입니다. 코드를 실행하거나 밖으로 보내지 않고, 판정에 AI 모델을 쓰지 않습니다.
 </p>
-
-
-<p align="center">
-  <a href="https://g1mn.github.io/pqproof/?lang=ko#sec-flow"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/how-it-works.ko.gif" alt="PQ-Proof 동작 흐름: 전환 전과 후의 트리를 같은 규칙으로 검사해 판정과 누구나 다시 계산할 수 있는 증적 해시를 남긴다" width="100%"></a>
-</p>
-
----
-
-### [자세한 내용은 모두 사이트에 있습니다: g1mn.github.io/pqproof](https://g1mn.github.io/pqproof/?lang=ko)
-> 사용법, 판정 기준, 공개 시험 결과, KpqC 구현 검증, PQC 기준 대응표(NIST IR 8547, 2026 시범전환 공모안내서, KISA 민간 전환 가이드 초안), KISA AI 보안 위협 대응 매뉴얼 대응표, 한계, 릴리스 기록을 한국어와 영어로 볼 수 있습니다. 대회 참가자가 만든 도구이며, 과학기술정보통신부와 KISA가 검토하거나 보증하지 않았습니다.
-
----
-
-## 빠른 시작
-
-저장소 맨 위에서 시작하세요. 코드를 밖으로 보내거나 실행하지 않고, 결과 폴더는 검사하는 폴더 옆, 여기서는 저장소 옆에 생깁니다(그 부모 폴더에 쓸 수 없는 컨테이너에서는 `OUT`을 줍니다).
 
 ```bash
-uvx pqproof inventory .              # uv가 있으면 설치 없이: 계열별 기존 공개키 줄과 CBOM(판정 없음)
+uvx pqproof inventory .                      # uv가 있으면 설치 없이, 저장소 맨 위에서
 pip install pqproof && pqproof inventory .   # pip로 같은 일
 ```
 
-그다음(`pip install pqproof` 뒤에, 또는 앞에 `uvx`를 붙여서):
+<p align="center"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/inventory.ko.svg" alt="번들 예제에 pqproof inventory를 돌린 화면: 계열별 기존 공개키 줄 수와 CBOM의 파일, 줄, 알고리즘" width="100%"></p>
+<p align="center"><sub>번들 예제에 pqproof 0.18.0을 돌린 실제 출력입니다. 두 줄을 빼고 긴 경로를 줄였습니다.</sub></p>
+
+| 언제 | 명령 | 얻는 것 |
+|---|---|---|
+| 전환 전 | `pqproof inventory .` | 기존 공개키 암호를 쓰는 위치를 적은 CBOM(CSV, CycloneDX 1.7). 판정은 하지 않음 |
+| 전환 뒤 | `pqproof before/ after/` | 두 트리를 같은 규칙으로 본 판정과 누구나 다시 계산할 수 있는 검증 증적 |
+| CI | `pqproof check .` | 지금 트리의 판정. 기존 암호가 다시 들어오면 알 수 있음 |
+
+**미탐이 있습니다.** 처음 보는 공개 저장소 51곳에서 기존 공개키 암호를 쓰는 파일 459개로 쟀더니 0.18.0은 42개를 놓쳤습니다(9.2%, 표본을 뽑은 비율로 가중하면 16.6%). `ASK=1`로는 23개입니다(5.0%, 가중 11.5%). 측정 전에 정한 목표는 2%입니다. 아무것도 나오지 않아도 운영 설정과 공급업체 제품은 따로 확인하세요.
+
+**필요한 것:** Linux나 macOS, Python 3.9 이상, bash 3.2 이상, OpenSSL. Windows에서는 WSL 안에서 돌립니다. 컨테이너나 CI에서 영어로 보려면 `PQPROOF_LANG=en`을 줍니다.
+
+## 빠른 시작
+
+결과 폴더는 명령을 실행한 폴더에 생깁니다. 검사하는 폴더 안에서 실행하면 그 폴더 옆에 생깁니다(그 부모 폴더에 쓸 수 없는 컨테이너에서는 `OUT`을 줍니다). `pip install pqproof` 뒤에, 또는 앞에 `uvx`를 붙여서 씁니다.
 
 ```bash
-pqproof check .                      # 지금 트리 하나를 판정(전환 뒤에는 회귀 방지)
-pqproof <original> <converted>       # 전환 뒤: 두 트리를 같은 규칙으로 판정하고 검증 증적 폴더를 씀
+pqproof check .                      # 지금 트리 하나를 판정
+pqproof before/ after/               # 전환 뒤: 두 트리를 같은 규칙으로 판정
 pqproof --verify <output folder>     # 증적 해시와 모든 파일 해시를 다시 계산
-pqproof doctor                       # 찾은 것과 빠진 것을 보여 줌
-ex=$(pqproof examples)               # 번들 예제(전환 전·후 트리)
-pqproof "$ex/classic" "$ex/pqc"       # 해 보기: RSA·ECDSA를 ML-KEM-768·ML-DSA-65로 바꾼 판, 통과
-SYSTEMS=systems.json pqproof <original> <converted>   # 정보시스템별로 남은 것도 센다
-FAIL_ON_REVIEW=1 pqproof impl judge answers.json   # KpqC 구현 검증
+pqproof doctor                       # 이 컴퓨터에서 찾은 것과 빠진 것
+```
+
+통과 판정을 직접 보려면 RSA·ECDSA를 ML-KEM-768·ML-DSA-65로 바꾼 번들 예제를 돌립니다.
+
+```bash
+ex=$(pqproof examples)
+pqproof "$ex/classic" "$ex/pqc"       # 통과
 ```
 
 옛 암호 이름이 보이는데 규칙이 쓰임새를 판단하지 못하면 목록으로 보여 주고 판정에는 넣지 않습니다. `ASK=1`을 주면 하나씩 묻습니다. 그때는 판정이 미판정(종료 코드 3)이 되고, 코드를 고치거나 사람이 까닭을 허용 목록에 적으면 풀립니다([물음에 답하기](https://github.com/g1mn/pqproof/blob/main/guide/allowlist.md#answer-a-question)).
 
-GitHub Actions에서는 남은 줄이 code scanning 경고로 뜹니다. 실제 워크플로에서는 커밋 SHA로 고정하세요. 전체 예시는 [CI 안내](https://github.com/g1mn/pqproof/blob/main/guide/ci.md)에 있습니다.
+GitHub Actions에서는 전환 전이라면 `mode: inventory`로 시작하세요. `mode: check`를 쓰면 남은 줄이 code scanning 경고로 뜹니다. 실제 워크플로에서는 커밋 SHA로 고정하세요. 전체 예시는 [CI 안내](https://github.com/g1mn/pqproof/blob/main/guide/ci.md)에 있습니다.
 
 ```yaml
 permissions:
@@ -80,6 +80,16 @@ steps:
 <p align="center"><sub>pqproof 0.18.0 실제 출력입니다. <code>--lang</code>을 주지 않으면 화면은 로캘을 따릅니다. 한국어·C·POSIX 로캘이면 한국어, 그 밖이면 영어로 나옵니다(결과 폴더는 같습니다).</sub></p>
 
 PQ-Proof를 한 번이라도 돌려 보셨다면, 원하실 때 [Show and tell](https://github.com/g1mn/pqproof/discussions/categories/show-and-tell)에 무엇에 돌렸는지 한 줄 남겨 주세요. "Go 서비스에 inventory, 잘못 잡은 곳 2곳" 정도면 됩니다. 안 맞았던 점도 좋습니다. 다음에 손볼 곳을 정할 때 참고하고, 회사 이름이나 코드는 필요 없습니다.
+
+## 더 보기
+
+[g1mn.github.io/pqproof](https://g1mn.github.io/pqproof/?lang=ko)에 판정 기준, 공개 시험 결과, 한계, 릴리스 기록과 대응표(NIST IR 8547, 2026 시범전환 공모안내서, KISA 민간 전환 가이드 초안, KISA AI 보안 위협 대응 매뉴얼)가 있습니다. KpqC 알고리즘은 [구현 검증](https://github.com/g1mn/pqproof/blob/main/guide/impl.md)에서 답안을 미리 고정해 둔 참조 버전 KAT와 대조합니다. 구현은 실행하지 않습니다.
+
+<p align="center">
+  <a href="https://g1mn.github.io/pqproof/?lang=ko#sec-flow"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/how-it-works.ko.gif" alt="PQ-Proof 동작 흐름: 전환 전과 후의 트리를 같은 규칙으로 검사해 판정과 누구나 다시 계산할 수 있는 증적 해시를 남긴다" width="100%"></a>
+</p>
+
+2026년 양자내성암호 전환 해커톤을 위해 만들었고, 이 도구를 쓴 출품작이 대상(부총리상)을 받았습니다. 과학기술정보통신부와 KISA가 이 도구를 검토하거나 보증하지 않았습니다.
 
 ## 기여
 
