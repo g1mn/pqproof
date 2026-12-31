@@ -10,7 +10,7 @@
   "title": "국가·공공기관 암호 키 관리 가이드라인 (Cryptographic Key Management Guideline)",
   "publisher": "국가정보원·국가보안기술연구소",
   "edition": "Draft dated 2026.12., posted on the National Cyber Security Center notice board on 2026-12-29. Page numbers are the printed page numbers.",
-  "url": "https://www.ncsc.go.kr/",
+  "url": "https://www.ncsc.go.kr/api/file/getfile?filename=b153b584-642e-4a87-8da7-c4f9c367626f",
   "sha256": "ca31ee16930c2e63825d0ce65d805a8203662f53848fa2937c502e67fb81ec3e"
  },
  "wording_en": "How PQ-Proof addresses each item. It does not say that a product meets the document, and the publisher has not reviewed or endorsed it. The document is a draft, and items may change in the final version.",
