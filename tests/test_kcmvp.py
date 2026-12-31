@@ -1,0 +1,68 @@
+"""KCMVP table comparison (pqlite/kcmvp.py): display only, and only with PROFILE=kpqc in inventory."""
+import csv
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import prove  # noqa: E402
+from pqlite.kcmvp import ABSENT, CANDIDATE, CHECK, LISTED, judge, table, tally  # noqa: E402
+
+NAMES = {
+    LISTED: ("RSA-2048", "SSH rsa-3072", "RSA(PHP openssl)-2048", "EC secp256r1", "prime256v1", "P-256(p256)", "ES256", "EC sect283r1", "K-233",
+             "AES/GCM/NoPadding", "SEED", "LEA-256", "ARIA", "HIGHT", "LSH-512/256", "JWT HS256", "SHA3-256", "TLS_AES_128_GCM_SHA256"),
+    CANDIDATE: ("ML-KEM-768", "ML-DSA-65", "SLH-DSA-SHA2-128s", "mldsa87", "HAETAE", "AIMer", "SMAUG-T", "NTRU+", "MLDSA65-ECDSA-P256-SHA512"),
+    CHECK: ("RSA", "RS256", "rsa-sha2-256", "ECDSA", "EC", "EC-KCDSA", "KCDSA", "DH", "ECDHE-ECDSA-AES256-GCM-SHA384", "JWT(알고리즘 미지정)",
+            "HIGH:!aNULL:!MD5:!RC4", "openssl"),
+    ABSENT: ("RSA-1024", "RSA-4096", "PS384", "SHA1withRSA", "ssh-rsa", "EC P-384", "ES384", "ES256K", "secp256k1(k256)", "EC brainpoolP256r1",
+             "EC sect571k1 P256", "X25519", "Ed25519-256", "EdDSA", "DSA", "DSA-1024", "X25519MLKEM768", "mlkem768x25519-sha256", "FN-DSA-512",
+             "Falcon-512", "LMS_SHA256_M32_H10", "DES", "DESede/CBC/PKCS5Padding", "aes128-ctr,3des-cbc", "RC4", "MD5", "sha1", "AES128-SHA"),
+}
+
+
+class Judge(unittest.TestCase):
+    def test_names(self):
+        for want, names in NAMES.items():
+            for n in names:
+                with self.subTest(n):
+                    self.assertEqual(judge(n)[0], want, judge(n))
+
+    def test_pqc_names_are_not_read_as_dsa(self):
+        for n in ("ML-DSA-65", "SLH-DSA-SHA2-128s", "FN-DSA-512"):
+            self.assertNotIn("ElGamal", judge(n)[1])
+
+    def test_rows_left_out(self):
+        row = {"loc": "a.py:1", "use": "서명", "alg": "RSA-2048", "status": "block"}
+        items = [row, dict(row), dict(row, status="comment", loc="a.py:2"), dict(row, use="라이브러리", alg="k256 0.13"),
+                 dict(row, use="프로토콜", alg="TLSv1.2"), dict(row, use="키교환", alg="go 1.24 (go.mod)"), dict(row, alg="")]
+        self.assertEqual([r[0] for r in table(items)], ["a.py:1"])
+        self.assertEqual(sum(tally(table(items)).values()), 1)
+
+
+class Inventory(unittest.TestCase):
+    def run_one(self, env):
+        out = os.path.join(tempfile.mkdtemp(prefix="pqproof-kcmvp-"), "out")
+        s, code = prove.inventory(str(ROOT / "examples" / "classic"), prove.Params(env), out, quiet=True)
+        self.assertEqual(code, 0)
+        return s, pathlib.Path(out)
+
+    def test_only_with_the_korean_profile(self):
+        plain, out = self.run_one({})
+        self.assertNotIn("kcmvp", plain)
+        self.assertFalse((out / "tables" / "kcmvp.csv").exists())
+        s, out2 = self.run_one({"PROFILE": "kpqc"})
+        with open(out2 / "tables" / "kcmvp.csv", encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.reader(f))[1:]
+        self.assertTrue(rows)
+        self.assertEqual(s["kcmvp"], {k: sum(r[3] == k for r in rows) for k in s["kcmvp"]})
+        self.assertEqual(json.loads((out2 / "inventory.json").read_text(encoding="utf-8"))["kcmvp"], s["kcmvp"])
+        self.assertEqual((out / "tables" / "cbom.csv").read_bytes(), (out2 / "tables" / "cbom.csv").read_bytes())
+        self.assertEqual(plain["cbom"], s["cbom"])
+
+
+if __name__ == "__main__":
+    unittest.main()

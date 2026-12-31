@@ -1,0 +1,74 @@
+"""Compare CBOM names with the KCMVP tables printed in the NIS key management guideline (draft, 2026-12, tables 1 to 8).
+Display only: no verdict reads it. The names come from that document alone, so a name it does not print is 'not in the tables',
+which is not the same as 'not validated'. Whether a cryptographic module holds a KCMVP certificate cannot be seen from code."""
+import re
+
+LISTED, CANDIDATE, CHECK, ABSENT = "표에 있음", "후보군", "확인 필요", "표에 없음"
+EN = {LISTED: "in the tables", CANDIDATE: "PQC candidate", CHECK: "needs a look", ABSENT: "not in the tables"}
+ORDER = (ABSENT, CHECK, CANDIDATE, LISTED)
+SKIP_USE = re.compile(r"라이브러리|toolchain|provider|base-image|프로토콜|파일|TLS 엔드포인트")
+SKIP_ALG = re.compile(r"go [0-9.]+ \(go\.mod\)|/\S*")
+
+_F = re.IGNORECASE
+_B, _E = r"(?<![a-z0-9])", r"(?![a-z0-9])"
+
+
+def _rx(s):
+    return re.compile(s, _F)
+
+
+CURVE_OK = _rx(rf"secp?-?(?:224|256)r1|prime256v1|{_B}(?:nist|curve)?p-?(?:224|256)(?![0-9k])|sect(?:233|283)[rk]1|{_B}[bk]-(?:233|283){_E}|{_B}es256{_E}")
+EC = _rx(rf"ecdsa|ecdh|kcdsa|elliptic|{_B}ecc?{_E}|{_B}ec_")
+RSA = _rx(rf"rsa|{_B}(?:rs|ps)256{_E}")
+RSA_SIZE = _rx(r"rsa[^,:]*?[-_ (]([0-9]{4,5})(?![0-9])|rsa[-_ ]?(512|768)(?![0-9])")
+RULES = (
+    (_rx(r"secp?-?(?:160|192|256k|384|521)|brainpool|prime(?:192|239)|sect(?!(?:233|283)[rk]1)[0-9]+|"
+         rf"{_B}(?:nist|curve)?p-?(?:192|384|521)(?![0-9])|{_B}(?:es256k|es384|es512){_E}"), ABSENT, "곡선이 표 6·7에 없다"),
+    (_rx(r"x25519|x448|curve25519|curve448|ed25519|ed448|eddsa|sr25519|crypto_(?:box|scalarmult|sign|kx)|tweetnacl"), ABSENT, "표 6·7에 없는 알고리즘"),
+    (_rx(r"(?<![a-z0-9-])dsa(?![a-z0-9])|ssh-dss|with-?dsa|elgamal"), ABSENT, "DSA·ElGamal은 표에 없다"),
+    (_rx(r"fn[-_]?dsa|falcon|sntrup|kyber|dilithium|sphincs|hqc|mceliece|frodo|xmss|" + rf"{_B}(?:lms|hss)(?![a-z])"), ABSENT, "후보군에 없는 양자내성암호"),
+    (_rx(rf"(?:{_B}|triple|3)des{_E}|desede|des-(?:ede|cbc)|{_B}a?rc[24]{_E}|arcfour|blowfish|chacha|{_B}(?:cast5|idea){_E}"), ABSENT, "표 2에 없는 암호"),
+    (_rx(rf"md5|sha-?1(?![0-9])|-sha(?=$|[:,\s])|{_B}ssh-rsa{_E}|ripemd|blake"), ABSENT, "표 1에 없는 해시"),
+    (_rx(rf"{_B}(?:rs|ps)(?:384|512){_E}|sha-?(?:384|512)with-?rsa"), ABSENT, "이 해시와의 조합은 표 6에 없다"),
+    (_rx(r"ml[-_]?kem|smaug|ntru\+|ntru_?plus|ml[-_]?dsa|slh[-_]?dsa|haetae|aimer"), CANDIDATE, "2026년 9월 발표된 양자내성암호 후보군이고 아직 검증대상이 아니다"),
+    (_rx(rf"aes|{_B}(?:aria|lea|seed|hight)(?![a-z])"), LISTED, "표 2의 블록암호(운영모드는 따로 확인)"),
+    (_rx(rf"{_B}hs(?:256|384|512){_E}|hmac[-_]?sha-?(?:2|3|256|384|512)|{_B}[cg]mac"), LISTED, "표 3의 메시지 인증 코드"),
+    (_rx(r"sha-?(?:2|3|224|256|384|512)(?![0-9])|" + rf"{_B}lsh(?![a-z])"), LISTED, "표 1의 해시"),
+)
+
+
+def judge(alg):
+    """(label, reason) for one algorithm cell. Several names in one cell: the label furthest from the tables wins and every reason is kept."""
+    a = re.sub(r"![^:,\s]+", "", alg or "")  # an OpenSSL cipher string names what it excludes with '!'
+    hits = [(label, why) for rx, label, why in RULES if rx.search(a)]
+    if RSA.search(a):
+        m = RSA_SIZE.search(a)
+        n = m and (m[1] or m[2])
+        hits.append((CHECK, "RSA 키 길이를 이 줄에서 알 수 없다(표에는 2048·3072)") if not n else
+                    (LISTED, "표 5·6의 RSA 길이(패딩과 해시는 따로 확인)") if n in ("2048", "3072") else
+                    (ABSENT, f"RSA {n}비트는 표 5·6에 없다"))
+    if CURVE_OK.search(a):
+        hits.append((LISTED, "표 6·7의 곡선"))
+    elif EC.search(a) and not RULES[0][0].search(a) and not RULES[1][0].search(a):
+        hits.append((CHECK, "곡선이나 키 길이를 이 줄에서 알 수 없다"))
+    if re.search(rf"{_B}dhe?{_E}|diffie|ffdhe", a, _F):
+        hits.append((CHECK, "DH는 표 7의 공개 키·개인 키 길이와 맞는지 확인한다"))
+    if not hits:
+        return CHECK, "표와 대조할 알고리즘 이름이 없다"
+    label = min((h[0] for h in hits), key=ORDER.index)
+    return label, " · ".join(dict.fromkeys(w for _, w in sorted(hits, key=lambda h: ORDER.index(h[0]))))
+
+
+def table(items):
+    """Rows (location, use, algorithm, label, reason), one per location and name; comments and test-only rows are left out."""
+    rows = {}
+    for it in items:
+        alg = (it["alg"] or "").strip()
+        if it["status"] == "comment" or not alg or SKIP_USE.match(it["use"] or "") or SKIP_ALG.fullmatch(alg):
+            continue
+        rows.setdefault((it["loc"], alg), [it["loc"], it["use"], alg, *judge(alg)])
+    return sorted(rows.values(), key=lambda r: (ORDER.index(r[3]), r[0], r[2]))
+
+
+def tally(rows):
+    return {k: sum(1 for r in rows if r[3] == k) for k in ORDER}
