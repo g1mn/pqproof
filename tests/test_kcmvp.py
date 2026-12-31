@@ -20,14 +20,14 @@ NAMES = {
     CANDIDATE: ("ML-KEM-768", "ML-DSA-65", "SLH-DSA-SHA2-128s", "mldsa87", "HAETAE", "AIMer", "SMAUG-T", "NTRU+", "MLDSA65-ECDSA-P256-SHA512",
                 "ML_DSA_65", "SLH_DSA_SHAKE_256f"),
     CHECK: ("RSA", "RS256", "rsa-sha2-256", "ECDSA", "EC", "EC-KCDSA", "KCDSA", "DH", "ECDHE-ECDSA-AES256-GCM-SHA384", "JWT(알고리즘 미지정)",
-            "HIGH:!aNULL:!MD5:!RC4", "openssl", "RSA / ML-KEM-1024", "RSAES", "Universal", "DH-2048", "DiffieHellman-2048",
+            "HIGH:!aNULL:!MD5:!RC4", "openssl", "RSA / ML-KEM-1024", "RSAES", "Universal", "DH-2048", "DiffieHellman-2048", "DH 파라미터(/etc/ssl/dh-2026.pem)",
             "TLS_RSA_WITH_AES_128_CBC_SHA256"),
     ABSENT: ("RSA-1024", "RSA-4096", "PS384", "SHA1withRSA", "ssh-rsa", "EC P-384", "ES384", "ES256K", "secp256k1(k256)", "EC brainpoolP256r1",
              "EC sect571k1 P256", "X25519", "Ed25519-256", "EdDSA", "DSA", "DSA-1024", "X25519MLKEM768", "mlkem768x25519-sha256", "FN-DSA-512",
              "Falcon-512", "LMS_SHA256_M32_H10", "DES", "DESede/CBC/PKCS5Padding", "aes128-ctr,3des-cbc", "RC4", "MD5", "sha1", "AES128-SHA",
              "RSA4096", "RSA-2048, RSA-4096", "SHA-512/256", "SHA512withECDSA prime256v1", "HIGHT-GMAC", "PBKDF2WithHmacSHA1", "HKDF-SHA256",
              "TLS_RSA_WITH_AES_128_CBC_SHA", "AES_128_CBC_SHA", "rsa-sha2-512", "Curve.P_384", "DH-1024", "ffdhe4096", "DiffieHellman-1024", "OID id_dsa", "OID id_dsa_with_sha3_256", "RSA/ECB/PKCS1Padding-1024",
-             "RSA PKCS#1 v1.5-4096", "JWT RSA512", "ECDSA-384", "SHA", "Diffie-Hellman-4096",
+             "RSA PKCS#1 v1.5-4096", "JWT RSA512", "RSA/ECDSA 서명 RSA-SHA512", "ECDSA-384", "hmac-sha2-256,umac-128-etm@openssh.com", "SHA", "Diffie-Hellman-4096",
              "DES3", "TDES", "Camellia/CBC/PKCS5Padding", "MD4", "SM3", "SHA384withECDSA", "EC P-256, ecdsa-with-SHA384", "rsa_pss_rsae_sha512"),
 }
 
@@ -62,6 +62,7 @@ class Judge(unittest.TestCase):
     def test_rows_left_out(self):
         row = {"loc": "a.py:1", "use": "서명", "alg": "RSA-2048", "status": "block"}
         items = [row, dict(row), dict(row, status="comment", loc="a.py:2"), dict(row, use="라이브러리", alg="k256 0.13"),
+                 dict(row, use="해시", alg="sha1", status="info", note="주석", loc="a.py:3"), dict(row, alg="RC4", status="info", note="테스트·예제", loc="a.py:4"),
                  dict(row, use="프로토콜", alg="TLSv1.2"), dict(row, use="키교환", alg="go 1.24 (go.mod)"), dict(row, alg="")]
         self.assertEqual([r[0] for r in table(items)], ["a.py:1"])
         self.assertEqual(sum(tally(table(items)).values()), 1)

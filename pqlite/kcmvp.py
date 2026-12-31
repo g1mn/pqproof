@@ -3,6 +3,8 @@ Display only: no verdict reads it. The names come from that document alone, so a
 which is not the same as 'not validated'. Whether a cryptographic module holds a KCMVP certificate cannot be seen from code."""
 import re
 
+from .rules import cbom_flags
+
 LISTED, CANDIDATE, CHECK, ABSENT = "표에 있음", "후보군", "확인 필요", "표에 없음"
 EN = {LISTED: "in the tables", CANDIDATE: "PQC candidate", CHECK: "needs a look", ABSENT: "not in the tables"}
 ORDER = (ABSENT, CHECK, CANDIDATE, LISTED)
@@ -30,10 +32,11 @@ RULES = (
     (_rx(r"fn[-_]?dsa|falcon|sntrup|kyber|dilithium|sphincs|hqc|mceliece|frodo|xmss|" + rf"{_B}(?:lms|hss)(?![a-z])"), ABSENT, "후보군에 없는 양자내성암호"),
     (_rx(rf"(?:{_B}|triple|3)des3?{_E}|desede|tdes|tdea|camellia|salsa20|{_B}(?:sm4|rc5){_E}|des-(?:ede|cbc)|{_B}a?rc[24]{_E}|arcfour|blowfish|chacha|{_B}(?:cast5|idea){_E}"), ABSENT, "표 2에 없는 암호"),
     (_rx(rf"md[245](?![0-9])|{_B}sm3{_E}|whirlpool|sha[-_]?1(?![0-9])|(?:^|[-_])sha(?=$|[:,\s])|{_B}ssh-rsa{_E}|ripemd|blake"), ABSENT, "표 1에 없는 해시"),
-    (_rx(rf"{_B}(?:rs|ps)(?:384|512){_E}|sha-?(?:384|512)with-?(?:rsa|ecdsa)|ecdsa-with-sha-?(?:384|512)|rsa-sha2-(?:384|512)|jwt rsa(?:384|512)|rsa_(?:pkcs1|pss_[a-z]{{1,8}})_sha(?:384|512)"), ABSENT, "이 해시와의 조합은 표 6에 없다"),
+    (_rx(rf"{_B}(?:rs|ps)(?:384|512){_E}|sha-?(?:384|512)with-?(?:rsa|ecdsa)|ecdsa-with-sha-?(?:384|512)|rsa-sha2?-?(?:384|512)|jwt rsa(?:384|512)|rsa_(?:pkcs1|pss_[a-z]{{1,8}})_sha(?:384|512)"), ABSENT, "이 해시와의 조합은 표 6에 없다"),
     (_rx(r"sha-?512[/_-](?:224|256)(?![0-9])"), ABSENT, "SHA-512/224와 SHA-512/256은 표 1에 없다"),
     (_rx(r"hight[-_ ]{0,2}gmac|gmac[-_ (]{0,2}hight"), ABSENT, "HIGHT 기반 GMAC은 표 3에 없다"),
     (_rx(rf"(?:{_B}dhe?|ffdhe|diffie[-_ ]?hellman)[-_ ]?(?!(?:2048|3072)(?![0-9]))[0-9]{{3,5}}"), ABSENT, "DH 키 길이가 표 7에 없다"),
+    (_rx(r"umac|poly1305"), ABSENT, "표 3에 없는 메시지 인증 코드"),
     (_rx(r"hkdf|scrypt|bcrypt|argon2|dual[-_]?ec"), ABSENT, "표 4·8에 없는 알고리즘"),
     (_rx(r"ml[-_]?kem|smaug|ntru\+|ntru_?plus|ml[-_]?dsa|slh[-_]?dsa|haetae|aimer"), CANDIDATE, "2026년 9월 발표된 양자내성암호 후보군이고 아직 검증대상이 아니다"),
     (_rx(rf"(?<!rs)aes|{_B}(?:aria|lea|seed|hight)(?![a-z])"), LISTED, "표 2의 블록암호(운영모드는 따로 확인)"),
@@ -46,7 +49,7 @@ RULES = (
 
 def judge(alg):
     """(label, reason) for one algorithm cell. Several names in one cell: the label furthest from the tables wins and every reason is kept."""
-    a = re.sub(r"![^:,\s]+", "", alg or "")  # an OpenSSL cipher string names what it excludes with '!'
+    a = re.sub(r"![^:,\s]+|\([^()]*/[^()]*\)", "", alg or "")  # an OpenSSL cipher string names what it excludes with '!'; a file path in brackets is no name
     hits = [(label, why) for rx, label, why in RULES if rx.search(a)]
     if RSA.search(a):
         sizes = [m[1] or m[2] or m[3] for m in RSA_SIZE.finditer(a)]
@@ -69,7 +72,7 @@ def table(items):
     rows = {}
     for it in items:
         alg = (it["alg"] or "").strip()
-        if it["status"] == "comment" or not alg or SKIP_USE.match(it["use"] or "") or SKIP_ALG.fullmatch(alg):
+        if it["status"] == "comment" or cbom_flags(it.get("note")) or not alg or SKIP_USE.match(it["use"] or "") or SKIP_ALG.fullmatch(alg):
             continue
         rows.setdefault((it["loc"], alg), [it["loc"], it["use"], alg, *judge(alg)])
     return sorted(rows.values(), key=lambda r: (ORDER.index(r[3]), r[0], r[2]))
