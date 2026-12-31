@@ -10,9 +10,9 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
-## [Unreleased]
+## [0.19.0] - 2027-01-01
 
-Unreleased: ruleset 18, evidence format 6 (unchanged).
+Tool 0.19.0 (new detection rules that can move a verdict, so MINOR), ruleset 18, evidence format 6 (unchanged), `tls_probe` 0.8.0 (unchanged).
 
 **Verdict impact (판정 영향): yes, for trees with PHP code.** None of the 47 golden cases moved. A PHP tree can get more rows, so a tree that passed with 0.18.0 can now fail, or with `ASK=1` ask for a look.
 
