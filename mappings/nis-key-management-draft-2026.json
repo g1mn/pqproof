@@ -26,7 +26,7 @@
    "about_en": "Algorithms on the KCMVP list (the algorithms the Korea Cryptographic Module Validation Program covers) must be used first when protecting data.",
    "about_ko": "데이터를 암호로 보호할 때는 암호모듈 검증제도(KCMVP) 검증대상 암호알고리즘을 우선 사용하여야 한다.",
    "status": "partial",
-   "note_en": "With PROFILE=kpqc, inventory compares the algorithm names in the CBOM with tables 1 to 8 of this guideline and labels them in the tables, candidate, needs a look or not in the tables (tables/kcmvp.csv). It is a display and no verdict uses it.",
+   "note_en": "With PROFILE=kpqc, inventory compares the algorithm names in the CBOM with tables 1 to 8 of this guideline and labels them in the tables, PQC candidate, needs a look or not in the tables (tables/kcmvp.csv). It is a display and no verdict uses it.",
    "note_ko": "PROFILE=kpqc로 inventory를 돌리면 CBOM의 알고리즘 이름을 이 가이드라인 표 1~8과 견줘 '표에 있음, 후보군, 확인 필요, 표에 없음'으로 적는다(tables/kcmvp.csv). 표시만 하고 판정에는 쓰지 않는다.",
    "evidence": [
     {
@@ -134,8 +134,8 @@
    "about_en": "An algorithm or key length that is no longer strong enough must be replaced, and data that still needs protection must be protected again with the new algorithm or key length.",
    "about_ko": "안전성이 부족해진 알고리즘이나 키 길이는 변경하여야 하고, 계속 보호할 데이터는 새 알고리즘이나 키 길이로 다시 보호하여야 한다.",
    "status": "partial",
-   "note_en": "c-classic and a-cbom show the classical public-key code left after the change. A line named legacy passes while it reads old data, but not when it holds an encryption, signing or key generation call the rules know. In Legacy*.java files, file writes such as Files.write also count as legacy writes and fail.",
-   "note_ko": "c-classic과 a-cbom이 전환 뒤에 남은 기존 공개키 코드를 보인다. 이름에 legacy가 있는 줄은 예전 데이터를 읽는 동안에는 통과하지만, 규칙에 있는 암호화·서명·키 생성 호출이 있으면 허용하지 않는다. Legacy*.java 파일에서는 Files.write 같은 파일 쓰기도 레거시 쓰기로 세어 실패한다.",
+   "note_en": "c-classic and a-cbom show the classical public-key code left after the change. A line named legacy passes when it only reads or verifies old data, but not when it holds an encryption, signing or key generation call the rules know. In Legacy*.java files, file writes such as Files.write also count as legacy writes and fail.",
+   "note_ko": "c-classic과 a-cbom이 전환 뒤에 남은 기존 공개키 코드를 보인다. 이름에 legacy가 있는 줄은 예전 데이터를 읽거나 검증하기만 하면 통과하지만, 규칙에 있는 암호화·서명·키 생성 호출이 있으면 허용하지 않는다. Legacy*.java 파일에서는 Files.write 같은 파일 쓰기도 레거시 쓰기로 세어 실패한다.",
    "evidence": [
     {
      "file": "pqlite/rules.py",
@@ -214,20 +214,10 @@
    "quote": null,
    "about_en": "The confidentiality of key information that must stay secret, such as symmetric and private keys, shared secrets and generator seeds, must be protected.",
    "about_ko": "대칭 키와 개인 키, 공유 비밀과 난수발생기 시드 등 공개되면 안 되는 키 정보의 기밀성을 보호하여야 한다.",
-   "status": "partial",
-   "note_en": "The scanner lists PEM keys written in code or settings, key files and key stores (JKS, PKCS#12) in the tree. It records the algorithm when it can read them and leaves the ones locked with a password as unresolved.",
-   "note_ko": "검사 트리의 코드·설정에 적힌 PEM 키, 키 파일, 키 저장소(JKS, PKCS#12)를 찾아 적는다. 읽을 수 있으면 알고리즘도 적고, 암호가 걸려 읽지 못하면 미확인으로 남긴다.",
-   "evidence": [
-    {
-     "file": "scan/cbom-scan.sh",
-     "symbols": [
-      "pem_blocks()",
-      "scan_embedded()",
-      "scan_store()",
-      "scan_keys()"
-     ]
-    }
-   ],
+   "status": "gap",
+   "note_en": "PQ-Proof does not judge whether keys are kept confidential. The scanner lists PEM keys written in code or settings, key files and key stores (JKS, PKCS#12) in the tree. It records the algorithm when it can read them and leaves the ones locked with a password as unresolved.",
+   "note_ko": "키의 기밀성이 지켜지는지는 판정하지 않는다. 다만 검사 트리의 코드·설정에 적힌 PEM 키, 키 파일, 키 저장소(JKS, PKCS#12)를 찾아 적는다. 읽을 수 있으면 알고리즘도 적고, 암호가 걸려 읽지 못하면 미확인으로 남긴다.",
+   "evidence": [],
    "remaining_en": [
     "A key in plain text is not a failure in itself. The verdict looks only at the algorithm, so a plain ML-KEM-768 or ML-DSA-65 private key does not block.",
     "Symmetric keys written as hex or base64 text, passwords and tokens are not looked for.",

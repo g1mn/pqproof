@@ -16,15 +16,17 @@ from pqlite.kcmvp import ABSENT, CANDIDATE, CHECK, LISTED, judge, table, tally  
 NAMES = {
     LISTED: ("RSA-2048", "SSH rsa-3072", "RSA(PHP openssl)-2048", "EC secp256r1", "prime256v1", "P-256(p256)", "ES256", "EC sect283r1", "K-233",
              "AES/GCM/NoPadding", "SEED", "LEA-256", "ARIA", "HIGHT", "LSH-512/256", "JWT HS256", "SHA3-256", "TLS_AES_128_GCM_SHA256",
-             "RSA2048", "RSA_3072", "PBKDF2WithHmacSHA256", "KBKDF", "CTR_DRBG", "HMAC-DRBG"),
+             "RSA2048", "RSA_3072", "PBKDF2WithHmacSHA256", "KBKDF", "CTR_DRBG", "HMAC-DRBG", "RSAES-OAEP-2048", "Curve.P_256"),
     CANDIDATE: ("ML-KEM-768", "ML-DSA-65", "SLH-DSA-SHA2-128s", "mldsa87", "HAETAE", "AIMer", "SMAUG-T", "NTRU+", "MLDSA65-ECDSA-P256-SHA512",
                 "ML_DSA_65", "SLH_DSA_SHAKE_256f"),
     CHECK: ("RSA", "RS256", "rsa-sha2-256", "ECDSA", "EC", "EC-KCDSA", "KCDSA", "DH", "ECDHE-ECDSA-AES256-GCM-SHA384", "JWT(알고리즘 미지정)",
-            "HIGH:!aNULL:!MD5:!RC4", "openssl"),
+            "HIGH:!aNULL:!MD5:!RC4", "openssl", "RSA / ML-KEM-1024", "RSAES", "DH-2048",
+            "TLS_RSA_WITH_AES_128_CBC_SHA256"),
     ABSENT: ("RSA-1024", "RSA-4096", "PS384", "SHA1withRSA", "ssh-rsa", "EC P-384", "ES384", "ES256K", "secp256k1(k256)", "EC brainpoolP256r1",
              "EC sect571k1 P256", "X25519", "Ed25519-256", "EdDSA", "DSA", "DSA-1024", "X25519MLKEM768", "mlkem768x25519-sha256", "FN-DSA-512",
              "Falcon-512", "LMS_SHA256_M32_H10", "DES", "DESede/CBC/PKCS5Padding", "aes128-ctr,3des-cbc", "RC4", "MD5", "sha1", "AES128-SHA",
-             "RSA4096", "RSA-2048, RSA-4096", "SHA-512/256", "SHA512withECDSA prime256v1", "HIGHT-GMAC", "PBKDF2WithHmacSHA1", "HKDF-SHA256"),
+             "RSA4096", "RSA-2048, RSA-4096", "SHA-512/256", "SHA512withECDSA prime256v1", "HIGHT-GMAC", "PBKDF2WithHmacSHA1", "HKDF-SHA256",
+             "TLS_RSA_WITH_AES_128_CBC_SHA", "AES_128_CBC_SHA", "rsa-sha2-512", "Curve.P_384", "DH-1024", "ffdhe4096"),
 }
 
 
@@ -38,6 +40,9 @@ class Judge(unittest.TestCase):
     def test_pqc_names_are_not_read_as_dsa(self):
         for n in ("ML-DSA-65", "ML_DSA_65", "SLH-DSA-SHA2-128s", "FN-DSA-512"):
             self.assertNotIn("ElGamal", judge(n)[1])
+
+    def test_rsaes_is_not_read_as_aes(self):
+        self.assertNotIn("블록암호", judge("RSAES-OAEP-2048")[1])
 
     def test_long_cells_are_quick(self):
         for cell in ("rsa" * 20000, "rsa " * 20000, "hight " * 10000, "gmac" * 10000 + "1", "!" * 40000, "a-" * 20000, "sect" * 10000):

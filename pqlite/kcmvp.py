@@ -17,24 +17,25 @@ def _rx(s):
     return re.compile(s, _F)
 
 
-CURVE_OK = _rx(rf"secp?-?(?:224|256)r1|prime256v1|{_B}(?:nist|curve)?p-?(?:224|256)(?![0-9k])|sect(?:233|283)[rk]1|{_B}[bk]-(?:233|283){_E}|{_B}es256{_E}")
+CURVE_OK = _rx(rf"secp?-?(?:224|256)r1|prime256v1|{_B}(?:nist|curve)?p[-_]?(?:224|256)(?![0-9k])|sect(?:233|283)[rk]1|{_B}[bk]-(?:233|283){_E}|{_B}es256{_E}")
 EC = _rx(rf"ecdsa|ecdh|kcdsa|elliptic|{_B}ecc?{_E}|{_B}ec_")
 RSA = _rx(rf"rsa|{_B}(?:rs|ps)256{_E}")
-RSA_SIZE = _rx(r"rsa[^0-9,:]{0,40}([0-9]{4,5})(?![0-9])|rsa[-_ ]?(512|768)(?![0-9])")
+RSA_SIZE = _rx(r"rsa(?:(?!kem|ml|dsa|dh)[^0-9,:/+]){0,40}([0-9]{4,5})(?![0-9])|rsa[-_ ]?(512|768)(?![0-9])")
 RULES = (
     (_rx(r"secp?-?(?:160|192|256k|384|521)|brainpool|prime(?:192|239)|sect(?!(?:233|283)[rk]1)[0-9]+|"
-         rf"{_B}(?:nist|curve)?p-?(?:192|384|521)(?![0-9])|{_B}(?:es256k|es384|es512){_E}"), ABSENT, "곡선이 표 6·7에 없다"),
+         rf"{_B}(?:nist|curve)?p[-_]?(?:192|384|521)(?![0-9])|{_B}(?:es256k|es384|es512){_E}"), ABSENT, "곡선이 표 6·7에 없다"),
     (_rx(r"x25519|x448|curve25519|curve448|ed25519|ed448|eddsa|sr25519|crypto_(?:box|scalarmult|sign|kx)|tweetnacl"), ABSENT, "표 6·7에 없는 알고리즘"),
     (_rx(r"(?<![a-z0-9_-])dsa(?![a-z0-9])|ssh-dss|with-?dsa|elgamal"), ABSENT, "DSA·ElGamal은 표에 없다"),
     (_rx(r"fn[-_]?dsa|falcon|sntrup|kyber|dilithium|sphincs|hqc|mceliece|frodo|xmss|" + rf"{_B}(?:lms|hss)(?![a-z])"), ABSENT, "후보군에 없는 양자내성암호"),
     (_rx(rf"(?:{_B}|triple|3)des{_E}|desede|des-(?:ede|cbc)|{_B}a?rc[24]{_E}|arcfour|blowfish|chacha|{_B}(?:cast5|idea){_E}"), ABSENT, "표 2에 없는 암호"),
-    (_rx(rf"md5|sha-?1(?![0-9])|-sha(?=$|[:,\s])|{_B}ssh-rsa{_E}|ripemd|blake"), ABSENT, "표 1에 없는 해시"),
-    (_rx(rf"{_B}(?:rs|ps)(?:384|512){_E}|sha-?(?:384|512)with-?(?:rsa|ecdsa)"), ABSENT, "이 해시와의 조합은 표 6에 없다"),
+    (_rx(rf"md5|sha[-_]?1(?![0-9])|[-_]sha(?=$|[:,\s])|{_B}ssh-rsa{_E}|ripemd|blake"), ABSENT, "표 1에 없는 해시"),
+    (_rx(rf"{_B}(?:rs|ps)(?:384|512){_E}|sha-?(?:384|512)with-?(?:rsa|ecdsa)|rsa-sha2-(?:384|512)"), ABSENT, "이 해시와의 조합은 표 6에 없다"),
     (_rx(r"sha-?512[/_-](?:224|256)(?![0-9])"), ABSENT, "SHA-512/224와 SHA-512/256은 표 1에 없다"),
     (_rx(r"hight[-_ ]{0,2}gmac|gmac[-_ (]{0,2}hight"), ABSENT, "HIGHT 기반 GMAC은 표 3에 없다"),
+    (_rx(rf"(?:{_B}dhe?|ffdhe)[-_ ]?(?!2048|3072)[0-9]{{3,5}}"), ABSENT, "DH 키 길이가 표 7에 없다"),
     (_rx(r"hkdf|scrypt|bcrypt|argon2|dual[-_]?ec"), ABSENT, "표 4·8에 없는 알고리즘"),
     (_rx(r"ml[-_]?kem|smaug|ntru\+|ntru_?plus|ml[-_]?dsa|slh[-_]?dsa|haetae|aimer"), CANDIDATE, "2026년 9월 발표된 양자내성암호 후보군이고 아직 검증대상이 아니다"),
-    (_rx(rf"aes|{_B}(?:aria|lea|seed|hight)(?![a-z])"), LISTED, "표 2의 블록암호(운영모드는 따로 확인)"),
+    (_rx(rf"(?<!rs)aes|{_B}(?:aria|lea|seed|hight)(?![a-z])"), LISTED, "표 2의 블록암호(운영모드는 따로 확인)"),
     (_rx(rf"{_B}hs(?:256|384|512){_E}|hmac[-_]?sha-?(?:2|3|256|384|512)|{_B}[cg]mac"), LISTED, "표 3의 메시지 인증 코드"),
     (_rx(r"kbkdf|pbkdf"), LISTED, "표 4의 키 유도 함수"),
     (_rx(r"(?:ctr|hash|hmac)[-_]?drbg"), LISTED, "표 8의 난수발생기"),
