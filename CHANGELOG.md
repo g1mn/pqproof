@@ -29,7 +29,7 @@ On 75 PHP files with classical cryptography from 21 repositories that the rules 
 ### Added
 
 - Rules for PHP: OpenSSL and libsodium functions, phpseclib, JWT and JOSE libraries, and `composer.json` packages. DESIGN.md, "Coverage", lists them and says what they do not read.
-- PHP detection covers cryptographic SM2 names, public-key and signature OIDs, COSE signature lists, U2F and VAPID keys, BitWasp factories, PASETO Version1 to Version4, Ristretto255 point operations and more OpenSSL and sodium imports. Unversioned PASETO keys, SSH2 public-key authentication, GnuPG and certificate chain checks get a "to check" row. Reading, parsing or exporting a certificate alone gives no row.
+- PHP detection covers cryptographic SM2 names, public-key and signature OIDs, COSE signature lists, U2F and VAPID keys, BitWasp factories, PASETO Version1 to Version4, Ristretto255 point operations and more OpenSSL and sodium imports. Unversioned PASETO keys, SSH2 public-key authentication, GnuPG and certificate chain checks get a "to check" row. `openssl_x509_read`, `openssl_x509_parse` and `openssl_x509_export` alone give no row.
 - `pqproof inventory` with `PROFILE=kpqc` writes `tables/kcmvp.csv`, which puts each CBOM name next to the KCMVP tables printed in the draft NIS key management guideline. It changes no verdict and does not check whether a cryptographic module is validated.
 - A mapping to the draft NIS key management guideline (`mappings/nis-key-management-draft-2026.json`): of 14 items, PQ-Proof checks part of 5 and does not check 8, and 1 does not apply.
 
