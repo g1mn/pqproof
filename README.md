@@ -83,7 +83,7 @@ Tried PQ-Proof on something? If you like, leave a line in [Show and tell](https:
 
 ## More
 
-[g1mn.github.io/pqproof](https://g1mn.github.io/pqproof/?lang=en) has what it judges, public test results, limits, release notes, and mappings to NIST IR 8547, the Korean pilot call, the KISA private-sector guide draft, its AI security manual, and draft NIS guidelines. For KpqC algorithms, the [implementation check](https://github.com/g1mn/pqproof/blob/main/guide/impl.md) matches answers against pinned reference KATs without running the implementation.
+[g1mn.github.io/pqproof](https://g1mn.github.io/pqproof/?lang=en) has what it judges, public test results, limits, release notes, and mappings to NIST IR 8547, the Korean pilot call, the KISA private-sector guide draft and AI security manual, and draft NIS guidelines. For KpqC algorithms, the [implementation check](https://github.com/g1mn/pqproof/blob/main/guide/impl.md) matches answers against pinned reference KATs without running the implementation.
 
 <p align="center">
   <a href="https://g1mn.github.io/pqproof/?lang=en#sec-flow"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/how-it-works.en.gif" alt="How PQ-Proof works: the trees before and after go through the same fixed rules to one verdict and an evidence hash anyone can recompute" width="100%"></a>
