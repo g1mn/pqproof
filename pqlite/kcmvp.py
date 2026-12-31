@@ -36,10 +36,10 @@ RULES = (
     (_rx(r"hkdf|scrypt|bcrypt|argon2|dual[-_]?ec"), ABSENT, "표 4·8에 없는 알고리즘"),
     (_rx(r"ml[-_]?kem|smaug|ntru\+|ntru_?plus|ml[-_]?dsa|slh[-_]?dsa|haetae|aimer"), CANDIDATE, "2026년 9월 발표된 양자내성암호 후보군이고 아직 검증대상이 아니다"),
     (_rx(rf"(?<!rs)aes|{_B}(?:aria|lea|seed|hight)(?![a-z])"), LISTED, "표 2의 블록암호(운영모드는 따로 확인)"),
-    (_rx(rf"{_B}hs(?:256|384|512){_E}|hmac[-_]?sha-?(?:2|3|256|384|512)|{_B}[cg]mac"), LISTED, "표 3의 메시지 인증 코드"),
+    (_rx(rf"{_B}hs(?:256|384|512){_E}|hmac[-_]?sha-?(?:2|3|256|384|512)|[cg]mac"), LISTED, "표 3의 메시지 인증 코드"),
     (_rx(r"kbkdf|pbkdf"), LISTED, "표 4의 키 유도 함수"),
     (_rx(r"(?:ctr|hash|hmac)[-_]?drbg"), LISTED, "표 8의 난수발생기"),
-    (_rx(r"sha-?(?:2|3|224|256|384|512)(?![0-9])|" + rf"{_B}lsh(?![a-z])"), LISTED, "표 1의 해시"),
+    (_rx(r"sha-?(?:2|3|224|256|384|512)(?![0-9]|[/_-](?:224|256)(?![0-9]))|" + rf"{_B}lsh(?![a-z])"), LISTED, "표 1의 해시"),
 )
 
 

@@ -44,6 +44,10 @@ class Judge(unittest.TestCase):
     def test_rsaes_is_not_read_as_aes(self):
         self.assertNotIn("블록암호", judge("RSAES-OAEP-2048")[1])
 
+    def test_reasons_do_not_contradict(self):
+        self.assertNotIn("표 1의 해시", judge("SHA-512/256")[1])
+        self.assertIn("표 3", judge("AESCMAC")[1])
+
     def test_long_cells_are_quick(self):
         for cell in ("rsa" * 20000, "rsa " * 20000, "hight " * 10000, "gmac" * 10000 + "1", "!" * 40000, "a-" * 20000, "sect" * 10000):
             start = time.monotonic()

@@ -38,12 +38,12 @@
     }
    ],
    "remaining_en": [
-    "The scanner does not look for the names ARIA, LEA, HIGHT and LSH, so this is not a full list of symmetric algorithms and hashes.",
+    "The scanner does not look for the names ARIA, LEA, HIGHT and LSH, nor for key derivation functions (PBKDF2, HKDF and others) and random bit generators, so this is not a full list of the cryptography in the code.",
     "Only names are compared. A listed name does not mean that its combination of cipher, hash and key length, its block mode or its padding is listed.",
     "Whether the exception for other standard algorithms (ALG-1(1)) applies is for a person to decide."
    ],
    "remaining_ko": [
-    "스캐너가 ARIA, LEA, HIGHT, LSH 이름은 찾지 않으므로 대칭키 암호와 해시의 전체 목록이 아니다.",
+    "스캐너는 ARIA, LEA, HIGHT, LSH와 키 유도 함수(PBKDF2, HKDF 등), 난수발생기의 이름을 찾지 않으므로 코드에 쓴 암호의 전체 목록이 아니다.",
     "이름만 견준다. 이름이 표에 있어도 기반 암호·해시·키 길이의 조합, 운영모드, 패딩까지 표에 있다는 뜻은 아니다.",
     "표준 알고리즘을 예외로 쓸 수 있는 경우(ALG-1(1))인지는 사람이 판단한다."
    ]
