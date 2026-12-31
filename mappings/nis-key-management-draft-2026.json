@@ -3,9 +3,9 @@
  "id": "nis-key-management-draft-2026",
  "published": true,
  "checked": "2026-12-31",
- "applies_from": "0.18.0",
- "title_en": "PQ-Proof against the NIS cryptographic key management guideline for national and public institutions (draft, December 2026)",
- "title_ko": "국가·공공기관 암호 키 관리 가이드라인(초안)과 PQ-Proof 대응표",
+ "applies_from": "0.19.0",
+ "title_en": "Mapping of PQ-Proof checks to the NIS cryptographic key management guideline for national and public institutions (draft, December 2026)",
+ "title_ko": "국가·공공기관 암호 키 관리 가이드라인(초안, 2026.12)과 PQ-Proof 대응표",
  "source": {
   "title": "국가·공공기관 암호 키 관리 가이드라인 (Cryptographic Key Management Guideline)",
   "publisher": "국가정보원·국가보안기술연구소",
@@ -23,17 +23,27 @@
     "section": "6.1.8, ALG-1"
    },
    "quote": null,
-   "about_en": "Algorithms validated under the Korean cryptographic module program (KCMVP) come first when protecting data.",
-   "about_ko": "데이터를 보호할 때는 암호모듈 검증제도(KCMVP) 검증대상 알고리즘을 먼저 쓴다.",
-   "status": "gap",
-   "note_en": "The CBOM lists the algorithm names found in the code, but PQ-Proof does not compare them with the KCMVP list. PROFILE=kpqc expects the post-quantum candidates of the 2026-09-01 notice, which are candidates and not validated algorithms yet.",
-   "note_ko": "CBOM에 코드에서 찾은 알고리즘 이름이 나오지만 KCMVP 검증대상 목록과 대조하지는 않는다. PROFILE=kpqc가 기대하는 것은 2026-09-01 공지의 양자내성암호 후보군이고, 아직 검증대상이 아니다.",
-   "evidence": [],
+   "about_en": "Algorithms on the KCMVP list (the algorithms the Korea Cryptographic Module Validation Program covers) must be used first when protecting data.",
+   "about_ko": "데이터를 암호로 보호할 때는 암호모듈 검증제도(KCMVP) 검증대상 암호알고리즘을 우선 사용하여야 한다.",
+   "status": "partial",
+   "note_en": "With PROFILE=kpqc, inventory compares the algorithm names in the CBOM with tables 1 to 8 of this guideline and labels them in the tables, candidate, needs a look or not in the tables (tables/kcmvp.csv). It is a display and no verdict uses it.",
+   "note_ko": "PROFILE=kpqc로 inventory를 돌리면 CBOM의 알고리즘 이름을 이 가이드라인 표 1~8과 견줘 '표에 있음, 후보군, 확인 필요, 표에 없음'으로 적는다(tables/kcmvp.csv). 표시만 하고 판정에는 쓰지 않는다.",
+   "evidence": [
+    {
+     "file": "pqlite/kcmvp.py",
+     "symbols": [
+      "def judge",
+      "def table"
+     ]
+    }
+   ],
    "remaining_en": [
-    "A person compares the CBOM with the KCMVP list."
+    "The scanner does not look for the names ARIA, LEA, HIGHT and LSH, so this is not a full list of symmetric algorithms and hashes.",
+    "Block modes and padding are not compared. Whether the exception for other standard algorithms (ALG-1(1)) applies is for a person to decide."
    ],
    "remaining_ko": [
-    "CBOM과 검증대상 목록의 대조는 사람이 한다."
+    "스캐너가 ARIA, LEA, HIGHT, LSH 이름은 찾지 않으므로 대칭키 암호와 해시의 전체 목록이 아니다.",
+    "운영모드와 패딩은 견주지 않는다. 표준 알고리즘을 예외로 쓸 수 있는 경우(ALG-1(1))인지는 사람이 판단한다."
    ]
   },
   {
@@ -43,11 +53,11 @@
     "section": "6.1.8, ALG-1(2)"
    },
    "quote": null,
-   "about_en": "Use algorithms and key lengths that the separate cryptographic security guideline allows, including those allowed for a limited time.",
-   "about_ko": "'국가·공공기관 암호 안전성 기준'에서 허용(한시적 허용 포함)한 알고리즘과 키 길이를 쓴다.",
+   "about_en": "Algorithms and key lengths that the separate cryptographic security guideline allows, including those allowed for a limited time, must be used.",
+   "about_ko": "'국가·공공기관 암호 안전성 기준'이 허용(한시적 허용 포함)한 알고리즘과 키 길이를 골라 사용하여야 한다.",
    "status": "partial",
-   "note_en": "A classical key whose stated size is below 112-bit security (RSA, DSA, DH or ElGamal under 2048 bits, a curve under 224 bits) blocks in a-cbom even with an allow rule, a hybrid or an allowlist entry. c-classic counts every other classical public-key line left without a recorded reason. The mapping of that guideline is nis-crypto-criteria-draft-2026.",
-   "note_ko": "적힌 길이가 112비트 보안 강도 미만인 기존 공개키(RSA·DSA·DH·ElGamal 2048비트 미만, 224비트 미만 곡선)는 허용 규칙·하이브리드·허용 목록이 있어도 a-cbom에서 막는다. 그 밖의 기존 공개키 줄은 사유 없이 남아 있으면 c-classic이 센다. 그 기준의 대응표는 nis-crypto-criteria-draft-2026이다.",
+   "note_en": "A classical key whose size is read from a key-making API call, a key file or a PEM block and is below 112-bit security (RSA, DSA or DH under 2048 bits, a curve under 224 bits) blocks in a-cbom even with an allow rule, a hybrid or an allowlist entry. c-classic counts every other classical public-key line left without a recorded reason. The mapping of that guideline is nis-crypto-criteria-draft-2026.",
+   "note_ko": "키를 만드는 API 호출, 키 파일, PEM에서 읽은 길이가 112비트 보안 강도 미만인 기존 공개키(RSA·DSA·DH 2048비트 미만, 224비트 미만 곡선)는 허용 규칙·하이브리드·허용 목록이 있어도 a-cbom에서 막는다. 그 밖의 기존 공개키 줄은 사유 없이 남아 있으면 c-classic이 센다. 그 기준의 대응표는 nis-crypto-criteria-draft-2026이다.",
    "evidence": [
     {
      "file": "pqlite/rules.py",
@@ -64,11 +74,13 @@
     }
    ],
    "remaining_en": [
-    "A key whose size is not written on the line or the three below it is not compared with the floor.",
-    "Symmetric key lengths and hash output lengths are not judged against the guideline."
+    "A form the scanner cannot read a size from is not compared with the floor, and an allowlist entry lets it pass. Examples: key generation in C# and Ruby, YAML settings, a size passed in a variable, RSA-1024 written only as a name in a string, and ElGamal.",
+    "Keys on test paths and in comments do not block, nor do lines that are not key exchange under SCOPE=kex.",
+    "Symmetric key lengths and hash output lengths are not judged against that guideline."
    ],
    "remaining_ko": [
-    "그 줄이나 아래 세 줄에 길이가 적히지 않은 키는 하한과 비교하지 못한다.",
+    "스캐너가 길이를 읽지 못하는 형식은 하한과 비교하지 못하고 허용 목록에 넣으면 통과한다. 예: C#과 Ruby의 키 생성, YAML 설정값, 변수로 준 길이, 문자열에 이름으로만 적힌 RSA-1024, ElGamal.",
+    "시험 경로와 주석의 키, SCOPE=kex에서 키 교환이 아닌 줄은 막지 않는다.",
     "대칭키 길이와 해시 출력 길이는 그 기준으로 판정하지 않는다."
    ]
   },
@@ -79,11 +91,11 @@
     "section": "6.1.8, ALG-1(3)"
    },
    "quote": null,
-   "about_en": "Prefer the algorithms and key lengths that guideline recommends, unless computing or network limits prevent it.",
-   "about_ko": "연산 자원이나 통신 환경의 제약이 없으면 그 기준이 권장하는 알고리즘과 키 길이를 쓴다.",
+   "about_en": "Unless computing or network limits prevent it, the algorithms and key lengths that guideline recommends must be used (its importance mark is the one for recommendations).",
+   "about_ko": "연산 자원이나 통신환경의 제약이 없는 한 그 기준이 권장하는 알고리즘과 키 길이를 사용하여야 한다(중요도 표시는 권고).",
    "status": "partial",
-   "note_en": "Post-quantum parameter sets below security category 3 (ML-KEM-512, ML-DSA-44 and others) block, and b-tls checks that measured TLS servers negotiate a PQ/T hybrid group.",
-   "note_ko": "보안레벨 3 미만 양자내성암호(ML-KEM-512, ML-DSA-44 등)를 막고, b-tls가 실측한 TLS 서버가 PQ/T 하이브리드 그룹으로 협상하는지 확인한다.",
+   "note_en": "Post-quantum parameter sets below security category 3 (ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512 and others) block. With TLS_TARGETS, b-tls connects to those servers and checks that they negotiate the PQ/T hybrid group of the profile.",
+   "note_ko": "보안레벨 3 미만 양자내성암호(ML-KEM-512, ML-DSA-44, SLH-DSA 128, Falcon-512 등)를 막는다. TLS_TARGETS를 주면 b-tls가 그 서버와 접속해 프로파일이 정한 PQ/T 하이브리드 그룹으로 협상하는지 확인한다.",
    "evidence": [
     {
      "file": "scan/residue.sh",
@@ -100,10 +112,12 @@
     }
    ],
    "remaining_en": [
+    "The choices are not compared one by one with that guideline's recommended list. Low parameter sets of SMAUG-T, NTRU+, HAETAE and AIMer do not block either.",
     "Whether a limit justifies another choice is for a person to decide.",
     "Outside TLS, a missing hybrid is not reported."
    ],
    "remaining_ko": [
+    "그 기준의 권장 목록과 하나씩 견주지는 않는다. SMAUG-T, NTRU+, HAETAE, AIMer의 낮은 파라미터도 막지 않는다.",
     "제약이 있어 다른 선택을 해도 되는지는 사람이 판단한다.",
     "TLS 밖에서는 하이브리드를 쓰지 않았다는 사실을 알리지 않는다."
    ]
@@ -115,11 +129,11 @@
     "section": "6.1.8, ALG-2(2)"
    },
    "quote": null,
-   "about_en": "Replace an algorithm or key length that is no longer strong enough, and protect data that still needs it again with the new one.",
-   "about_ko": "안전성이 부족해진 알고리즘이나 키 길이는 바꾸고, 계속 보호할 데이터는 새 알고리즘으로 다시 보호한다.",
+   "about_en": "An algorithm or key length that is no longer strong enough must be replaced, and data that still needs protection must be protected again with the new algorithm or key length.",
+   "about_ko": "안전성이 부족해진 알고리즘이나 키 길이는 변경하여야 하고, 계속 보호할 데이터는 새 알고리즘이나 키 길이로 다시 보호하여야 한다.",
    "status": "partial",
-   "note_en": "c-classic and a-cbom show the classical public-key code left after the change. Code named legacy may still read old data, but new encryption, signing, key generation or file writes in it count as legacy writes and fail.",
-   "note_ko": "c-classic과 a-cbom이 전환 뒤에 남은 기존 공개키 코드를 보인다. legacy 이름의 코드는 예전 데이터를 읽을 수 있지만, 그 안에서 새로 암호화·서명·키 생성·파일 쓰기를 하면 레거시 쓰기로 세어 실패한다.",
+   "note_en": "c-classic and a-cbom show the classical public-key code left after the change. A line named legacy passes while it reads old data, but not when it holds an encryption, signing or key generation call the rules know. In Legacy*.java files, file writes such as Files.write also count as legacy writes and fail.",
+   "note_ko": "c-classic과 a-cbom이 전환 뒤에 남은 기존 공개키 코드를 보인다. 이름에 legacy가 있는 줄은 예전 데이터를 읽는 동안에는 통과하지만, 규칙에 있는 암호화·서명·키 생성 호출이 있으면 허용하지 않는다. Legacy*.java 파일에서는 Files.write 같은 파일 쓰기도 레거시 쓰기로 세어 실패한다.",
    "evidence": [
     {
      "file": "pqlite/rules.py",
@@ -131,21 +145,20 @@
     {
      "file": "scan/residue.sh",
      "symbols": [
-      "GEN@@G-RSA@@"
-     ]
-    },
-    {
-     "file": "scan/residue.sh",
-     "symbols": [
+      "GEN@@G-RSA@@",
       "LWRITE@@LW-legacy-write@@"
      ]
     }
    ],
    "remaining_en": [
-    "Whether stored data was encrypted again is not checked; only code is read."
+    "File writes in legacy code outside Java, and writes the rules do not know in Java, such as FileOutputStream, are not caught.",
+    "Whether stored data was actually protected again is not checked; only code is read.",
+    "These two checks do not judge a change of symmetric algorithms or hashes."
    ],
    "remaining_ko": [
-    "저장된 데이터를 실제로 다시 암호화했는지는 보지 않는다. 코드만 읽는다."
+    "Java가 아닌 legacy 코드가 파일에 쓰는 것과, Java에서도 FileOutputStream처럼 규칙에 없는 쓰기는 잡지 못한다.",
+    "저장된 데이터를 실제로 다시 보호했는지는 보지 않는다. 코드만 읽는다.",
+    "대칭키와 해시를 바꿨는지는 이 두 검사가 판정하지 않는다."
    ]
   },
   {
@@ -157,78 +170,37 @@
    "quote": null,
    "about_en": "A strategy for changing algorithms and raising key lengths is recommended.",
    "about_ko": "알고리즘 변경, 키 길이 상향 같은 전환 전략을 마련하도록 권고한다.",
-   "status": "partial",
-   "note_en": "The inventory (CBOM) gives such a plan its starting list: algorithm, use, file and line, with key exchange and encryption at priority P1. With SYSTEMS, each row also names its information system.",
-   "note_ko": "전환 전략의 출발점이 되는 암호자산 목록(CBOM)을 만든다. 행마다 알고리즘, 쓰임, 파일과 줄이 있고 키 교환·암호화는 우선순위 P1이다. SYSTEMS를 주면 속한 정보시스템도 적는다.",
-   "evidence": [
-    {
-     "file": "scan/cbom-scan.sh",
-     "symbols": [
-      "scan_generic()",
-      "keytext_alg()"
-     ]
-    },
-    {
-     "file": "pqlite/scan.py",
-     "symbols": [
-      "def _classify"
-     ]
-    },
-    {
-     "file": "pqlite/systems.py",
-     "symbols": [
-      "def of_loc",
-      "def summary"
-     ]
-    }
-   ],
+   "status": "gap",
+   "note_en": "PQ-Proof does not check that a strategy exists. It does make an inventory (CBOM) to plan from: each row has the algorithm, the use and the location, and SYSTEMS splits it by information system.",
+   "note_ko": "전환 전략이 있는지는 확인하지 않는다. 전략을 세울 때 쓸 암호자산 목록(CBOM)은 만든다. 행마다 알고리즘, 쓰임, 위치가 있고, SYSTEMS를 주면 정보시스템별로 나눈다.",
+   "evidence": [],
    "remaining_en": [
-    "The strategy, its dates and its budget are out of scope."
+    "The strategy, its dates and its budget are for people to set."
    ],
    "remaining_ko": [
-    "전략과 일정, 예산을 정하는 일은 범위 밖이다."
+    "전략과 일정, 예산은 사람이 정한다."
    ]
   },
   {
    "id": "KM6",
    "ref": {
-    "page": 87,
-    "section": "6.1.8, ALG-3"
+    "page": "87, 101",
+    "section": "6.1.8, ALG-3; 6.4.1, KTL-2"
    },
    "quote": null,
-   "about_en": "The design document states the supported algorithms, key lengths, strengths, standards and uses.",
-   "about_ko": "설계서에 지원하는 알고리즘, 키 길이, 보안 강도, 준용 표준, 용도를 적는다.",
-   "status": "partial",
-   "note_en": "The CBOM (CSV and CycloneDX) lists the algorithm, the key length when the code states it, the use and the location, so the document can be compared with the code.",
-   "note_ko": "CBOM(CSV, CycloneDX)에 알고리즘, 코드에 적힌 키 길이, 쓰임, 위치가 나오므로 설계서와 코드가 맞는지 대조할 수 있다.",
-   "evidence": [
-    {
-     "file": "scan/cbom-scan.sh",
-     "symbols": [
-      "scan_generic()",
-      "keytext_alg()"
-     ]
-    },
-    {
-     "file": "pqlite/scan.py",
-     "symbols": [
-      "def _classify"
-     ]
-    },
-    {
-     "file": "pqlite/cdx.py",
-     "symbols": [
-      "def build"
-     ]
-    }
-   ],
+   "about_en": "The design document of the key management system must state the security strengths, algorithms, key lengths, applied standards, uses and key types it supports.",
+   "about_ko": "지원하는 보안 강도, 알고리즘과 키 길이, 준용 표준, 용도와 키 유형을 키 관리 시스템 설계서에 명시하여야 한다.",
+   "status": "gap",
+   "note_en": "PQ-Proof does not read the design document. The CBOM (CSV and CycloneDX) lists the algorithms, key lengths, uses and locations the scanner read, which a person can compare with the document.",
+   "note_ko": "설계서는 읽지 않는다. 다만 CBOM(CSV, CycloneDX)에 스캐너가 읽은 알고리즘, 키 길이, 쓰임, 위치가 나와 사람이 설계서와 코드를 대조할 때 쓸 수 있다.",
+   "evidence": [],
    "remaining_en": [
-    "PQ-Proof does not read the design document; a person compares the two.",
-    "Applied standards are not listed, and hardware modules and running systems are not in the inventory."
+    "The strength in bits of classical algorithms and the applied standards are not listed.",
+    "The size is looked for on the line and the three below it, so the size of a neighbouring key can be recorded when the real one is in a variable."
    ],
    "remaining_ko": [
-    "설계서는 읽지 않는다. 대조는 사람이 한다.",
-    "준용 표준은 나오지 않고, 하드웨어 모듈과 운영 중인 시스템은 목록에 없다."
+    "기존 암호의 보안 강도(비트)와 준용 표준은 나오지 않는다.",
+    "길이는 그 줄과 아래 세 줄에서 찾으므로, 변수로 준 길이 대신 가까운 다른 키의 길이가 적힐 수 있다."
    ]
   },
   {
@@ -238,11 +210,11 @@
     "section": "6.1.3, CON-1"
    },
    "quote": null,
-   "about_en": "Secret key information, such as symmetric keys and private keys, is kept confidential.",
-   "about_ko": "대칭 키와 개인 키처럼 공개되면 안 되는 키 정보의 기밀성을 보호한다.",
+   "about_en": "The confidentiality of key information that must stay secret, such as symmetric and private keys, shared secrets and generator seeds, must be protected.",
+   "about_ko": "대칭 키와 개인 키, 공유 비밀과 난수발생기 시드 등 공개되면 안 되는 키 정보의 기밀성을 보호하여야 한다.",
    "status": "partial",
-   "note_en": "The scanner finds PEM keys written in code or settings, key files and key stores (JKS, PKCS#12) in the tree and lists them with their algorithm.",
-   "note_ko": "검사 트리의 코드·설정에 적힌 PEM 키, 키 파일, 키 저장소(JKS, PKCS#12)를 찾아 알고리즘과 함께 적는다.",
+   "note_en": "The scanner lists PEM keys written in code or settings, key files and key stores (JKS, PKCS#12) in the tree. It records the algorithm when it can read them and leaves the ones locked with a password as unresolved.",
+   "note_ko": "검사 트리의 코드·설정에 적힌 PEM 키, 키 파일, 키 저장소(JKS, PKCS#12)를 찾아 적는다. 읽을 수 있으면 알고리즘도 적고, 암호가 걸려 읽지 못하면 미확인으로 남긴다.",
    "evidence": [
     {
      "file": "scan/cbom-scan.sh",
@@ -255,10 +227,12 @@
     }
    ],
    "remaining_en": [
+    "A key in plain text is not a failure in itself. The verdict looks only at the algorithm, so a tree with a plain ML-KEM or ML-DSA private key passes.",
     "Symmetric keys written as hex or base64 text, passwords and tokens are not looked for.",
     "How keys are protected in memory, in modules and in transit is not checked."
    ],
    "remaining_ko": [
+    "키가 평문으로 들어 있다는 이유로 실패시키지 않는다. 판정은 알고리즘만 보므로 평문 ML-KEM·ML-DSA 개인 키가 있어도 통과한다.",
     "16진수나 base64 문자열로 넣은 대칭키, 패스워드, 토큰은 찾지 않는다.",
     "메모리와 암호모듈 안, 전송 중의 키 보호는 보지 않는다."
    ]
@@ -270,45 +244,31 @@
     "section": "6.4.3, PKC-1(3)"
    },
    "quote": null,
-   "about_en": "A certificate lifetime of one year or less is recommended.",
+   "about_en": "It is recommended that a certificate expire within one year of issuance.",
    "about_ko": "인증서 만료 시각은 발급 시점부터 1년 이내로 두도록 권고한다.",
-   "status": "partial",
-   "note_en": "b-tls records the expiry date of the server certificate of each measured TLS target, next to its key and signature algorithms.",
-   "note_ko": "b-tls가 실측한 TLS 대상마다 서버 인증서의 만료일을 공개키·서명 알고리즘과 함께 남긴다.",
-   "evidence": [
-    {
-     "file": "pqlite/tlsprobe.py",
-     "symbols": [
-      "cert_key",
-      "cert_not_after"
-     ]
-    },
-    {
-     "file": "probe/tls_probe.go",
-     "symbols": [
-      "cert_not_after: %s"
-     ]
-    }
-   ],
+   "status": "gap",
+   "note_en": "PQ-Proof does not judge the length of the lifetime. b-tls only records the expiry date of the server certificates it connects to, and the CBOM the expiry year of certificate files in the tree.",
+   "note_ko": "유효 기간의 길이는 판정하지 않는다. b-tls는 접속한 TLS 서버 인증서의 만료일을, CBOM은 트리 안 인증서 파일의 만료 연도를 적을 뿐이다.",
+   "evidence": [],
    "remaining_en": [
-    "The issue date is not recorded, so the length of the lifetime is not judged."
+    "The issue date is not recorded, so look at the certificate itself to see whether it is within one year."
    ],
    "remaining_ko": [
-    "발급일은 남기지 않으므로 유효 기간이 1년 이내인지는 판정하지 않는다."
+    "발급일을 남기지 않으므로 1년 이내인지는 인증서를 직접 확인한다."
    ]
   },
   {
    "id": "KM9",
    "ref": {
-    "page": 103,
-    "section": "6.4.3, PKC-3"
+    "page": "103-104",
+    "section": "6.4.3, PKC-3 and PKC-4"
    },
    "quote": null,
-   "about_en": "The certification path is verified before the public key of a certificate is used.",
-   "about_ko": "인증서의 공개 키를 쓰기 전에 인증 경로를 검증한다.",
+   "about_en": "The certification path must be verified before the public key of a certificate is used, and only trusted root certificates may be accepted.",
+   "about_ko": "인증서의 공개 키를 쓰기 전에 인증 경로를 검증하여야 하고, 신뢰할 수 있는 최상위 인증서만 받아야 한다.",
    "status": "partial",
-   "note_en": "When two trees are compared, b-weakening fails a change that turns certificate verification off (InsecureSkipVerify, verify=False, CERT_NONE and others). b-tls verifies the chain of each measured target against the system roots or a given CA file.",
-   "note_ko": "전환 전후 두 트리를 비교할 때 인증서 검증을 끄는 변경(InsecureSkipVerify, verify=False, CERT_NONE 등)이 있으면 b-weakening이 실패한다. b-tls는 실측한 대상의 인증서 사슬을 시스템 루트나 지정한 CA 파일로 검증한다.",
+   "note_en": "When two trees are compared, b-weakening fails a change that turns certificate verification off in a form the rules know (Go InsecureSkipVerify, Python verify=False and CERT_NONE, Node rejectUnauthorized: false and others). b-tls verifies the chain of each server it connects to against the system roots or a given CA file, and stays undecided when it cannot.",
+   "note_ko": "전환 전후 두 트리를 비교할 때, 규칙에 있는 방식(Go InsecureSkipVerify, Python verify=False와 CERT_NONE, Node rejectUnauthorized: false 등)으로 인증서 검증을 끄면 b-weakening이 실패한다. b-tls는 접속한 서버의 인증서 사슬을 시스템 루트나 지정한 CA 파일로 검증하고, 검증하지 못하면 미판정으로 둔다.",
    "evidence": [
     {
      "file": "pqlite/verify.py",
@@ -326,11 +286,15 @@
     }
    ],
    "remaining_en": [
+    "Most ways to turn verification off in C, C#, Ruby, PHP and Rust are not in the rules.",
     "Verification that was already off before the change is not reported, and check mode (one tree) does not run b-weakening.",
+    "The b-tls result is about the server's certificate. It does not show that the application under test verifies its peers. A target given with #tofu trusts the first certificate it receives.",
     "Revocation (CRL, OCSP) is not checked."
    ],
    "remaining_ko": [
+    "C, C#, Ruby, PHP, Rust에서 검증을 끄는 코드는 대부분 규칙에 없다.",
     "전환 전부터 꺼져 있던 검증은 알리지 않고, 트리 하나만 보는 check에서는 b-weakening을 보지 않는다.",
+    "b-tls의 결과는 서버 인증서에 관한 것이고, 검사 대상 애플리케이션이 상대 인증서를 검증한다는 뜻이 아니다. #tofu로 잰 대상은 처음 받은 인증서를 믿는다.",
     "폐기 여부(CRL, OCSP)는 확인하지 않는다."
    ]
   },
@@ -341,31 +305,31 @@
     "section": "6.4.6, CMU-1"
    },
    "quote": null,
-   "about_en": "A validated cryptographic module is used.",
-   "about_ko": "국내외 암호모듈 검증제도에서 검증받은 암호모듈을 쓴다.",
+   "about_en": "A cryptographic module validated under a Korean or foreign validation program must be used.",
+   "about_ko": "국내외 암호모듈 검증제도에서 검증받은 암호모듈을 사용하여야 한다.",
    "status": "gap",
    "note_en": "The CBOM lists cryptographic libraries and versions found in dependency files, but PQ-Proof does not know whether a module is validated or runs in its validated mode.",
    "note_ko": "CBOM에 의존성 목록에서 찾은 암호 라이브러리와 버전이 나오지만, 검증받은 모듈인지, 검증된 동작 모드로 도는지는 알지 못한다.",
    "evidence": [],
    "remaining_en": [
-    "Module validation is out of scope; check the certificate number and its validity date."
+    "Module validation is out of scope. Check the certificate number, its validity date, the operating mode and the security level separately."
    ],
    "remaining_ko": [
-    "암호모듈 검증은 범위 밖이다. 검증 번호와 효력 만료일은 따로 확인한다."
+    "암호모듈 검증은 범위 밖이다. 검증 번호, 효력 만료일, 동작 모드, 보안 수준은 따로 확인한다."
    ]
   },
   {
    "id": "KM11",
    "ref": {
     "page": 34,
-    "section": "2.3.2"
+    "section": "2.3.2 (explanation, not a numbered requirement)"
    },
    "quote": null,
-   "about_en": "Applications are designed so that new algorithms and key lengths can be adopted easily, with a plan made in advance.",
-   "about_ko": "새 알고리즘과 키 길이를 쉽게 받아들이도록 애플리케이션을 유연하게 설계하고 전환 계획을 미리 세운다.",
+   "about_en": "The guideline explains that it is important to design applications so that new algorithms and key lengths can be adopted easily, and to plan the change in advance.",
+   "about_ko": "새 알고리즘과 키 길이를 쉽게 받아들이도록 애플리케이션을 유연하게 설계하고 전환 계획을 미리 세우는 것이 중요하다고 설명한다.",
    "status": "gap",
-   "note_en": "PQ-Proof judges the state of the code at one time. It does not measure how easily an algorithm can be changed later.",
-   "note_ko": "PQ-Proof는 한 시점의 코드를 판정한다. 나중에 알고리즘을 얼마나 쉽게 바꿀 수 있는지는 재지 않는다.",
+   "note_en": "PQ-Proof judges the state of the code and the difference a migration made. It does not measure how easily an algorithm can be changed later.",
+   "note_ko": "PQ-Proof는 코드의 상태와 전환 전후의 차이를 판정한다. 나중에 알고리즘을 얼마나 쉽게 바꿀 수 있는지는 재지 않는다.",
    "evidence": [],
    "remaining_en": [
     "There is no agility measure yet (ROADMAP.md)."
@@ -377,15 +341,55 @@
   {
    "id": "KM12",
    "ref": {
+    "page": 87,
+    "section": "6.1.8, ALG-2 and ALG-2(1)"
+   },
+   "quote": null,
+   "about_en": "Algorithms and key lengths must fit the kind of data, how long it needs protection and its importance, and the highest strength the system can take is recommended.",
+   "about_ko": "데이터의 종류, 보호 기간, 중요도에 맞는 알고리즘과 키 길이를 선택하여야 하고, 시스템이 받아들일 수 있는 가장 높은 보안 강도를 권고한다.",
+   "status": "gap",
+   "note_en": "PQ-Proof does not know the kind of data or how long it needs protection. It applies the same rules for classical public-key cryptography to all data (KM2 to KM4).",
+   "note_ko": "PQ-Proof는 데이터의 종류나 보호 기간을 모른다. 기존 공개키 암호가 남았는지는 모든 데이터에 같은 기준으로 본다(KM2~KM4).",
+   "evidence": [],
+   "remaining_en": [
+    "The strength each kind of data needs is for a person to decide."
+   ],
+   "remaining_ko": [
+    "데이터마다 필요한 보안 강도는 사람이 정한다."
+   ]
+  },
+  {
+   "id": "KM13",
+   "ref": {
+    "page": "86, 94-95, 99-100",
+    "section": "6.1.7, USG-1; 6.3.1, GEN-1 and GEN-3; 6.3.4, RPL-1(3); 6.3.5, DST-1(2) and DST-1(3)"
+   },
+   "quote": null,
+   "about_en": "A key must serve one use only and be generated in a validated module at the strength needed. A shared secret must not be used directly as a key, a new key must not be derived from the old one (standards such as TLS 1.3 are excepted), and shared secrets and seeds must be destroyed right after use.",
+   "about_ko": "키 하나는 한 용도에만 쓰고, 키는 검증받은 암호모듈에서 필요한 보안 강도로 생성하며, 공유 비밀을 그대로 키로 쓰지 않고, 새 키를 이전 키에서 유도하지 않으며(TLS 1.3 같은 표준은 예외), 공유 비밀과 시드는 쓴 뒤 바로 파기하여야 한다.",
+   "status": "gap",
+   "note_en": "Code can show these, but PQ-Proof does not check them. The CBOM only gives the location and algorithm of key generation calls.",
+   "note_ko": "코드에 드러날 수 있는 요구지만 PQ-Proof는 확인하지 않는다. CBOM에는 키 생성 호출의 위치와 알고리즘만 나온다.",
+   "evidence": [],
+   "remaining_en": [
+    "Whether a key has several uses, whether a key derivation function is used and whether memory is cleared need a code review."
+   ],
+   "remaining_ko": [
+    "같은 키를 여러 용도로 쓰는지, 키 유도 함수를 거치는지, 메모리에서 지우는지는 코드 검토로 확인한다."
+   ]
+  },
+  {
+   "id": "KM14",
+   "ref": {
     "page": "77-109",
     "section": "6.1 to 6.4, the other requirements"
    },
    "quote": null,
-   "about_en": "Key states, backup, distribution, revocation, destruction, roles, access control, audit logs and what the design document must state.",
-   "about_ko": "키 상태, 백업, 분배, 폐기, 파기, 역할, 접근 통제, 감사 로그와 설계서 기재 사항.",
+   "about_en": "The other requirements: availability, integrity, association and validity of key information, cryptoperiods, key states, procedures for establishing, revoking, replacing and destroying keys, certificate issuance, roles and access control, audit logs, system security management and what the design document must state.",
+   "about_ko": "그 밖의 요구: 키 정보의 가용성·무결성·결합·유효성, 유효 기간, 키 상태, 키 설정·폐기·교체·파기 절차, 인증서 발급, 역할과 접근 통제, 감사 로그, 시스템 보안 관리, 설계서 기재 사항.",
    "status": "na",
-   "note_en": "These concern how a key management system is run and documented. Source code alone does not show them, and PQ-Proof makes no statement about them.",
-   "note_ko": "키 관리 시스템을 운영하고 문서로 남기는 일에 관한 요구다. 소스 코드만으로는 알 수 없고, PQ-Proof는 이 항목에 대해 아무 말도 하지 않는다.",
+   "note_en": "Most of these are about how a key management system is run and documented. PQ-Proof does not check them, and a pass does not mean they are met.",
+   "note_ko": "대부분 키 관리 시스템의 운영과 문서에 관한 요구다. PQ-Proof는 확인하지 않으며, 통과 판정도 이 요구를 지켰다는 뜻이 아니다.",
    "evidence": [],
    "remaining_en": [],
    "remaining_ko": []
