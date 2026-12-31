@@ -29,3 +29,9 @@ $digest = 'HmacWithSM3';
 $params = [['type' => 'public-key', 'alg' => -48], ['type' => 'public-key', 'alg' => -7]];
 if (-7 === $this->credential->coseAlg) { return true; }
 $params = [['type' => 'public-key', 'alg' => -48], ['type' => 'public-key', 'alg' => -49]];
+$ok = -7 === $credential['coseAlg'];
+$ok = $credential[ 'coseAlg' ] === -7;
+$ok = in_array($credential[ 'coseAlg' ], [-7], true);
+$auth[ 'VAPID' ] = [
+    'publicKey' => $key,
+];

@@ -753,9 +753,10 @@ scan_php_more() {
     function row(u, a) { print ENVIRON["P"] ":" NR "\034" u "\034" a "\034" $0 }
     BEGIN {
       # SuperMemo also calls its spaced repetition algorithm SM2. Ignore examples in comments and strings.
+      # The Laravel helpers encrypt(), decrypt() and Crypt:: are symmetric and common in study apps.
       while ((getline m < ENVIRON["M"]) > 0 && (getline k < ENVIRON["K"]) > 0)
         if (m ~ /Ease_?[Ff]actor/ || tolower(m) ~ /repetition|supermemo|(^|[^a-z])(eas)?e_?factor|easiness/ || tolower(k) ~ /["\047](repetitions?|ease_?factor|easiness)["\047]/) { crypto = 0; break }
-        else if (tolower(m) ~ /(^|[^a-z0-9])(sm[34]|ecc|openssl|dosign|verifysign)([^a-z0-9]|$)|encrypt|decrypt|(public|private)_?key/ ||
+        else if (tolower(m) ~ /(^|[^a-z0-9])(sm[34]|ecc|openssl|dosign|verifysign)([^a-z0-9]|$)|(->|[^t]::|function +|[a-z0-9_])(en|de)crypt|(public|private)_?key/ ||
             match(tolower(k), /["\047](sm[34]|(public|private)_?key)["\047]/) && literal()) crypto = 1
       close(ENVIRON["M"]); close(ENVIRON["K"])
       paseto[1] = "RSA-PSS"; paseto[2] = paseto[4] = "Ed25519"; paseto[3] = "ECDSA P-384"
@@ -773,25 +774,27 @@ scan_php_more() {
       if (m ~ /(^|[^a-z0-9_$])sm2keyexchange([^a-z0-9_\\]|$)/) { row("키교환", "EC SM2(PHP)"); next }
       if (m ~ /(^|[^a-z0-9_$])sm2enc([^a-z0-9_\\]|$)/) { row("암호화", "EC SM2(PHP)"); next }
       if (m ~ /(^|[^a-z0-9_$])(simple|rt)sm2([^a-z0-9_\\]|$)/ || crypto && m ~ /(^|[^a-z0-9_$])sm2(engine|keypair|curve)([^a-z0-9_\\]|$)/ ||
-          crypto && m ~ /(^|[^a-z0-9_$])((use|new|extends|class) +\\?([a-z0-9_]+\\)*sm2([^a-z0-9_\\]|$)|sm2 *::)/ ||
+          crypto && m ~ /(^|[^a-z0-9_$])((use|new|extends|class) +\\?([a-z0-9_]+\\)*sm2([^a-z0-9_\\]|$)|sm2 *::|sm2 +&?[$])/ ||
           match(k, /["\047](sm2(p256v1)?|1\.2\.156\.10197\.1\.301)["\047]/) && literal() && (RLENGTH > 5 || crypto && field())) { row("서명·암호화", "EC SM2(PHP)"); next }
       if (m ~ /(^|[^a-z0-9_])(minishlink\\webpush\\vapid([^a-z0-9_]|$)|vapid *:: *createvapidkeys *\()/ ||
           match(k, /["\047]vapid_?(public|private)_?key["\047]/) && literal()) { row("서명", "ECDSA P-256(VAPID)"); next }
       # A block opened here counts only when a key follows, and its row belongs to the opening line.
-      if (match(k, /["\047]vapid["\047]\]? *=>? *(\[|array *\()/) && literal()) { vapid = NR; depth = 0; line = $0; v = substr(k, RSTART+RLENGTH) }
+      if (match(k, /["\047]vapid["\047] *\]? *=>? *(\[|array *\()/) && literal()) { vapid = NR; depth = 0; line = $0; v = substr(k, RSTART+RLENGTH) }
       else v = k
       if (vapid && NR - vapid > 10) vapid = 0
       if (vapid) { gsub(/\[[^][]*\]|\([^()]*\)/, "", v); gsub(/\[[^][]*\]|\([^()]*\)/, "", v) }
       if (vapid) {
         found = match(v, /(^|[^a-z0-9_])["\047](public_?key|private_?key|pem(_?file)?)["\047] *=>/)
         if (found) v = substr(v, 1, RSTART)
-        shut = gsub(/[])]/, "", v); depth += gsub(/[[(]/, "", v) - shut
+        # With the pairs gone, brackets that close an earlier line come first and those left open follow.
+        gsub(/[^][()]/, "", v); for (i = 0; i < 50 && gsub(/\[\]|\(\)/, "", v); i++);
+        match(v, /^[])]*/); depth -= RLENGTH; if (depth >= 0) depth += length(v) - RLENGTH
         if (found && depth >= 0) print ENVIRON["P"] ":" vapid "\034서명\034ECDSA P-256(VAPID)\034" line
         if (found || depth < 0) vapid = 0
       }
       if (m ~ /(^|[^a-z0-9_])u2f_?public_?key([^a-z0-9_]|$)/ || match(k, /["\047]u2f_?public_?key["\047]/) && literal()) { row("서명", "ECDSA P-256(U2F)"); next }
       if (m ~ /(^|[^a-z0-9_])(cose|jwt)(_?alg(orithm)?)?(::(alg(orithm)?_)?|_)eddsa([^a-z0-9_]|$)/) { row("서명", "EdDSA(PHP)"); next }
-      if (match(k, /((^|[^u])cose_?alg(orithm)?s?["\047]?\]? *(=|=>|==|===|!=|!==|:)|(^|[^a-z0-9_])cose(key)? *= *\[ *["\047]alg["\047] *=>|in_array *\( *[$]([a-z0-9_]+(->|\[["\047]))*cose_?alg(orithm)?(["\047]\])? *,) */)) {
+      if (match(k, /((^|[^u])cose_?alg(orithm)?s?["\047]? *\]? *(=|=>|==|===|!=|!==|:)|(^|[^a-z0-9_])cose(key)? *= *\[ *["\047]alg["\047] *=>|in_array *\( *[$]([a-z0-9_]+(->|\[ *["\047]))*cose_?alg(orithm)?(["\047] *\])? *,) */)) {
         v = substr(m, RSTART+RLENGTH); id = ""
         if (v ~ /^(\[|array *\()/) {
           sub(/^(\[|array *\()/, "", v); sub(/[])].*$/, "", v); count = split(v, list, ",")
@@ -802,7 +805,7 @@ scan_php_more() {
       if (k ~ /["\047]public-key["\047]/ && match(k, /["\047]alg["\047] *=> *-(7|8|9|19|3[5-9]|47|5[123]|25[789]|65535) *([],)]|$)/)) {
         id = substr(m, RSTART, RLENGTH); gsub(/[^0-9-]/, "", id); if (id in cose) { row("서명", cose[id] "(COSE " id ")"); next }
       }
-      if (match(m, /-[0-9]+ *(==|===|!=|!==) *[$]([a-z0-9_]+->)*cose_?alg(orithm)?([^a-z0-9_]|$)/)) {
+      if (match(k, /-[0-9]+ *(==|===|!=|!==) *[$]([a-z0-9_]+(->|\[ *["\047]))*cose_?alg(orithm)?([^a-z0-9_]|$)/)) {
         id = substr(m, RSTART, RLENGTH); sub(/[^0-9-].*$/, "", id); if (id in cose) { row("서명", cose[id] "(COSE " id ")"); next }
       }
       if (m ~ /(^|[^a-z0-9_])bitwasp\\bitcoin\\(key\\factory\\(\{ *([^{};]*, *)?)?(private|public|hierarchical|electrum)keyfactory([^a-z0-9_]|$)|crypto\\ecadapter\\)/) { row("서명", "secp256k1(BitWasp)"); next }
@@ -1527,7 +1530,8 @@ selftest() {
   ck $H/forms.php:5 "Ed25519(PASETO)" "쇼어로 깨짐" P2; ck $H/forms.php:6 "ECDSA P-384(PASETO)" "쇼어로 깨짐" P2; ck $H/forms.php:7 X25519 "쇼어로 깨짐" P1
   for i in 8 9 10 11; do none "$H/forms.php:$i"; done; ck $H/forms.php:12 VAPID "쇼어로 깨짐" P2; for i in 2 3 4 5 6 7 8 9 10; do none "$H/ease.php:$i"; done
   none $H/study.php:2; none $H/study.php:4; ck $H/forms.php:18 VAPID "쇼어로 깨짐" P2; ck $H/forms.php:22 "ES256(COSE -7)" "쇼어로 깨짐" P2; none $H/forms.php:23
-  for i in 24 25; do ck "$H/forms.php:$i" "EC SM2" "쇼어로 깨짐"; done; ck $H/forms.php:26 VAPID "쇼어로 깨짐" P2; for i in 27 28 31; do none "$H/forms.php:$i"; done; for i in 29 30; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done
+  for i in 24 25; do ck "$H/forms.php:$i" "EC SM2" "쇼어로 깨짐"; done; ck $H/forms.php:26 VAPID "쇼어로 깨짐" P2; for i in 27 28 31; do none "$H/forms.php:$i"; done; for i in 32 33 34; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done; ck $H/forms.php:35 VAPID "쇼어로 깨짐" P2
+  ck $H/typed.php:2 "EC SM2" "쇼어로 깨짐" P1; for i in 2 5 8 9; do none "$H/closed.php:$i"; done; ck $H/closed.php:11 VAPID "쇼어로 깨짐" P2; none $H/deck.php:2; none $H/deck.php:4; none $H/deck.php:5; for i in 29 30; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
   for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
