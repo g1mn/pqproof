@@ -1,19 +1,17 @@
-<?php
-$o = ['curve_name' => 'sect571k1'];
-$o['curve_name'] = 'brainpoolP384r1';
-openssl_csr_new($dn, $k, ['private_key_type' => OPENSSL_KEYTYPE_RSA]);
-$key = PublicKeyLoader::load($pem); $t = OPENSSL_KEYTYPE_EC;
-$f = openssl_pkey_new() ?: throw new E('openssl_pkey_new() failed');
-$x = sodium_crypto_sign_ed25519_sk_to_curve25519($sk);
-return [$ss, \phpseclib3\Crypt\DH::createKey($params), $this->dsa->getPublicKey()];
-$k = $signing ? \phpseclib3\Crypt\EC::createKey('Ed25519') : \phpseclib3\Crypt\EC::createKey('Curve25519');
-$k = \phpseclib3\Crypt\EC::createKey(
-    'Curve448'
-);
-$sig = sodium_crypto_sign_detached($mlkem512, $sk);
-$k = PhpRsa::load($pem);
-$svg = '<?xml version="1.0"?>'; $n = 'openssl_seal($a)';
-use phpseclib3\Crypt\RSA as PhpRsa;
-$ok = openssl_verify($m, $s, $k, OPENSSL_ALGO_SHA256) && $pq->verify('ML-DSA-65-ECDSA', $m);
-<?php } ?> Don't <?php openssl_sign($a, $b, $c, 'sha256'); ?>
-<?php echo "<?php"; $k = openssl_pkey_new(["private_key_bits" => 4096]);
+<?php use function sodium_crypto_sign_detached;
+if (-7 === $coseAlg) { return true; }
+$ok = in_array($credential->coseAlg, [-7], true);
+if ($this->algorithmOid !== '1.3.101.112') { return false; }
+use ParagonIE\Paseto\Keys\{Version3\AsymmetricPublicKey as V3Key, Version4\AsymmetricPublicKey as V4Key};
+use ParagonIE\Paseto\Keys\Version3\{SymmetricKey, AsymmetricSecretKey};
+use function sodium_crypto_sign_ed25519_pk_to_curve25519 as toExchangeKey;
+use ParagonIE\Paseto\Keys\{Version5\AsymmetricPublicKey, SymmetricKey};
+$push = array('vapid' => array('enabled' => false),
+    'apns' => array('pem' => $certificatePath));
+if (-49 === $coseAlg) { return true; }
+$push = ['vapid' => [
+    'subject' => env(
+        'CONTACT'
+    ),
+    'private_key' => $key,
+]];
