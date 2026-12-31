@@ -26,7 +26,8 @@ NAMES = {
              "EC sect571k1 P256", "X25519", "Ed25519-256", "EdDSA", "DSA", "DSA-1024", "X25519MLKEM768", "mlkem768x25519-sha256", "FN-DSA-512",
              "Falcon-512", "LMS_SHA256_M32_H10", "DES", "DESede/CBC/PKCS5Padding", "aes128-ctr,3des-cbc", "RC4", "MD5", "sha1", "AES128-SHA",
              "RSA4096", "RSA-2048, RSA-4096", "SHA-512/256", "SHA512withECDSA prime256v1", "HIGHT-GMAC", "PBKDF2WithHmacSHA1", "HKDF-SHA256",
-             "TLS_RSA_WITH_AES_128_CBC_SHA", "AES_128_CBC_SHA", "rsa-sha2-512", "Curve.P_384", "DH-1024", "ffdhe4096"),
+             "TLS_RSA_WITH_AES_128_CBC_SHA", "AES_128_CBC_SHA", "rsa-sha2-512", "Curve.P_384", "DH-1024", "ffdhe4096",
+             "DES3", "Camellia/CBC/PKCS5Padding", "MD4", "SM3", "SHA384withECDSA", "EC P-256, ecdsa-with-SHA384", "rsa_pss_rsae_sha512"),
 }
 
 

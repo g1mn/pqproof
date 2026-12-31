@@ -26,8 +26,8 @@
    "about_en": "Classical asymmetric cryptography at 112-bit strength stays allowed for a limited time, until 2036.",
    "about_ko": "보안 강도 112비트 기존 비대칭 키 암호는 2036년 전까지 한시적으로 허용한다.",
    "status": "partial",
-   "note_en": "c-classic counts every classical public-key line left without a recorded reason, and keeping one within this allowance needs an allowlist entry with a reason. With REQUIRE_REVIEW=1, an entry no person has reviewed fails. From 0.6.0 (ruleset 7) a classical key whose size is read from a key-making API call, a key file or a PEM block and is below 112-bit security (RSA, DSA or DH under 2048 bits, a curve under 224 bits) blocks in a-cbom even with an allow rule, a hybrid or an allowlist entry.",
-   "note_ko": "c-classic은 사유 없이 남은 기존 공개키 줄을 모두 세고, 이 허용 범위에서 남기려면 사유를 적은 허용 목록 항목이 있어야 한다. REQUIRE_REVIEW=1이면 사람이 확인하지 않은 항목은 실패한다. 0.6.0(규칙 묶음 7)부터 키를 만드는 API 호출, 키 파일, PEM에서 읽은 길이가 112비트 보안 강도 미만인 기존 키(RSA·DSA·DH 2048비트 미만, 224비트 미만 곡선)는 허용 규칙·하이브리드·허용 목록이 있어도 a-cbom에서 막는다.",
+   "note_en": "a-cbom and c-classic block classical public-key lines left without a recorded reason, in the forms the scanners know, and keeping one within this allowance needs an allowlist entry with a reason. With REQUIRE_REVIEW=1, an entry no person has reviewed fails. From 0.6.0 (ruleset 7) a classical key whose size is read from a key-making API call, a key file or a PEM block and is below 112-bit security (RSA, DSA or DH under 2048 bits, a curve under 224 bits) blocks in a-cbom even with an allow rule, a hybrid or an allowlist entry.",
+   "note_ko": "a-cbom과 c-classic은 스캐너 규칙이 아는 형식의 기존 공개키 줄이 사유 없이 남아 있으면 막고, 이 허용 범위에서 남기려면 사유를 적은 허용 목록 항목이 있어야 한다. REQUIRE_REVIEW=1이면 사람이 확인하지 않은 항목은 실패한다. 0.6.0(규칙 묶음 7)부터 키를 만드는 API 호출, 키 파일, PEM에서 읽은 길이가 112비트 보안 강도 미만인 기존 키(RSA·DSA·DH 2048비트 미만, 224비트 미만 곡선)는 허용 규칙·하이브리드·허용 목록이 있어도 a-cbom에서 막는다.",
    "evidence": [
     {
      "file": "pqlite/rules.py",
@@ -51,11 +51,11 @@
     }
    ],
    "remaining_en": [
-    "A form the scanner cannot read a size from is not compared with the floor, and an allowlist entry lets it pass. Examples: key generation in C# and Ruby, YAML settings, a size passed in a variable, RSA-1024 written only as a name in a string, and ElGamal.",
+    "A form the scanner cannot read a size from is not compared with the floor, and an allowlist entry lets it pass. Examples: key generation in C, C#, Ruby and Rust, YAML settings, a size passed in a variable, RSA-1024 written only as a name in a string, and ElGamal.",
     "The 2036 date is not part of the verdict."
    ],
    "remaining_ko": [
-    "스캐너가 길이를 읽지 못하는 형식은 하한과 비교하지 못하고 허용 목록에 넣으면 통과한다. 예: C#과 Ruby의 키 생성, YAML 설정값, 변수로 준 길이, 문자열에 이름으로만 적힌 RSA-1024, ElGamal.",
+    "스캐너가 길이를 읽지 못하는 형식은 하한과 비교하지 못하고 허용 목록에 넣으면 통과한다. 예: C, C#, Ruby, Rust의 키 생성, YAML 설정값, 변수로 준 길이, 문자열에 이름으로만 적힌 RSA-1024, ElGamal.",
     "2036년이라는 기한은 판정에 쓰지 않는다."
    ]
   },
