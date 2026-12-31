@@ -15,3 +15,17 @@ $push = ['vapid' => [
     ),
     'private_key' => $key,
 ]];
+$push = array('VAPID' => array(
+    'subject' => env(
+        'CONTACT'
+    ), 'publicKey' => $key));
+$ok = in_array($credential['coseAlg'], [-7, -257], true);
+$ok = -7 === $coseAlgCount;
+$params['sign_type'] = 'SM2WithSM3';
+const SIGN_TYPE = 'SM3withSM2';
+$auth['VAPID'] = ['publicKey' => $key];
+$auth['VAPID'] = [];
+$digest = 'HmacWithSM3';
+$params = [['type' => 'public-key', 'alg' => -48], ['type' => 'public-key', 'alg' => -7]];
+if (-7 === $this->credential->coseAlg) { return true; }
+$params = [['type' => 'public-key', 'alg' => -48], ['type' => 'public-key', 'alg' => -49]];
