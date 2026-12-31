@@ -25,7 +25,7 @@ RSA = _rx(rf"(?<!ive)rsa|{_B}(?:rs|ps)256{_E}")
 RSA_SIZE = _rx(r"rsa(?:(?:(?!kem|ml|dsa|dh)[^0-9,:/+]){0,40}(?<![a-z]))?([0-9]{4,5})(?![0-9])"
                r"|rsa(?:(?!kem|ml|dsa|dh)[^,:+]){0,40}?-([0-9]{4,5})(?![0-9])|(?<!jwt )rsa[-_ ]?(512|768)(?![0-9])")
 RULES = (
-    (_rx(r"secp?-?(?:160|192|256k|384|521)|brainpool|prime(?:192|239)|sect(?!(?:233|283)[rk]1)[0-9]+|"
+    (_rx(r"secp?-?(?!(?:224|256)r1)[0-9]{3}|brainpool|prime(?:192|239)|sect(?!(?:233|283)[rk]1)[0-9]+|c2[pt]nb|(?<![a-z0-9])sm2(?![0-9a-z])|"
          rf"{_B}(?:nist|curve)?p[-_]?(?:192|384|521)(?![0-9])|{_B}(?:es256k|es384|es512|ecdsa-(?:384|521)){_E}"), ABSENT, "곡선이 표 6·7에 없다"),
     (_rx(r"x25519|x448|curve25519|curve448|ed25519|ed448|eddsa|sr25519|crypto_(?:box|scalarmult|sign|kx)|tweetnacl"), ABSENT, "표 6·7에 없는 알고리즘"),
     (_rx(r"(?<![a-z0-9-])(?<!ml_)(?<!slh_)(?<!fn_)(?<!ec_)(?<!kc_)dsa(?![a-z0-9])|ssh-dss|with-?dsa|elgamal"), ABSENT, "DSA·ElGamal은 표에 없다"),
@@ -49,7 +49,7 @@ RULES = (
 
 def judge(alg):
     """(label, reason) for one algorithm cell. Several names in one cell: the label furthest from the tables wins and every reason is kept."""
-    a = re.sub(r"![^:,\s]+|\([^()]*/[^()]*\)", "", alg or "")  # an OpenSSL cipher string names what it excludes with '!'; a file path in brackets is no name
+    a = re.sub(r"![^:,\s]+|\([^()/]*/[^()]*\)", "", alg or "")  # an OpenSSL cipher string names what it excludes with '!'; a file path in brackets is no name
     hits = [(label, why) for rx, label, why in RULES if rx.search(a)]
     if RSA.search(a):
         sizes = [m[1] or m[2] or m[3] for m in RSA_SIZE.finditer(a)]
@@ -72,7 +72,7 @@ def table(items):
     rows = {}
     for it in items:
         alg = (it["alg"] or "").strip()
-        if it["status"] == "comment" or cbom_flags(it.get("note")) or not alg or SKIP_USE.match(it["use"] or "") or SKIP_ALG.fullmatch(alg):
+        if it["status"] == "comment" or it["status"] not in ("block", "review", "allow") and cbom_flags(it.get("note")) or not alg or SKIP_USE.match(it["use"] or "") or SKIP_ALG.fullmatch(alg):
             continue
         rows.setdefault((it["loc"], alg), [it["loc"], it["use"], alg, *judge(alg)])
     return sorted(rows.values(), key=lambda r: (ORDER.index(r[3]), r[0], r[2]))

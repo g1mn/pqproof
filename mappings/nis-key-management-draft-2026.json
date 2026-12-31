@@ -76,12 +76,12 @@
     }
    ],
    "remaining_en": [
-    "A form the scanner cannot read a size from is not compared with the floor, and an allowlist entry lets it pass. Examples: key generation in C, C#, Ruby and Rust, YAML settings, a size passed in a variable, RSA-1024 written only as a name in a string, and ElGamal.",
+    "A form the scanner cannot read a size from is not compared with the floor, and an allowlist entry lets it pass. Examples: key generation in C, C#, Ruby and Rust and in the phpseclib and JOSE libraries for PHP, YAML settings, a size passed in a variable, RSA-1024 written only as a name in a string, and ElGamal.",
     "Keys on test paths and in comments do not block, nor do lines that are not key exchange under SCOPE=kex.",
     "Symmetric key lengths and hash output lengths are not judged against that guideline."
    ],
    "remaining_ko": [
-    "스캐너가 길이를 읽지 못하는 형식은 하한과 비교하지 못하고 허용 목록에 넣으면 통과한다. 예: C, C#, Ruby, Rust의 키 생성, YAML 설정값, 변수로 준 길이, 문자열에 이름으로만 적힌 RSA-1024, ElGamal.",
+    "스캐너가 길이를 읽지 못하는 형식은 하한과 비교하지 못하고 허용 목록에 넣으면 통과한다. 예: C, C#, Ruby, Rust와 PHP의 phpseclib·JOSE 라이브러리의 키 생성, YAML 설정값, 변수로 준 길이, 문자열에 이름으로만 적힌 RSA-1024, ElGamal.",
     "시험 경로와 주석의 키, SCOPE=kex에서 키 교환이 아닌 줄은 막지 않는다.",
     "대칭키 길이와 해시 출력 길이는 그 기준으로 판정하지 않는다."
    ]
@@ -259,8 +259,8 @@
    "about_en": "The certificate chain must be verified before the public key of a certificate is used, and only trusted root certificates may be accepted.",
    "about_ko": "인증서의 공개 키를 쓰기 전에 인증서 체인을 검증하여야 하고, 신뢰할 수 있는 최상위 인증서만 수용하여야 한다.",
    "status": "partial",
-   "note_en": "When two trees are compared, b-weakening fails if the names or settings used to turn certificate verification off that the rules know (Go InsecureSkipVerify, Python verify=False and CERT_NONE, Node rejectUnauthorized: false and others) appear more often after the change. b-tls verifies the chain of each server it connects to against the system roots or a given CA file, and stays undecided when it cannot.",
-   "note_ko": "전환 전후 두 트리를 비교할 때, 인증서 검증을 끄는 데 쓰는 이름이나 설정 가운데 규칙에 있는 것(Go InsecureSkipVerify, Python verify=False와 CERT_NONE, Node rejectUnauthorized: false 등)이 늘면 b-weakening이 실패한다. b-tls는 접속한 서버의 인증서 사슬을 시스템 루트나 지정한 CA 파일로 검증하고, 검증하지 못하면 미판정으로 둔다.",
+   "note_en": "When two trees are compared, b-weakening fails if the names or settings used to turn certificate verification off that the rules know (Go InsecureSkipVerify, Python verify=False and CERT_NONE, Node rejectUnauthorized: false and others) appear more often after the change. b-tls verifies the chain of each server it connects to against the system roots or a given CA file. A connection whose certificate it cannot verify counts as not measured, and b-tls is then undecided unless another measurement failed.",
+   "note_ko": "전환 전후 두 트리를 비교할 때, 인증서 검증을 끄는 데 쓰는 이름이나 설정 가운데 규칙에 있는 것(Go InsecureSkipVerify, Python verify=False와 CERT_NONE, Node rejectUnauthorized: false 등)이 늘면 b-weakening이 실패한다. b-tls는 접속한 서버의 인증서 사슬을 시스템 루트나 지정한 CA 파일로 검증한다. 인증서를 검증하지 못한 접속은 측정하지 못한 것으로 보며, 이때 b-tls는 다른 측정에서 실패가 없으면 미판정이다.",
    "evidence": [
     {
      "file": "pqlite/verify.py",

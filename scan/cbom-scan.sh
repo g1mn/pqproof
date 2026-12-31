@@ -469,6 +469,7 @@ h_phpkey() {
     function names(s, re,  w) { while (match(s, re)) { w = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH); sub(/^OPENSSL_KEYTYPE_/, "", w); gsub(/["\047 =>]/, "", w); gsub(/_/, "-", w); print (w == "DEFAULT") ? "RSA" : w } }
     !$2 { c[$1] = "-"; next }
     { v = $0; sub(/^[^\t]*\t[^\t]*\t/, "", v)
+      gsub(/defined *\( *["\047][^"\047]*["\047] *\)/, "1", v)
       if (v ~ /OPENSSL_KEYTYPE_[A-Z0-9]/) { names(v, "OPENSSL_KEYTYPE_[A-Z0-9_]+"); if (v ~ /private_key_type["\047] *=>/ && v !~ /private_key_type["\047] *=>([^,?]*[?] *\\?OPENSSL_KEYTYPE_[A-Z0-9_]+ *:)? *\\?OPENSSL_KEYTYPE_[A-Z0-9_]+ *([],)]|$)/) print "?"; if (v ~ /OPENSSL_KEYTYPE_.*, *\.\.\. *[$\\A-Za-z([]/) print "?"; c[$1] = (tolower(v) ~ /^(options *: *)?(\[|array *\()/) ? "" : "?" }
       else if (toupper(v) ~ /["\047](EC|DH|DSA|X25519|ED25519|X448|ED448)["\047] *=>/) { names(toupper(v), "[\"\047](EC|DH|DSA|X25519|ED25519|X448|ED448)[\"\047] *=>"); c[$1] = "" }
       else if (v ~ /private_key_type|\.\.\.|[])] *\+/) c[$1] = "?"
@@ -542,7 +543,7 @@ h_phpseclib() {
 }
 # A classical name in the call wins over HS256 beside it.
 h_phpjwt() {
-  local a x; a=$(phpargs "$1" "$2" '[a-z0-9_]*jwt::(encode|decode|sign)'); [ -z "$a" ] && { skip=1; return; }; a=$(printf '%s\n' "$a" | cut -f 3-)
+  local a x; a=$(phpargs "$1" "$2" '[a-z0-9_]*jwt::(encode|decode|sign)'); [ -z "$a" ] && { skip=1; return; }; a=$(printf '%s\n' "$a" | awk -F '\t' '$2 == 2 || $2 == 3 || tolower($3) ~ /^(alg|algorithm|allowed_algs|keyorkeyarray) *:/' | cut -f 3-)  # the payload and the key id are no algorithm
   x=$(printf '%s\n' "$a" | tr 'a-z' 'A-Z' | grep -o -E '(^|[^A-Z0-9_])((RS|PS|ES)(256|384|512)|ES256K|EDDSA)([^A-Z0-9_]|$)' | tr -dc 'A-Z0-9\n' | head -1)
   if [ -n "$x" ]; then alg="JWT $x"; return; fi
   x=$(printf '%s\n' "$a" | grep -o -E "${Q}HS(256|384|512)${Q}" | head -1 | tr -d "'\"")
@@ -552,6 +553,7 @@ h_phpjwk() {
   local x k=""
   for x in "rsa RSA" "ec EC" "okp Ed25519 X25519"; do [ -n "$(phpargs "$1" "$2" "[a-z0-9_]*jwkfactory::create${x%% *}key")" ] && k="$k ${x#* }"; done
   [ -z "$k" ] && { skip=1; return; }
+  case "$k" in *Ed25519*) x=$(phpargs "$1" "$2" '[a-z0-9_]*jwkfactory::createokpkey' | grep -o -i -E "${Q}(ed|x)(25519|448)${Q}" | tr -d "'\"" | sort -u | paste -s -d ' ' -); [ -n "$x" ] && k="${k/Ed25519 X25519/$x}";; esac
   phpnames "$k"; alg="$alg(PHP JOSE)"
 }
 JOSENAMES='(RS|PS|ES)(256|384|512)|ES256K|EdDSA|Ed25519|Ed448|ECDHESA?[0-9]*(KW)?|ECDHSSA?[0-9]*(KW)?|RSAOAEP(256|384|512)?|RSA1_?5'
@@ -1421,6 +1423,7 @@ selftest() {
   none $H/curve4.php:3; ck $H/curve4.php:4 "curve_name" "미확인" 확인; ck $H/curve4.php:5 "curve_name" "미확인" 확인; ck $H/curve4.php:6 "curve_name" "미확인" 확인; none $H/curve4.php:8; none $H/curve4.php:13; none $H/curve4.php:14; none $H/curve4.php:15; none $H/label.php:3; ck $H/label.php:6 RSA "쇼어로 깨짐" P1; ck $H/label.php:7 "RSA(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/label.php:8 "EC(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/label.php:9 "X25519" "쇼어로 깨짐" P1; ck $H/label.php:10 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/label.php:11 "X25519(PHP Halite)" "쇼어로 깨짐" P1; ck $H/label.php:12 "ML-DSA-65" "안전(PQC)" 참고; ck $H/label.php:13 "curve_name" "미확인" 확인; none $H/label.php:14; none $H/label.php:15; ck $H/label.php:16 "Ed25519(PHP Halite)" "쇼어로 깨짐" P2; ck $H/label.php:17 "X25519(PHP Halite)" "쇼어로 깨짐" P1; none $H/label.php:18; none $H/nokey.php:3; none $H/nokey.php:4; ck $H/nokey.php:6 "ML-DSA-65" "안전(PQC)" 참고; none $H/nokey.php:7; ck $H/nokey.php:5 "JWT(알고리즘 미지정)" "미확인" 확인; ck $H/weak.php:2 "ML-DSA-44" "보안레벨 3 미만"; ck $H/weak.php:5 "키 종류는 옵션" "미확인" 확인; ck $H/weak.php:6 "ML-DSA-65" "안전(PQC)" 참고; none $H/curve4.php:10; none $H/curve4.php:11; ck $H/curve4.php:12 "curve_name" "미확인" 확인; ck $H/names.js:1 "ml-dsa-65-4096" "안전(PQC)" 참고
   ck $H/curve.php:17 "ML-DSA-65" "안전(PQC)" 참고; nck $H/curve.php:17 "65-4096"; ck $H/curve.php:18 "curve_name" "미확인" 확인; ck $H/curve.php:19 "curve_name" "미확인" 확인; none $H/curve.php:20; none $H/curve.php:21; none $H/curve.php:22; ck $H/curve3.php:2 EC "쇼어로 깨짐" P1; ck $H/curve3.php:4 "EC sect571k1" "쇼어로 깨짐" P1
   ck $H/open.php:3 RSA "쇼어로 깨짐" P1; ck $H/ns.php:4 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/ns.php:5 "DH(phpseclib)" "쇼어로 깨짐" P1; none $H/ns.php:6; ck $H/order.php:14 "RSA(phpseclib)" "쇼어로 깨짐" P1; none $H/order.php:15; ck $H/order.php:10 "X448(phpseclib)" "쇼어로 깨짐" P1
+  ck $H/args.php:2 "JWT HS256" "안전" 참고; nck $H/args.php:2 "RS256"; ck $H/args.php:8 "JWT ES256" "쇼어로 깨짐" P2; ck $H/args.php:10 "Ed25519(PHP JOSE)" "쇼어로 깨짐" P2; nck $H/args.php:10 "X25519"; ck $H/args.php:13 "RSA" "쇼어로 깨짐" P1
   none $H/wrap.php:2; ck $H/wrap.php:7 "ECDHESA256KW(PHP JOSE)" "쇼어로 깨짐" P1; none $H/wrap.php:11; nck $H/wrap.php:12 "쇼어로"
   ck $H/mixed.php:2 ecdh "쇼어로 깨짐" P1; ck $H/mixed.php:3 ECDH "쇼어로 깨짐" P1; ck $H/mixed.php:4 "DH(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:5 "EC(phpseclib)" "쇼어로 깨짐" P1; ck $H/mixed.php:6 PublicKeyLoader "미확인" 확인
   ck $H/mixed.php:8 "ECDHESA256KW·RSAOAEP256(PHP JOSE)" "쇼어로 깨짐" P1; ck $H/mixed.php:12 "EC" "쇼어로 깨짐" P1; ck $H/mixed.php:13 "JWT ES256K" "쇼어로 깨짐" P2; ck $H/mixed.php:14 "EC·RSA" "쇼어로 깨짐" P1; ck $H/mixed.php:15 "DSA" "쇼어로 깨짐" P2

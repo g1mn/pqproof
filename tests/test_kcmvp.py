@@ -23,7 +23,7 @@ NAMES = {
             "HIGH:!aNULL:!MD5:!RC4", "openssl", "RSA / ML-KEM-1024", "RSAES", "Universal", "DH-2048", "DiffieHellman-2048", "DH 파라미터(/etc/ssl/dh-2026.pem)",
             "TLS_RSA_WITH_AES_128_CBC_SHA256"),
     ABSENT: ("RSA-1024", "RSA-4096", "PS384", "SHA1withRSA", "ssh-rsa", "EC P-384", "ES384", "ES256K", "secp256k1(k256)", "EC brainpoolP256r1",
-             "EC sect571k1 P256", "X25519", "Ed25519-256", "EdDSA", "DSA", "DSA-1024", "X25519MLKEM768", "mlkem768x25519-sha256", "FN-DSA-512",
+             "EC sect571k1 P256", "EC secp224k1", "EC secp112r1", "EC SM2", "EC c2pnb163v1 secp224r1", "X25519", "Ed25519-256", "EdDSA", "DSA", "DSA-1024", "X25519MLKEM768", "mlkem768x25519-sha256", "FN-DSA-512",
              "Falcon-512", "LMS_SHA256_M32_H10", "DES", "DESede/CBC/PKCS5Padding", "aes128-ctr,3des-cbc", "RC4", "MD5", "sha1", "AES128-SHA",
              "RSA4096", "RSA-2048, RSA-4096", "SHA-512/256", "SHA512withECDSA prime256v1", "HIGHT-GMAC", "PBKDF2WithHmacSHA1", "HKDF-SHA256",
              "TLS_RSA_WITH_AES_128_CBC_SHA", "AES_128_CBC_SHA", "rsa-sha2-512", "Curve.P_384", "DH-1024", "ffdhe4096", "DiffieHellman-1024", "OID id_dsa", "OID id_dsa_with_sha3_256", "RSA/ECB/PKCS1Padding-1024",

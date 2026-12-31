@@ -83,7 +83,7 @@ PQ-Proof를 한 번이라도 돌려 보셨다면, 원하실 때 [Show and tell](
 
 ## 더 보기
 
-[g1mn.github.io/pqproof](https://g1mn.github.io/pqproof/?lang=ko)에 판정 기준, 공개 시험 결과, 한계, 릴리스 기록과 대응표(NIST IR 8547, 2026 시범전환 공모안내서, KISA 민간 전환 가이드 초안, KISA AI 보안 위협 대응 매뉴얼)가 있습니다. KpqC 알고리즘은 [구현 검증](https://github.com/g1mn/pqproof/blob/main/guide/impl.md)에서 답안을 미리 고정해 둔 참조 버전 KAT와 대조합니다. 구현은 실행하지 않습니다.
+[g1mn.github.io/pqproof](https://g1mn.github.io/pqproof/?lang=ko)에 판정 기준, 공개 시험 결과, 한계, 릴리스 기록과 대응표(NIST IR 8547, 2026 시범전환 공모안내서, KISA 민간 전환 가이드 초안, KISA AI 보안 위협 대응 매뉴얼, 국정원 가이드라인 초안 등)가 있습니다. KpqC 알고리즘은 [구현 검증](https://github.com/g1mn/pqproof/blob/main/guide/impl.md)에서 답안을 미리 고정해 둔 참조 버전 KAT와 대조합니다. 구현은 실행하지 않습니다.
 
 <p align="center">
   <a href="https://g1mn.github.io/pqproof/?lang=ko#sec-flow"><img src="https://raw.githubusercontent.com/g1mn/pqproof/main/assets/how-it-works.ko.gif" alt="PQ-Proof 동작 흐름: 전환 전과 후의 트리를 같은 규칙으로 검사해 판정과 누구나 다시 계산할 수 있는 증적 해시를 남긴다" width="100%"></a>

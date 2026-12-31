@@ -18,11 +18,11 @@ Tool 0.19.0 (new detection rules that can move a verdict, so MINOR), ruleset 18,
 
 | Tree | 0.18.0 | Now |
 |---|---|---|
-| PHP that calls `openssl_*` or `sodium_*` public-key functions without an algorithm name on the line | no row | blocks |
-| PHP that uses phpseclib, or gives a classical algorithm to a JWT or JOSE library | a row only when the line had a name the generic rules know | blocks |
-| A PHP call that works with any key, such as `openssl_pkey_get_private` | no row | a "to check" row |
+| A PHP `openssl_*` or `sodium_*` call that makes or uses a classical key by its function or its arguments, with no algorithm name on the line | no row | blocks |
+| PHP that uses RSA, DSA, DH or EC from phpseclib, or gives a classical algorithm to a JWT or JOSE library | a row only when the line had a name the generic rules know | blocks |
+| A PHP call whose algorithm depends on the key, such as `openssl_pkey_get_private` or `openssl_cms_encrypt` | no row | a "to check" row |
 | `composer.json` with a library for classical public-key cryptography | no row | a dependency row |
-| A PHP line with `legacy` in a name that signs, encrypts or makes a key through a call the rules list (`PHP_WRITEOPS` in `pqlite/rules.py`), or that has such a call in the three lines below it in the same function | allowed by the rule for reading old data when the scanner saw it | blocks |
+| A PHP line with classical public-key cryptography and `legacy` in a name that signs, encrypts or makes a key through a call the rules list (`PHP_WRITEOPS` in `pqlite/rules.py`), or that has such a call in the next three lines, before another function starts | allowed by the rule for reading old data when the scanner saw it | blocks |
 
 On 75 PHP files with classical cryptography from 21 repositories that the rules had not been tested on, the share of files with no finding went from a weighted 10.5% to 2.6% (95% interval 0 to 7.5%). The limit set before the measurement was 2%, so **this release misses it**, and 75 files are half of the planned 150. The share of files without such cryptography that were blocked stayed at 0.6%. The rules were corrected after this measurement, so the numbers belong to the version before the corrections.
 
