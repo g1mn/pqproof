@@ -743,15 +743,22 @@ scan_php() {
 # Consume both masks in lockstep. Looking up each call from the start of the file would be quadratic.
 scan_php_more() {
   local f loc use alg txt n oT oP oR
-  GL -il $PHP -e 'sm2|vapid|u2f|cose|eddsa|bitwasp|paseto|paragonie_sodium_compat|ristretto255|gnupg|ssh2_auth_|openssl_x509_|phpseclib3?\\File\\X509|use[[:space:]]+function|1\.(2\.(156|840)|3\.101)\.' |
+  GL -il $PHP -e 'sm2|vapid|u2f|cose|eddsa|bitwasp|paseto|paragonie_sodium_compat|ristretto255|gnupg|ssh2_auth_|openssl_x509_checkpurpose|phpseclib3?\\File\\X509|use[[:space:]]+function[[:space:]]+[^;{}]*(openssl_(sign|verify|pkey_new|public_encrypt|private_decrypt)|sodium_crypto_(sign|box|kx|scalarmult))|1\.(2\.(156|840)|3\.101)\.' |
   while IFS= read -r f; do
     phpmask "$f"
     P="${f#"$ROOT"/}" M="$PHPM" K="$PHPK" awk '
     function literal() { return substr(m, RSTART, 1) ~ /["\047]/ }
     # A short label can be hash input and the RFC 8410 OIDs look like IPv4 addresses.
-    function field() { return substr(k, 1, RSTART-1) ~ /(alg(orithm)?|oid|curve(_?name)?|key_?type|sign_?type)["\047]?\]? *(=|=>|==|===|:|\() *$/ }
+    function field() { return substr(k, 1, RSTART-1) ~ /(^|[^a-z0-9])((public_?key|private_?key|key|alg|sign(ature)?)_?)?(alg(orithm)?|oid|curve(_?name)?|key_?type|sign_?type)["\047]?\]? *(=|=>|==|===|:|\() *$/ }
     function row(u, a) { print ENVIRON["P"] ":" NR "\034" u "\034" a "\034" $0 }
     BEGIN {
+      # SuperMemo also calls its spaced repetition algorithm SM2. Ignore examples in comments and strings.
+      while ((getline m < ENVIRON["M"]) > 0 && (getline k < ENVIRON["K"]) > 0)
+        if (tolower(m) ~ /spaced_?repetition|supermemo|ease_?factor|easiness/) { crypto = 0; break }
+        else if (tolower(m) ~ /(^|[^a-z0-9])(sm[34]|ecc|openssl|dosign|verifysign)([^a-z0-9]|$)|encrypt|decrypt|(public|private)_?key/ ||
+            match(tolower(k), /["\047]sm[34]["\047]/) && literal()) crypto = 1
+      close(ENVIRON["M"]); close(ENVIRON["K"])
+      paseto[1] = "RSA-PSS"; paseto[2] = paseto[4] = "Ed25519"; paseto[3] = "ECDSA P-384"
       split("-7 -35 -36 -47 -8 -37 -38 -39 -257 -258 -259 -65535", ids, " ")
       split("ES256 ES384 ES512 ES256K EdDSA PS256 PS384 PS512 RS256 RS384 RS512 RSA-SHA1", names, " ")
       for (i in ids) cose[ids[i]] = names[i]
@@ -760,46 +767,64 @@ scan_php_more() {
     {
       if ((getline m < ENVIRON["M"]) != 1 || (getline k < ENVIRON["K"]) != 1) exit 2
       m = tolower(m); k = tolower(k); gsub(/[\t\r]/, " ", m); gsub(/[\t\r]/, " ", k)
-      if (m ~ /(^|[^a-z0-9_$])(use|new|extends|class) +\\?([a-z0-9_]+\\)*(simple)?sm2([^a-z0-9_\\]|$)|(^|[^a-z0-9_$])(simple)?sm2 *::/ ||
-          match(k, /["\047](sm2(p256v1|sign-with-sm3)?|1\.2\.156\.10197\.1\.(301|501))["\047]/) && literal() && (RLENGTH > 5 || field())) { row("서명·암호화", "EC SM2(PHP)"); next }
+      if (m ~ /(^|[^a-z0-9_$])sm2(signer|withsm3)([^a-z0-9_\\]|$)/ ||
+          match(k, /["\047](sm2(sign)?-with-sm3|1\.2\.156\.10197\.1\.501)["\047]/) && literal()) { row("서명", "EC SM2(PHP)"); next }
+      if (m ~ /(^|[^a-z0-9_$])sm2keyexchange([^a-z0-9_\\]|$)/) { row("키교환", "EC SM2(PHP)"); next }
+      if (m ~ /(^|[^a-z0-9_$])sm2enc([^a-z0-9_\\]|$)/) { row("암호화", "EC SM2(PHP)"); next }
+      if (m ~ /(^|[^a-z0-9_$])((simple|rt)sm2|sm2(engine|keypair|curve))([^a-z0-9_\\]|$)/ ||
+          crypto && m ~ /(^|[^a-z0-9_$])((use|new|extends|class) +\\?([a-z0-9_]+\\)*sm2([^a-z0-9_\\]|$)|sm2 *::)/ ||
+          match(k, /["\047](sm2(p256v1)?|1\.2\.156\.10197\.1\.301)["\047]/) && literal() && (RLENGTH > 5 || crypto && field())) { row("서명·암호화", "EC SM2(PHP)"); next }
       if (m ~ /(^|[^a-z0-9_])(minishlink\\webpush\\vapid([^a-z0-9_]|$)|vapid *:: *createvapidkeys *\()/ ||
-          match(k, /["\047]vapid(_?(public|private)_?key["\047]|["\047] *=> *\[ *(["\047]subject["\047] *=> *[$a-z0-9_]+, *)?["\047](publickey|privatekey)["\047])/) && literal()) { row("서명", "ECDSA P-256(VAPID)"); next }
+          match(k, /["\047]vapid(_?(public|private)_?key["\047]|["\047] *=> *\[ *($|(["\047]subject["\047] *=> *([$a-z0-9_]+|["\047][^"\047]*["\047]) *, *)?["\047](publickey|privatekey|pem(file)?)["\047] *=>))/) && literal()) { row("서명", "ECDSA P-256(VAPID)"); next }
       if (m ~ /(^|[^a-z0-9_])u2f_?public_?key([^a-z0-9_]|$)/ || match(k, /["\047]u2f_?public_?key["\047]/) && literal()) { row("서명", "ECDSA P-256(U2F)"); next }
       if (m ~ /(^|[^a-z0-9_])(cose|jwt)(_?alg(orithm)?)?(::(alg(orithm)?_)?|_)eddsa([^a-z0-9_]|$)/) { row("서명", "EdDSA(PHP)"); next }
-      if (match(k, /(^|[^a-z0-9_])((allowed_?)?cose_?alg(orithm)?s?["\047]? *(=|=>|==|===|:) *\[?|cose(key)? *= *\[ *["\047]alg["\047] *=>) *-[0-9]+ *([],;)]|$)/)) {
-        v = substr(k, RSTART, RLENGTH); sub(/^.*-/, "-", v); sub(/[^0-9-].*$/, "", v)
-        if (v in cose && index(substr(m, RSTART, RLENGTH), v)) { row("서명", cose[v] "(COSE " v ")"); next }
+      if (match(k, /(^|[^a-z0-9_])((allowed_?)?cose_?alg(orithm)?s?["\047]?\]? *(=|=>|==|===|:)|cose(key)? *= *\[ *["\047]alg["\047] *=>|in_array *\( *[$]cose_?alg(orithm)? *,) */)) {
+        v = substr(m, RSTART+RLENGTH); id = ""
+        if (v ~ /^\[/) {
+          sub(/^\[/, "", v); sub(/\].*$/, "", v); count = split(v, list, ",")
+          for (i = 1; i <= count; i++) if (list[i] ~ /^ *-[0-9]+ *$/) { gsub(/ /, "", list[i]); if (list[i] in cose) { id = list[i]; break } }
+        } else if (match(v, /^-[0-9]+ *([],;)]|&&|[|][|]|$)/)) { id = substr(v, 1, RLENGTH); sub(/[^0-9-].*$/, "", id) }
+        if (id in cose) { row("서명", cose[id] "(COSE " id ")"); next }
       }
-      if (m ~ /(^|[^a-z0-9_])bitwasp\\bitcoin\\(key\\factory\\(private|public)keyfactory([^a-z0-9_]|$)|crypto\\ecadapter\\)/) { row("서명", "secp256k1(BitWasp)"); next }
-      if (m ~ /(^|[^a-z0-9_])paragonie\\paseto\\keys\\(version[1-4]\\)?asymmetric(public|secret)key([^a-z0-9_]|$)/) { row("서명", "RSA/ECDSA/Ed25519(PASETO)"); next }
+      if (m ~ /(^|[^a-z0-9_])bitwasp\\bitcoin\\(key\\factory\\(\{ *([^{};]*, *)?)?(private|public|hierarchical|electrum)keyfactory([^a-z0-9_]|$)|crypto\\ecadapter\\)/) { row("서명", "secp256k1(BitWasp)"); next }
+      if (match(m, /(^|[^a-z0-9_])paragonie\\paseto\\keys\\(version[1-4]\\)?(\{ *([^{};]*, *)?)?asymmetric(public|secret)key([^a-z0-9_]|$)/)) {
+        v = substr(m, RSTART, RLENGTH); sub(/^.*keys\\/, "", v)
+        row("서명", v ~ /^version/ ? paseto[substr(v, 8, 1)] "(PASETO)" : "?PASETO"); next
+      }
       if (m ~ /(^|[^a-z0-9_])namespace[ {]/) alias = ""
       if (match(m, /(^|[^a-z0-9_])use +\\?paragonie_sodium_compat +as +[a-z_][a-z0-9_]*/)) {
         alias = substr(m, RSTART, RLENGTH); sub(/^.* /, "", alias)
       }
       fn = ""
-      if (match(m, /(^|[^a-z0-9_])use +function +\\?sodium_crypto_[a-z0-9_]+/)) {
-        fn = substr(m, RSTART, RLENGTH); sub(/^.*sodium_/, "", fn)
+      if (match(m, /(^|[^a-z0-9_])use +function +([^;{}]*, *)?\\?sodium_crypto_(sign|box|kx|scalarmult)[a-z0-9_]*/)) {
+        fn = substr(m, RSTART, RLENGTH); sub(/^.*( |,|\\)sodium_/, "", fn)
       } else if (alias != "" && match(m, /(^|[^a-z0-9_$\\])[a-z_][a-z0-9_]* *:: *crypto_[a-z0-9_]+ *\(/)) {
         a = substr(m, RSTART, RLENGTH); sub(/^[^a-z_]/, "", a); gsub(/ /, "", a); split(a, part, /::|\(/)
         if (part[1] == alias) fn = part[2]
       }
-      if (fn ~ /^crypto_sign(_detached|_keypair|_verify_detached)?$/) { row("서명", "Ed25519(PHP sodium)"); next }
-      if (fn ~ /^crypto_(box(_seal|_keypair)?|kx_keypair|scalarmult)$/) { row("키교환", "X25519(PHP sodium)"); next }
-      if (m ~ /(^|[^a-z0-9_])use +function +\\?openssl_(public_encrypt|private_decrypt)([^a-z0-9_]|$)/) { row("암호화", "RSA(PHP openssl)"); next }
-      if (m ~ /(^|[^a-z0-9_])use +function +\\?openssl_(sign|verify)([^a-z0-9_]|$)/) { row("서명", "?PHP openssl"); next }
-      if (m ~ /(^|[^a-z0-9_])use +function +\\?openssl_pkey_new([^a-z0-9_]|$)/) { row("서명·키교환", "?PHP openssl"); next }
-      if (match(k, /["\047]1\.2\.840\.113549\.1\.1\.(1|5|7|10|11|12|13)["\047]/) && literal()) { row("서명·암호화", "RSA(PHP OID)"); next }
+      if (fn ~ /^crypto_sign(_detached|_(seed_)?keypair|_verify_detached|_open)?$/) { row("서명", "Ed25519(PHP sodium)"); next }
+      if (fn ~ /^crypto_(box(_seal|_keypair|_(seal_)?open)?|kx_(keypair|client_session_keys)|scalarmult)$/) { row("키교환", "X25519(PHP sodium)"); next }
+      if (m ~ /(^|[^a-z0-9_])use +function +([^;{}]*, *)?\\?openssl_(public_encrypt|private_decrypt)([^a-z0-9_]|$)/) { row("암호화", "RSA(PHP openssl)"); next }
+      if (m ~ /(^|[^a-z0-9_])use +function +([^;{}]*, *)?\\?openssl_(sign|verify)([^a-z0-9_]|$)/) { row("서명", "?PHP openssl"); next }
+      if (m ~ /(^|[^a-z0-9_])use +function +([^;{}]*, *)?\\?openssl_pkey_new([^a-z0-9_]|$)/) { row("서명·키교환", "?PHP openssl"); next }
+      if (match(k, /["\047]1\.2\.840\.10045\.2\.1["\047]/) && literal()) { row("서명·키교환", "EC(PHP OID)"); next }
+      if (match(k, /["\047]1\.2\.840\.10045\.4\.(1|3\.[1-4])["\047]/) && literal()) { row("서명", "ECDSA(PHP OID)"); next }
+      if (match(k, /["\047]1\.2\.840\.113549\.1\.1\.(1|5|7|10|11|12|13)["\047]/) && literal()) {
+        v = substr(k, RSTART, RLENGTH); if (v ~ /\.7["\047]$/) row("암호화", "RSA-OAEP(PHP OID)")
+        else row(v ~ /\.1["\047]$/ ? "서명·암호화" : "서명", "RSA(PHP OID)")
+        next
+      }
       if (match(k, /["\047]1\.2\.840\.10040\.4\.1["\047]/) && literal()) { row("서명", "DSA(PHP OID)"); next }
       if (match(k, /["\047]1\.2\.840\.(10046\.2|113549\.1\.3)\.1["\047]/) && literal()) { row("키교환", "DH(PHP OID)"); next }
       if (match(k, /["\047]1\.3\.101\.11[0-3]["\047]/) && literal() && field()) { v = substr(k, RSTART+9, 3); row(v < 112 ? "키교환" : "서명", curves[v] "(PHP OID)"); next }
       # Method names and function declarations do not call an extension.
       gsub(/((->|::) *|function +(& *)?)[a-z0-9_]+/, " ", m)
       if (m ~ /(^|[^a-z0-9_$])sodium_crypto_core_ristretto255_(add|sub|from_hash|is_valid_point) *\(/) { row("서명·키교환", "EC Ristretto255(PHP sodium)"); next }
-      if (m ~ /(^|[^a-z0-9_$])ssh2_auth_(pubkey(_file)?|agent) *\(/) { row("서명", "?PHP SSH2"); next }
+      if (m ~ /(^|[^a-z0-9_$])ssh2_auth_(pubkey(_file)?|hostbased_file|agent) *\(/) { row("서명", "?PHP SSH2"); next }
       if (m ~ /(^|[^a-z0-9_$])gnupg_(sign|verify|addsignkey) *\(/) { row("서명", "?PHP GnuPG"); next }
       if (m ~ /(^|[^a-z0-9_$])gnupg_(encrypt|decrypt|add(encrypt|decrypt)key) *\(/) { row("암호화", "?PHP GnuPG"); next }
       if (m ~ /(^|[^a-z0-9_$])(new +\\?gnupg([^a-z0-9_\\]|$)|gnupg_(encryptsign|decryptverify) *\()/) { row("서명·암호화", "?PHP GnuPG"); next }
-      if (m ~ /(^|[^a-z0-9_$])(openssl_x509_(read|parse|checkpurpose|export) *\(|phpseclib3?\\file\\x509([^a-z0-9_]|$))/) row("인증서", "?PHP X.509")
+      if (m ~ /(^|[^a-z0-9_$])(openssl_x509_checkpurpose *\(|phpseclib3?\\file\\x509([^a-z0-9_]|$))/) row("인증서", "?PHP X.509")
     }' < "$f" || lost
   done | awk -F '\034' 'FILENAME == ARGV[1] { seen[$0] = 1; next } !($1 in seen)' "$SEEN" - |
   while IFS=$FS read -r loc use alg txt; do
@@ -1463,6 +1488,34 @@ selftest() {
   ck gen/test/pair.crt:1 EC-256 "쇼어로 깨짐" "" "테스트·예제"; ck gen/test/pair.key:1 EC-256 "쇼어로 깨짐" P2 "테스트·예제 · 인증서 짝: gen/test/pair.crt"
   ck r2/scripts/ks.sh:1 RSA "" "" "-storepass ***"; nck r2/scripts/ks.sh:1 "s3cretPW"
   local H=php
+  ck $H/paseto.php:2 PASETO 미확인 확인; ck $H/paseto.php:9 PASETO 미확인 확인
+  ck $H/paseto.php:3 "RSA-PSS(PASETO)" "쇼어로 깨짐" P2; ck $H/paseto.php:5 "ECDSA P-384(PASETO)" "쇼어로 깨짐" P2
+  for i in 4 6; do ck "$H/paseto.php:$i" "Ed25519(PASETO)" "쇼어로 깨짐" P2; done
+  for i in 12 13 14; do ck "$H/paseto.php:$i" secp256k1 "쇼어로 깨짐" P2 "체인 지갑"; done
+  for i in 7 8 10 11 15 16 17; do none "$H/paseto.php:$i"; done
+  for i in 2 3 4 5 7 8 9 10 11 12; do none "$H/memory.php:$i"; done; for i in 2 3 4; do none "$H/cards.php:$i"; done
+  for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
+  for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
+  for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
+  for i in 3 4 9 11 12 13; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P2; done
+  for i in 14 15 16; do none "$H/smclasses.php:$i"; done
+  ck $H/fields.php:4 Ed25519 "쇼어로 깨짐" P2; ck $H/fields.php:5 Ed448 "쇼어로 깨짐" P2; ck $H/fields.php:6 X25519 "쇼어로 깨짐" P1
+  ck $H/fields.php:7 "EC(PHP OID)" "쇼어로 깨짐" P1
+  for i in 8 9 10 11 12; do ck "$H/fields.php:$i" ECDSA "쇼어로 깨짐" P2; done
+  for i in 2 3 13 14 15 16; do none "$H/fields.php:$i"; done
+  for i in 2 3 4 5 6; do ck "$H/purposes.php:$i" RSA "쇼어로 깨짐" P2; done
+  ck $H/purposes.php:7 RSA-OAEP "쇼어로 깨짐" P1; nck $H/purposes.php:7 서명; ck $H/purposes.php:8 RSA "쇼어로 깨짐" P1 "ML-DSA-65"
+  ck $H/purposes.php:12 X.509 미확인 확인
+  for i in 9 10 11 13; do none "$H/purposes.php:$i"; done
+  for i in 3 9 10 11 12 16; do ck "$H/vapid.php:$i" VAPID "쇼어로 깨짐" P2; done
+  for i in 13 14 15; do none "$H/vapid.php:$i"; done
+  for i in 2 4 5 6; do ck "$H/coselist.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done
+  ck $H/coselist.php:3 "RS256(COSE -257)" "쇼어로 깨짐" P2
+  for i in 7 8 9 10 11 12 13 14; do none "$H/coselist.php:$i"; done
+  ck $H/morecalls.php:2 openssl 미확인 확인; ck $H/morecalls.php:9 SSH2 미확인 확인
+  for i in 3 7; do ck "$H/morecalls.php:$i" Ed25519 "쇼어로 깨짐" P2; done
+  for i in 4 6 8; do ck "$H/morecalls.php:$i" X25519 "쇼어로 깨짐" P1; done
+  for i in 5 10 11 12 13 14 15 16 17 18; do none "$H/morecalls.php:$i"; done
   for i in 2 3 4 5 6 7 8; do ck "$H/sm.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   ck $H/sm.php:9 "Ed25519(libsodium" "쇼어로 깨짐" P2
   for i in 10 11 12 13 14 15 16 17 18 19; do none "$H/sm.php:$i"; done
@@ -1473,7 +1526,7 @@ selftest() {
   for i in 2 3 4 5; do ck "$H/push.php:$i" VAPID "쇼어로 깨짐" P2; done
   for i in 6 7; do ck "$H/push.php:$i" U2F "쇼어로 깨짐" P2; done
   for i in 8 9; do ck "$H/push.php:$i" secp256k1 "쇼어로 깨짐" P2 "체인 지갑"; done
-  for i in 10 11; do ck "$H/push.php:$i" PASETO "쇼어로 깨짐" P2; done
+  ck $H/push.php:10 PASETO 미확인 확인; ck $H/push.php:11 "Ed25519(PASETO)" "쇼어로 깨짐" P2
   for i in 12 13 14 15 16 17 18; do none "$H/push.php:$i"; done
   ck $H/oids.php:2 RSA "쇼어로 깨짐" P1; ck $H/oids.php:3 DSA "쇼어로 깨짐" P2; ck $H/oids.php:4 DH "쇼어로 깨짐" P1; ck $H/oids.php:5 DH "쇼어로 깨짐" P1
   ck $H/oids.php:6 X25519 "쇼어로 깨짐" P1; ck $H/oids.php:7 X448 "쇼어로 깨짐" P1; ck $H/oids.php:8 Ed25519 "쇼어로 깨짐" P2; ck $H/oids.php:9 Ed448 "쇼어로 깨짐" P2
@@ -1484,7 +1537,7 @@ selftest() {
   for i in 7 11 12 13 14 15 16 17 18 19; do none "$H/functions.php:$i"; done
   for i in 2 3; do ck "$H/keytype.php:$i" SSH2 "미확인" 확인; done
   for i in 4 5 6 7 18; do ck "$H/keytype.php:$i" GnuPG "미확인" 확인; done
-  for i in 8 9; do ck "$H/keytype.php:$i" X.509 "미확인" 확인; done
+  none $H/keytype.php:8; ck $H/keytype.php:9 X.509 미확인 확인
   for i in 10 11 12 13 14 15 16 17; do none "$H/keytype.php:$i"; done
   ck $H/keys.php:2 rsa "쇼어로 깨짐" P1; ck $H/keys.php:3 prime256v1 "쇼어로 깨짐" P1; ck $H/keys.php:4 "키 종류는 옵션" "미확인" 확인
   ck $H/keys.php:5 rsa "쇼어로 깨짐" P1; ck $H/keys.php:6 "알고리즘은 키 종류" "미확인" 확인; ck $H/keys.php:7 "RSA(PHP openssl)" "쇼어로 깨짐" P1
