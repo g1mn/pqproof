@@ -750,9 +750,13 @@ scan_php_more() {
     function literal() { return substr(m, RSTART, 1) ~ /["\047]/ }
     # A short label can be hash input and the RFC 8410 OIDs look like IPv4 addresses.
     function field() { return substr(k, RSTART > 80 ? RSTART-80 : 1, RSTART > 80 ? 80 : RSTART-1) ~ /(^|[^a-z0-9])((public_?key|private_?key|key(_?type)?|alg(orithm)?|sig(n(ature)?)?|curve|encryption|named|set)_?)*(alg(o|orithm)?|oid(_[a-z0-9_]+)?|curve(_?name)?|key_?type|sign_?type)["\047]?\]? *(=|=>|==|===|!=|!==|:|\() *$/ }
-    function context(t) {
-      gsub(/\t/, " ", t); gsub(/(^|[^a-z0-9_])(crypt *::|(encrypter|app *\( *["\047]? *["\047]? *\)) *[?]?->)/, " ", t)
-      return t ~ /(->|::|function +&?|[a-z0-9_])(en|de)crypt((e[^dr(]|i[^o(]|o[^r(]|[a-df-hj-np-z0-9_])[a-z0-9_]*)? *\(/
+    # Letter case tells decryptOrFail() from new Decryptor(); the container name is only in the copy with strings.
+    function context(t, s) {
+      gsub(/\t/, " ", t); gsub(/[Ss][Mm]2_?[Ee]ncrypter/, "sm2x", t)
+      if (tolower(s) ~ /(^|[^a-z0-9_])app *\( *["\047]encrypter["\047] *\)/) gsub(/(^|[^A-Za-z0-9_])app *\( *["\047] *["\047] *\) *[?]?->/, " ", t)
+      gsub(/(^|[^A-Za-z0-9_])[Cc]rypt *::|[Ee]ncrypter *[?]?->/, " ", t)
+      gsub(/crypt(ed|er|ion|or|Exception)/, "x", t); t = tolower(t)
+      return t ~ /(->|::|function +&?|[a-z0-9_])(en|de)crypt[a-z0-9_]* *\(/
     }
     function row(u, a) { print ENVIRON["P"] ":" NR "\034" u "\034" a "\034" $0 }
     BEGIN {
@@ -760,7 +764,7 @@ scan_php_more() {
       # The Laravel helpers encrypt(), decrypt(), Crypt:: and $encrypter-> are symmetric and common in study apps.
       while ((getline m < ENVIRON["M"]) > 0 && (getline k < ENVIRON["K"]) > 0)
         if (m ~ /Ease_?[Ff]actor/ || tolower(m) ~ /repetition|supermemo|(^|[^a-z])(eas)?e_?factor|easiness/ || tolower(k) ~ /["\047](repetitions?|ease_?factor|easiness)["\047]/) { crypto = 0; break }
-        else if (tolower(m) ~ /(^|[^a-z0-9])(sm[34]|ecc|openssl|dosign|verifysign)([^a-z0-9]|$)|(public|private)_?key/ || context(tolower(m)) ||
+        else if (tolower(m) ~ /(^|[^a-z0-9])(sm[34]|ecc|openssl|dosign|verifysign)([^a-z0-9]|$)|(public|private)_?key/ || context(m, k) ||
             match(tolower(k), /["\047](sm[34]|(public|private)_?key)["\047]/) && literal()) crypto = 1
       close(ENVIRON["M"]); close(ENVIRON["K"])
       paseto[1] = "RSA-PSS"; paseto[2] = paseto[4] = "Ed25519"; paseto[3] = "ECDSA P-384"
@@ -1535,7 +1539,7 @@ selftest() {
   for i in 8 9 10 11; do none "$H/forms.php:$i"; done; ck $H/forms.php:12 VAPID "쇼어로 깨짐" P2; for i in 2 3 4 5 6 7 8 9 10; do none "$H/ease.php:$i"; done
   none $H/study.php:2; none $H/study.php:4; ck $H/forms.php:18 VAPID "쇼어로 깨짐" P2; ck $H/forms.php:22 "ES256(COSE -7)" "쇼어로 깨짐" P2; none $H/forms.php:23
   for i in 24 25; do ck "$H/forms.php:$i" "EC SM2" "쇼어로 깨짐"; done; ck $H/forms.php:26 VAPID "쇼어로 깨짐" P2; for i in 27 28 31; do none "$H/forms.php:$i"; done; for i in 32 33 34; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done; ck $H/forms.php:35 VAPID "쇼어로 깨짐" P2
-  ck $H/typed.php:2 "EC SM2" "쇼어로 깨짐" P1; for i in 2 5 8 9; do none "$H/closed.php:$i"; done; ck $H/closed.php:11 VAPID "쇼어로 깨짐" P2; none $H/deck.php:2; none $H/deck.php:4; none $H/deck.php:5; none $H/deck.php:7; ck $H/parent.php:2 "EC SM2" "쇼어로 깨짐" P1; ck $H/parent.php:10 "Ed25519(PHP sodium)" "쇼어로 깨짐" P2; ck $H/encrypter.php:2 "EC SM2" "쇼어로 깨짐" P1; for i in 29 30; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done
+  ck $H/typed.php:2 "EC SM2" "쇼어로 깨짐" P1; for i in 2 5 8 9; do none "$H/closed.php:$i"; done; ck $H/closed.php:11 VAPID "쇼어로 깨짐" P2; none $H/deck.php:2; none $H/deck.php:4; none $H/deck.php:5; none $H/deck.php:7; ck $H/parent.php:2 "EC SM2" "쇼어로 깨짐" P1; ck $H/parent.php:10 "Ed25519(PHP sodium)" "쇼어로 깨짐" P2; for i in encrypter orfail container; do ck "$H/$i.php:2" "EC SM2" "쇼어로 깨짐" P1; done; none $H/exception.php:2; for i in 29 30; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
   for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
