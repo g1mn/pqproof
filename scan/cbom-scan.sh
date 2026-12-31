@@ -1517,9 +1517,9 @@ selftest() {
   for i in 2 3 4; do ck "$H/names.php:$i" 25519 "쇼어로 깨짐"; done; for i in 5 6; do ck "$H/names.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done; ck $H/names.php:7 "EC SM2" "쇼어로 깨짐" P1; ck $H/names.php:8 Ed25519 "쇼어로 깨짐" P2
   for i in 2 3 4 5; do none "$H/review.php:$i"; done
   ck $H/passkey.php:3 "ES256(COSE -7)" "쇼어로 깨짐" P2; ck $H/passkey.php:4 "RS256(COSE -257)" "쇼어로 깨짐" P2; none $H/passkey.php:5
-  ck $H/order.php:1 "Ed25519(PHP sodium)" "쇼어로 깨짐" P2; for i in 2 3; do ck "$H/order.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done; ck $H/order.php:4 Ed25519 "쇼어로 깨짐" P2
-  ck $H/order.php:5 "Ed25519(PASETO)" "쇼어로 깨짐" P2; ck $H/order.php:6 "ECDSA P-384(PASETO)" "쇼어로 깨짐" P2; ck $H/order.php:7 X25519 "쇼어로 깨짐" P1
-  for i in 8 9 10 11; do none "$H/order.php:$i"; done; ck $H/order.php:12 VAPID "쇼어로 깨짐" P2; for i in 2 3 4 5 6 7 8 9 10; do none "$H/ease.php:$i"; done
+  ck $H/forms.php:1 "Ed25519(PHP sodium)" "쇼어로 깨짐" P2; for i in 2 3; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done; ck $H/forms.php:4 Ed25519 "쇼어로 깨짐" P2
+  ck $H/forms.php:5 "Ed25519(PASETO)" "쇼어로 깨짐" P2; ck $H/forms.php:6 "ECDSA P-384(PASETO)" "쇼어로 깨짐" P2; ck $H/forms.php:7 X25519 "쇼어로 깨짐" P1
+  for i in 8 9 10 11; do none "$H/forms.php:$i"; done; ck $H/forms.php:12 VAPID "쇼어로 깨짐" P2; for i in 2 3 4 5 6 7 8 9 10; do none "$H/ease.php:$i"; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
   for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
