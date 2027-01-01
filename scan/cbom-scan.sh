@@ -1594,6 +1594,8 @@ selftest() {
   none $H/study.php:2; none $H/study.php:4; ck $H/forms.php:18 VAPID "쇼어로 깨짐" P2; ck $H/forms.php:22 "ES256(COSE -7)" "쇼어로 깨짐" P2; none $H/forms.php:23
   for i in 24 25; do ck "$H/forms.php:$i" "EC SM2" "쇼어로 깨짐"; done; ck $H/forms.php:26 VAPID "쇼어로 깨짐" P2; for i in 27 28 31; do none "$H/forms.php:$i"; done; for i in 32 33 34; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done; ck $H/forms.php:35 VAPID "쇼어로 깨짐" P2
   ck $H/typed.php:2 "EC SM2" "쇼어로 깨짐" P1; for i in 2 5 8 9; do none "$H/closed.php:$i"; done; ck $H/closed.php:11 VAPID "쇼어로 깨짐" P2; none $H/deck.php:2; none $H/deck.php:4; none $H/deck.php:5; none $H/deck.php:7; ck $H/parent.php:2 "EC SM2" "쇼어로 깨짐" P1; ck $H/parent.php:10 "Ed25519(PHP sodium)" "쇼어로 깨짐" P2; for i in encrypter orfail container; do ck "$H/$i.php:2" "EC SM2" "쇼어로 깨짐" P1; done; none $H/exception.php:2; for i in 29 30; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done
+  for i in Send.php:9 Near.php:3 Full.php:2 Lines.php:4; do ck "$H/own/$i" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7"; done
+  for i in Send.php:6 Send.php:7 Send.php:8 Send.php:11 Near.php:4 Lines.php:5 Other.php; do none "$H/own/$i"; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
   for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done

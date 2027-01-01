@@ -7,3 +7,5 @@ $a = KeyPair::random();
 $b = new \Shop\KeyPair();
 $c = new CipherBox($k);
 $d = new PlainBox($k);
+$e = new \Acme\Wallet\Crypto\PaymentService();
+$f = $pairs->KeyPair::random;
