@@ -305,6 +305,7 @@ RANK = {"block": 10, "explain": 9, "review": 8, "allow": 7, "attached": 6, "unas
 UNRESOLVED_USE = re.compile(r"개인키|공개키|인증서|키스토어")
 UNRESOLVED_ALG = re.compile(r"파싱 실패|열지 못함|암호화된 PKCS#8|형식 미확인|읽기 권한 없음|알고리즘 미확인")
 UNRESOLVED_KEY = "열지 못한 키 자료(알고리즘을 모름, 사람이 확인)"
+OWN_CLASS = re.compile(r"\(PHP 클래스 \w+\)$")  # scan_php_own() of cbom-scan.sh
 UNRESOLVED_API = "알고리즘 이름을 못 읽은 공개키 API(변수·잇기·설정 값, 사람이 확인)"
 STATUS_LABEL = {"block": "막음", "explain": "설명 필요", "review": "검토 필요", "allow": "허용", "attached": "함께 알림", "unasked": "확인 안 함", "comment": "주석·테스트", "check": "확인", "scope": "범위 밖",
                 "info": "참고"}

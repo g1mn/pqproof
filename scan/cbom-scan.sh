@@ -872,11 +872,11 @@ scan_php_more() {
 # The class itself blocks already, so its callers are listed for a person (확인) and do not change the verdict.
 # ponytail: one step and by class name only (new X, X::f()); a key that arrives as an argument or a subclass needs type inference.
 scan_php_own() {
-  local f rows names loc name alg at txt own=$TMP/own.classes aka=$TMP/own.use
+  local f rows names loc name use alg at txt own=$TMP/own.classes aka=$TMP/own.use
   awk -F '\t' '$5 == "쇼어로 깨짐" && $8 !~ /^(테스트·예제 · )?(주석|일반 패턴)/ && $2 ~ /\.[Pp][Hh][Pp]:[0-9]+$/ {
       p = $2; n = $2; sub(/:[0-9]+$/, "", p); sub(/^.*:/, "", n); a = $4; sub(/\(.*/, "", a)
       if (!(p in r)) o[++c] = p
-      r[p] = r[p] "\035" n "=" a }
+      r[p] = r[p] "\035" n "=" $3 "=" a }
     END { for (i = 1; i <= c; i++) print o[i] "\034" r[o[i]] }' "$ROWS" > "$TMP/own.rows" || lost
   while IFS=$FS read -r f rows; do
     phpmask "$ROOT/$f"
@@ -887,12 +887,13 @@ scan_php_own() {
         w = substr($0, RSTART, RLENGTH); sub(/^.* /, "", w); if (tolower(w) !~ /^(extends|implements)$/) { at[++c] = NR; class[c] = w; full[c] = tolower(ns w) } }
       END {
         n = split(ENVIRON["R"], r, "\035")
-        for (i = 2; i <= n; i++) { e = index(r[i], "="); l = substr(r[i], 1, e - 1) + 0; a = substr(r[i], e + 1)
+        for (i = 2; i <= n; i++) { e = index(r[i], "="); l = substr(r[i], 1, e - 1) + 0; a = substr(r[i], e + 1); e = index(a, "="); u = split(substr(a, 1, e - 1), use, "·"); a = substr(a, e + 1)
           for (k = c; k > 0 && at[k] > l; k--);
           if (!k || tolower(class[k]) !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl/) continue
           if (!(k in first)) first[k] = l
+          for (; u > 0; u--) if (index("·" uses[k] "·", "·" use[u] "·") == 0) uses[k] = use[u] (uses[k] == "" ? "" : "·") uses[k]
           if (index("·" algs[k] "·", "·" a "·") == 0 && ++many[k] <= 3) algs[k] = (algs[k] == "" ? "" : algs[k] "·") a }
-        for (k = 1; k <= c; k++) if (k in first) print full[k] "\034" class[k] "\034" algs[k] "\034" ENVIRON["P"] ":" first[k] }' "$PHPM" || lost
+        for (k = 1; k <= c; k++) if (k in first) print full[k] "\034" class[k] "\034" uses[k] "\034" algs[k] "\034" ENVIRON["P"] ":" first[k] }' "$PHPM" || lost
   done < "$TMP/own.rows" | awk -F '\034' '!s[$1]++' > "$own"
   [ -s "$own" ] || return 0
   names=$(cut -d "$FS" -f 2 "$own" | tr 'A-Z' 'a-z' | sort -u | paste -s -d '|' -)
@@ -917,9 +918,9 @@ scan_php_own() {
       index(m, "new ") { n = split(m, part, /(^|[^a-z0-9_$>:])new +/); for (i = 2; i <= n; i++) if (match(part[i], /^\\?[a-z_][a-z0-9_\\]*/)) call(substr(part[i], 1, RLENGTH)) }
     ' < "$f" || lost
   done | awk -F '\034' 'FILENAME == ARGV[1] { seen[$0] = 1; next } !($1 in seen) { seen[$1] = 1; print }' "$SEEN" - |
-  while IFS=$FS read -r loc name alg at txt; do
+  while IFS=$FS read -r loc name use alg at txt; do
     flag_of "${loc%:*}" "$txt"
-    add "$loc" 서명·키교환 "$alg(PHP 클래스 $name)" 미확인 확인 "이 클래스를 바꾸면 함께 바뀌는지 확인" "$(note "$FL" "이 저장소의 클래스 ${name}의 암호: $at" "$(snip "$txt")")"
+    add "$loc" "$use" "$alg(PHP 클래스 $name)" 미확인 확인 "이 클래스를 바꾸면 함께 바뀌는지 확인" "$(note "$FL" "이 저장소의 클래스 ${name}의 암호: $at" "$(snip "$txt")")"
   done
 }
 scan_phpnames() {

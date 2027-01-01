@@ -142,6 +142,12 @@ class Settle(unittest.TestCase):
             self.assertEqual(self.run_it([{"loc": "a.py:1", "status": "allow", "reason": reason}], entries=[{"where": "a.py:1", "why": "x"}]), {"a.py:1": "allow"}, reason)
         self.assertEqual(self.run_it([{"loc": "a.py:1", "status": "check"}]), {"a.py:1": "explain"})
 
+    def test_a_caller_of_a_key_class_is_not_asked_about_again(self):
+        self.put("src/Use.php", "<?php\n$k = KeyPair::random();\n")
+        row = {"loc": "src/Use.php:2", "alg": "Ed25519(PHP 클래스 KeyPair)", "threat": "미확인", "status": "check"}
+        self.assertEqual(self.run_it([row])["src/Use.php:2"], "check")
+        self.assertEqual(self.run_it([dict(row, alg="PHP openssl(알고리즘은 키 종류)")])["src/Use.php:2"], "explain")
+
     def test_an_answer_for_a_new_key_stays_with_a_person(self):
         self.put("a.py", "x = rsa.generate_private_key(65537, 2048)\n")
         got = self.run_it([{"loc": "a.py:1", "status": "allow", "reason": rules.HYBRID_REASON}], entries=[{"where": "a.py:1", "why": "x"}])
