@@ -10,6 +10,20 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [Unreleased]
+
+More rows for PHP (ruleset 19), evidence format 6 (unchanged), `tls_probe` 0.8.0 (unchanged).
+
+**Verdict impact (판정 영향): yes, in the counts only, for trees with PHP code.** None of the 47 golden cases moved. The number of "to check" rows can grow. The new rows never block, fail or ask, so PASS, FAIL and the exit code stay as they were with 0.19.0.
+
+| Tree | 0.19.0 | Now |
+|---|---|---|
+| A PHP file that calls a key class of its own project (`new KeyPair(...)`, `KeyPair::random()`), when the rules found classical public-key cryptography in that class | no row for the calling file | a "to check" row that names the class and where it is defined |
+
+### Added
+
+- PHP files that use a key class of their own project are listed, so the work that follows from changing the class is visible. DESIGN.md, "Coverage", says which calls are followed and which are not.
+
 ## [0.19.0] - 2027-01-01
 
 Tool 0.19.0 (new detection rules that can move a verdict, so MINOR), ruleset 18, evidence format 6 (unchanged), `tls_probe` 0.8.0 (unchanged).
