@@ -102,7 +102,7 @@ O=${OPENSSL:-}; KT=${KEYTOOL:-}
 SK=$(command -v ssh-keygen); TO=$(command -v timeout || command -v gtimeout)
 MLKEM=0; "$O" list -kem-algorithms 2>/dev/null | grep -qi 'ml-kem' && MLKEM=1
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/cbom.XXXXXX") || exit 2
-trap 'set +f; printf "%s\0" "$TMP"/php.* | xargs -0 rm -f 2>/dev/null; rm -f "$TMP"/* 2>/dev/null; rmdir "$TMP" 2>/dev/null' EXIT
+trap 'set +f; printf "%s\0" "$TMP"/php.* "$TMP"/own.r* | xargs -0 rm -f 2>/dev/null; rm -f "$TMP"/* 2>/dev/null; rmdir "$TMP" 2>/dev/null' EXIT
 ROWS=$TMP/rows; SEEN=$TMP/seen; : > "$ROWS" && : > "$SEEN" || exit 2
 # add() runs in pipeline subshells, so a failed write reaches the main shell as a signal
 WERR=0; trap 'WERR=1' USR1; TMPID=$(ls -di "$TMP"); ROWSID=$(ls -i "$ROWS"); SEENID=$(ls -i "$SEEN")
@@ -909,8 +909,8 @@ scan_php_own() {
     i=$((i + 1)); phpmask "$ROOT/$f"
     phpwords | P=$f R=$TMP/own.r$i awk "$PHPWALK"'
       function cover(c, l,  i, j, n, u) {
-        n = tolower(class[c]); gsub(/design|assign|keyword|keyboard|universal|travers/, "", n)
-        if (n !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl|25519|secp|ecdh|diffie|sm2/) return
+        n = tolower(class[c]); gsub(/design|assign|signal|signup|keyword|keyboard|monkey|[pv]ersa|concert/, "", n)
+        if (n !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl|25519|secp[0-9]|ecdh|diffie|sm2/) return
         if (!(c in first)) first[c] = l
         for (i = 1; i <= rows[l]; i++) {
           n = split(uses[l, i], u, "·")
@@ -940,7 +940,7 @@ scan_php_own() {
         if (hit) continue
         x = tolower(x); y = (x ~ /^[ \t\r]*::/) ? last " " x : x; last = x
         if (after || index(y, "::") || y ~ /(^|[^a-z0-9_$])(new|use|as)([^a-z0-9_]|$)/) {
-          n = split(y, v, /[][(){};:,.=<?!+*\/%&|^~@"\047`#\\ \t\r]+/)
+          n = split(y, v, /[][(){};:,.=<?!+*\/%&|^~@`#\\ \t\r]+/)  # a word in quotes keeps them and is no name
           for (i = 1; i <= n; i++) { w = v[i]; if (substr(w, 1, 1) == ">") w = substr(w, 2); if (w in name) { hit = 1; break } } }
         after = (x ~ /(^|[^a-z0-9_$])new[ \t\r]*$/) }
       close(f); if (tag && hit) print f }' > "$TMP/own.callers" || lost
@@ -1647,7 +1647,7 @@ selftest() {
   ck "$H/own/Split.php:3" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7 · \`KeyPair::fromMnemonic()\`"
   ck "$H/own/Split.php:9" "X25519(PHP 클래스 PrivateKey)" 미확인 확인 "own/More.php:8 · \`PrivateKey::fromPem()\`"
   ck "$H/own/Split.php:7" "Ed25519(PHP 클래스 SignBox)" 미확인 확인 "own/More.php:6"  # line 6 has a row of its own
-  for i in Send.php:6 Send.php:7 Send.php:8 Send.php:11 Near.php:4 Lines.php:5 Blocks.php:7 Blocks.php:11 Blocks.php:14 Split.php:8 Other.php; do none "$H/own/$i"; done
+  for i in Send.php:6 Send.php:7 Send.php:8 Send.php:11 Near.php:4 Lines.php:5 Blocks.php:7 Blocks.php:11 Blocks.php:14 Split.php:8 Split.php:10 Other.php; do none "$H/own/$i"; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
   for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done

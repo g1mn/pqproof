@@ -87,6 +87,14 @@ KEEP_CASES = [
 
 
 @unittest.skipUnless(shutil.which("awk"), "awk 없음")
+class CallerRows(unittest.TestCase):
+    def test_only_a_caller_row_keeps_its_excerpt(self):
+        note = "`PrivateKey::fromPem()`"
+        self.assertEqual(prove.note_of({"note": note, "caller": True}), (note, 0))
+        for item in {"note": note, "caller": False}, {"note": note}:
+            self.assertEqual(prove.note_of(item)[1], 1)
+
+
 class ScannerMaskAgrees(unittest.TestCase):
     """cbom-scan.sh·residue.sh 의 awk 가림(MASKFN, 두 파일에 같은 글)이 prove.py REDACT 와 같은 값을 가리고 같은 값을 남긴다."""
 
