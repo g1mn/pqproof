@@ -24,7 +24,7 @@ Tool 0.19.0 (new detection rules that can move a verdict, so MINOR), ruleset 18,
 | `composer.json` with a library for classical public-key cryptography | no row | a dependency row |
 | A PHP line with classical public-key cryptography and `legacy` in a name that signs, encrypts or makes a key through a call the rules list (`PHP_WRITEOPS` in `pqlite/rules.py`), or that has such a call in the next three lines, before another function starts | allowed by the rule for reading old data when the scanner saw it | blocks |
 
-On 75 PHP files with classical cryptography from 21 repositories that the rules had not been tested on, the share of files with no finding went from a weighted 10.5% to 2.6% (95% interval 0 to 7.5%). The limit set before the measurement was 2%, so **this release misses it**, and 75 files are half of the planned 150. The share of files without such cryptography that were blocked stayed at 0.6%. The rules were corrected after this measurement, so the numbers belong to the version before the corrections.
+On 179 PHP files with classical public-key cryptography, from 62 repositories that the rules had not been tested on, the share of files with no finding went from a weighted 18.8% to 9.5% (95% interval 0 to 19.9%), or from 27 files to 7. The limit set before the measurement was 2%, so **this release misses it**. Five of the seven files are in one repository: they use its own key class, and no line names an algorithm. The plan asked for 200 files. The share of files without such cryptography that were blocked stayed at 0.2%. An earlier version of these rules went from 10.5% to 2.6% on 75 files from 21 other repositories, and missed the limit too.
 
 ### Added
 
