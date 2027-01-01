@@ -909,8 +909,8 @@ scan_php_own() {
     i=$((i + 1)); phpmask "$ROOT/$f"
     phpwords | P=$f R=$TMP/own.r$i awk "$PHPWALK"'
       function cover(c, l,  i, j, n, u) {
-        n = tolower(class[c]); gsub(/design|assign|keyword|keyboard/, "", n)
-        if (n !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl/) return
+        n = tolower(class[c]); gsub(/design|assign|keyword|keyboard|universal|travers/, "", n)
+        if (n !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl|25519|secp|ecdh|diffie|sm2/) return
         if (!(c in first)) first[c] = l
         for (i = 1; i <= rows[l]; i++) {
           n = split(uses[l, i], u, "·")
@@ -925,7 +925,7 @@ scan_php_own() {
         else if (w == "}" && ((depth + 1) in at)) { now = up[at[depth + 1]]; delete at[depth + 1] } }
       BEGIN { while ((getline r < ENVIRON["R"]) > 0) { split(r, v, "\034"); l = v[1] + 0; j = ++rows[l]; uses[l, j] = v[2]; algs[l, j] = v[3] } }
       END { for (c = 1; c <= classes; c++) if (c in first) print full[c] "\034" class[c] "\034" use[c] "\034" alg[c] "\034" ENVIRON["P"] ":" first[c] }' || lost
-  done < "$TMP/own.files" | awk -F '\034' '!s[$1]++' > "$own"
+  done < "$TMP/own.files" | awk -F '\034' '!s[$1]++' > "$own" || lost
   [ -s "$own" ] || return 0
   # a word lookup, not one pattern of all names: BSD grep needs minutes for a few hundred names and runs out of memory at a few thousand
   GL -il $PHP -e 'new|::' | R="$ROOT/" OWN=$own SKIP=$TMP/own.files awk '
@@ -963,10 +963,10 @@ scan_php_own() {
       BEGIN { while ((getline x < ENVIRON["OWN"]) > 0) { i = index(x, "\034"); own[substr(x, 1, i - 1)] = substr(x, i + 1) } }' || lost
   done < "$TMP/own.callers" |
   # one row per class and file, at its first call on a line without a row
-  awk -F '\034' 'FILENAME == ARGV[1] { seen[$0] = 1; next } { loc = $2 ":" $3 } !(loc in seen) && !(($1, $2) in done) { seen[loc] = done[$1, $2] = 1; print loc "\034" $4 "\034" $5 "\034" $6 "\034" $7 "\034" $8 }' "$SEEN" - |
+  { awk -F '\034' 'FILENAME == ARGV[1] { seen[$0] = 1; next } { loc = $2 ":" $3 } !(loc in seen) && !(($1, $2) in done) { seen[loc] = done[$1, $2] = 1; print loc "\034" $4 "\034" $5 "\034" $6 "\034" $7 "\034" $8 }' "$SEEN" - || lost; } |
   while IFS=$FS read -r loc name use alg at txt; do
     flag_of "${loc%:*}" "$txt"
-    add "$loc" "$use" "$alg(PHP 클래스 $name)" 미확인 확인 "이 클래스를 바꾸면 함께 바뀌는지 확인" "$(note "$FL" "이 저장소의 클래스 ${name}의 암호: $at" "$(snip "$txt")")"
+    add "$loc" "$use" "$alg(PHP 클래스 $name)" 미확인 확인 "이 클래스를 바꾸면 함께 바뀌는지 확인" "$(note "$FL" "이 저장소의 클래스 ${name}의 암호: $at" "\`${txt:0:90}\`")"  # names only, and snip() would mask PrivateKey::
   done
 }
 scan_phpnames() {
@@ -1645,6 +1645,7 @@ selftest() {
   ck "$H/own/Blocks.php:4" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7"; ck "$H/own/Blocks.php:6" "Ed25519(PHP 클래스 SignBox)" 미확인 확인 "own/More.php:6"
   # the arguments of the call can hold a key phrase or a password
   ck "$H/own/Split.php:3" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7 · \`KeyPair::fromMnemonic()\`"
+  ck "$H/own/Split.php:9" "X25519(PHP 클래스 PrivateKey)" 미확인 확인 "own/More.php:8 · \`PrivateKey::fromPem()\`"
   ck "$H/own/Split.php:7" "Ed25519(PHP 클래스 SignBox)" 미확인 확인 "own/More.php:6"  # line 6 has a row of its own
   for i in Send.php:6 Send.php:7 Send.php:8 Send.php:11 Near.php:4 Lines.php:5 Blocks.php:7 Blocks.php:11 Blocks.php:14 Split.php:8 Other.php; do none "$H/own/$i"; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done

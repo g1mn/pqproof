@@ -226,7 +226,7 @@ def settle(items, lines, scope, ask, allow, stopped=frozenset(), answered=frozen
             if not guess and not check:
                 continue
             # The class blocks or has its entry in the allowlist, so a question for each of its callers would ask the same again.
-            if check and (is_prose(lines, path) or rules.OWN_CLASS.search(it["alg"])):
+            if check and (is_prose(lines, path) or it.get("caller")):
                 continue
             if check and ("테스트·예제" in rules.cbom_flags(it["note"]) or scanmod.is_test(path) or line and not in_code(lines, path, line, lines.get(path, line) or "")):
                 it["status"] = "comment"
@@ -256,7 +256,7 @@ def settle(items, lines, scope, ask, allow, stopped=frozenset(), answered=frozen
     composite = {it["loc"] for it in items if it["reason"] in own_name} - {
         it["loc"] for it in items if it["reason"] not in own_name and it["status"] in ("block", "explain", "review", "allow")}
     # A caller of a key class says nothing about the names on its line, in scope or not.
-    callers = {it["loc"] for it in items if rules.OWN_CLASS.search(it["alg"])} - {it["loc"] for it in items if not rules.OWN_CLASS.search(it["alg"])}
+    callers = {it["loc"] for it in items if it.get("caller")} - {it["loc"] for it in items if not it.get("caller")}
     rows = sweep(lines, {loc for loc, s in state.items() if s in ("block", "explain", "review", "allow", "scope")} - composite - callers | set(answered), composite)
     asked, tests = {}, [x for x in rows if x[4] == "use"]
     for path, line, got, text, st in rows:

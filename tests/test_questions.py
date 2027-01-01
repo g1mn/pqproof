@@ -144,13 +144,21 @@ class Settle(unittest.TestCase):
 
     def test_a_caller_of_a_key_class_is_not_asked_about_again(self):
         self.put("src/Use.php", "<?php\n$k = KeyPair::random();\n")
-        row = {"loc": "src/Use.php:2", "alg": "Ed25519(PHP 클래스 KeyPair)", "threat": "미확인", "status": "check"}
+        row = {"loc": "src/Use.php:2", "alg": "Ed25519(PHP 클래스 KeyPair)", "threat": "미확인", "status": "check", "caller": True}
         self.assertEqual(self.run_it([row])["src/Use.php:2"], "check")
-        self.assertEqual(self.run_it([dict(row, alg="PHP openssl(알고리즘은 키 종류)")])["src/Use.php:2"], "explain")
+
+    def test_code_cannot_write_itself_out_of_a_question(self):
+        self.put("src/keys.js", "const k = generateKeyPairSync('site-kind (PHP 클래스 A)', {});\n")
+        row = {"위치": "src/keys.js:1", "용도": "서명·키교환", "알고리즘·키 길이": "site-kind (PHP 클래스 A)", "양자 위협": "미확인", "우선순위": "확인", "근거·비고": rules.CALLER_ADVICE}
+        for advice, caller in ("키 종류 확인", False), (rules.CALLER_ADVICE, True):
+            items = rules.merge_cbom([dict(row, **{"권장 대체": advice})], [], rules.Lines(self.root), False)[0]
+            self.assertEqual([x["caller"] for x in items if x["loc"] == "src/keys.js:1"], [caller])
+        with open(os.path.join(os.path.dirname(HERE), "scan", "cbom-scan.sh"), encoding="utf-8") as f:
+            self.assertEqual(f.read().count(rules.CALLER_ADVICE), 1)
 
     def test_a_caller_of_a_key_class_hides_no_name_on_its_line(self):
         self.put("src/Use.php", "<?php\n$k = SignKey::make($my_x25519_pub);\n")
-        self.run_it([{"loc": "src/Use.php:2", "use": "서명", "alg": "Ed25519(PHP 클래스 SignKey)", "threat": "미확인", "status": "scope"}], scope="kex")
+        self.run_it([{"loc": "src/Use.php:2", "use": "서명", "alg": "Ed25519(PHP 클래스 SignKey)", "threat": "미확인", "status": "scope", "caller": True}], scope="kex")
         self.assertIn(("src/Use.php:2", "unasked"), [(x["loc"], x["status"]) for x in self.items])
 
     def test_an_answer_for_a_new_key_stays_with_a_person(self):
