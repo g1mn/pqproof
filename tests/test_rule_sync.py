@@ -114,6 +114,11 @@ class ResidueAndProve(unittest.TestCase):
                 self.assertEqual(bool(as_py.search(line)), bool(rules.ALLOW_WRITEOPS.search(line)),
                                  sync("write operations of the name rule", "scan/residue.sh RES_ALLOW_WRITEOPS and pqlite/rules.py ALLOW_WRITEOPS"))
 
+    def test_php_write_operations(self):
+        ere = rulesrc.residue_export("RES_PHP_WRITEOPS")
+        self.assertEqual(ere.replace("[[:space:]]", r"\s"), rules.PHP_WRITEOPS.pattern,
+                         sync("write operations of PHP", "scan/residue.sh RES_PHP_WRITEOPS and pqlite/rules.py PHP_WRITEOPS"))
+
     def test_write_operations(self):
         res = rulesrc.residue_export("RES_WRITEOPS")
         self.assertEqual(res, rules.WRITEOPS.pattern, sync("write operations", "scan/residue.sh RES_WRITEOPS and pqlite/rules.py WRITEOPS"))

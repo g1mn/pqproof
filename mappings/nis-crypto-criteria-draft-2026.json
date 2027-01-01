@@ -25,9 +25,9 @@
    "quote": "양자내성암호로 전면 전환되는 2036년 이전까지 보안 강도가 112비트인 기존 비대칭 키 암호의 사용을 한시적으로 허용하여 불필요한 사회적 비용을 줄이는 방향으로 기준을 수립하였다.",
    "about_en": "Classical asymmetric cryptography at 112-bit strength stays allowed for a limited time, until 2036.",
    "about_ko": "보안 강도 112비트 기존 비대칭 키 암호는 2036년 전까지 한시적으로 허용한다.",
-   "status": "covered",
-   "note_en": "c-classic counts every classical public-key line left without a recorded reason, and keeping one within this allowance needs an allowlist entry with a reason and a person's review. From 0.6.0 (ruleset 7) a classical key whose stated size is below 112-bit security (RSA, DSA, DH or ElGamal under 2048 bits, a curve under 224 bits) blocks in a-cbom even with an allow rule, a hybrid or an allowlist entry.",
-   "note_ko": "c-classic은 사유 없이 남은 기존 공개키 줄을 모두 세고, 이 허용 범위에서 남기려면 사유와 사람 확인이 있는 허용 목록 항목이 있어야 한다. 0.6.0(규칙 묶음 7)부터 적힌 길이가 112비트 보안 강도 미만인 기존 키(RSA·DSA·DH·ElGamal 2048비트 미만, 224비트 미만 곡선)는 허용 규칙·하이브리드·허용 목록이 있어도 a-cbom에서 막는다.",
+   "status": "partial",
+   "note_en": "a-cbom and c-classic block classical public-key lines left without a recorded reason, in the forms the scanners know, and keeping one within this allowance needs an allowlist entry with a reason. With REQUIRE_REVIEW=1, an entry no person has reviewed fails. A read-only line named legacy and the classical half of a hybrid are allowed without an entry. From 0.6.0 (ruleset 7) a classical key whose size is read from a key-making API call, a key file or a PEM block and is below 112-bit security (RSA, DSA or DH under 2048 bits, a curve under 224 bits) blocks in a-cbom even with an allow rule, a hybrid or an allowlist entry.",
+   "note_ko": "a-cbom과 c-classic은 스캐너 규칙이 아는 형식의 기존 공개키 줄이 사유 없이 남아 있으면 막고, 이 허용 범위에서 남기려면 사유를 적은 허용 목록 항목이 있어야 한다. REQUIRE_REVIEW=1이면 사람이 확인하지 않은 항목은 실패한다. 이름에 legacy가 있는 읽기 줄과 하이브리드의 기존 암호 쪽은 항목 없이도 허용한다. 0.6.0(규칙 묶음 7)부터 키를 만드는 API 호출, 키 파일, PEM에서 읽은 길이가 112비트 보안 강도 미만인 기존 키(RSA·DSA·DH 2048비트 미만, 224비트 미만 곡선)는 허용 규칙·하이브리드·허용 목록이 있어도 a-cbom에서 막는다.",
    "evidence": [
     {
      "file": "pqlite/rules.py",
@@ -51,10 +51,12 @@
     }
    ],
    "remaining_en": [
-    "A key whose size is not written on the line or the three below it (a variable, a setting elsewhere) is not judged against the floor."
+    "A form the scanner cannot read a size from is not compared with the floor, and an allowlist entry lets it pass. Examples: key generation in C, C#, Ruby and Rust and in the phpseclib and JOSE libraries for PHP, YAML settings, a size passed in a variable, RSA-1024 written only as a name in a string, and ElGamal.",
+    "The 2036 date is not part of the verdict."
    ],
    "remaining_ko": [
-    "그 줄이나 아래 세 줄에 길이가 적히지 않은 키(변수, 다른 곳의 설정)는 하한과 비교하지 못한다."
+    "스캐너가 길이를 읽지 못하는 형식은 하한과 비교하지 못하고 허용 목록에 넣으면 통과한다. 예: C, C#, Ruby, Rust의 키 생성, PHP phpseclib·JOSE 라이브러리의 키 생성, YAML 설정값, 변수로 준 길이, 문자열에 이름으로만 적힌 RSA-1024, ElGamal.",
+    "2036년이라는 기한은 판정에 쓰지 않는다."
    ]
   },
   {
@@ -101,9 +103,9 @@
    "quote": null,
    "about_en": "'Restricted' means an algorithm may only process data already protected, not protect new data.",
    "about_ko": "'제한'은 보호된 데이터의 처리에만 쓸 수 있고 새로운 데이터의 보호에는 쓸 수 없다는 뜻이다.",
-   "status": "covered",
-   "note_en": "Code that only reads or verifies data written before the migration passes when it is named legacy or allowlisted, while encryption, signing, key generation or file writes inside legacy files count as legacy writes and fail c-classic.",
-   "note_ko": "전환 전에 쓴 데이터를 읽거나 검증하기만 하는 코드는 legacy 이름이나 허용 목록으로 통과하고, legacy 파일 안의 암호화·서명·키 생성·파일 쓰기는 레거시 쓰기로 세어 c-classic을 실패로 만든다.",
+   "status": "partial",
+   "note_en": "Code that only reads or verifies data written before the migration passes when it is named legacy or allowlisted. A legacy name does not cover an encryption, signing or key generation call the rules know, and in Legacy*.java files, file writes such as Files.write also count as legacy writes and fail c-classic.",
+   "note_ko": "전환 전에 쓴 데이터를 읽거나 검증하기만 하는 코드는 legacy 이름이나 허용 목록으로 통과한다. 이름에 legacy가 있어도 규칙에 있는 암호화·서명·키 생성 호출이 있으면 허용하지 않고, Legacy*.java 파일에서는 Files.write 같은 파일 쓰기도 레거시 쓰기로 세어 c-classic을 실패로 만든다.",
    "evidence": [
     {
      "file": "pqlite/rules.py",
@@ -119,8 +121,12 @@
      ]
     }
    ],
-   "remaining_en": [],
-   "remaining_ko": []
+   "remaining_en": [
+    "File writes in legacy code outside Java, and writes the rules do not know in Java, such as FileOutputStream, are not caught."
+   ],
+   "remaining_ko": [
+    "Java가 아닌 legacy 코드가 파일에 쓰는 것과, Java에서도 FileOutputStream처럼 규칙에 없는 쓰기는 잡지 못한다."
+   ]
   },
   {
    "id": "S4",

@@ -18,6 +18,7 @@ import shutil
 import sys
 import subprocess
 import tempfile
+import time
 import unittest
 import zipfile
 from unittest import mock
@@ -527,6 +528,25 @@ class AllowRules(unittest.TestCase):
                   "Jwts.parser().verifyWith(key)", "x509.ParseCertificate(der)", "w.connect(provider)", "acct.address",
                   "verifyMessage(m, sig)", "Wallet.fromPhraseHelper(m)", "myaccounts.created",
                   'plain = legacy_account.decrypt(ciphertext, "RSA")', "k = LegacyKey.fromSecret(blob)", "k = legacy.fromPrivateKey(blob)"]
+    PHP_WRITES = ["openssl_sign($data, $sig, $legacyKey, OPENSSL_ALGO_SHA256);", "OpenSSL_Sign($d, $s, $legacyKey);", "openssl_seal($d, $o, $e, $k, 'aes256');",
+                  "return openssl_pkey_new();", "openssl_csr_new($dn, $legacyKey);", "openssl_csr_sign($csr, $ca, $k, 30);", "openssl_public_encrypt($a, $b, $k);",
+                  "openssl_private_encrypt($a, $b, $k);", "openssl_spki_new($legacyKey, $challenge);", "openssl_pkcs7_sign($in, $out, $cert, $legacyKey, []);",
+                  "openssl_pkcs7_encrypt($in, $out, $cert, []);", "openssl_cms_sign($in, $out, $cert, $legacyKey);", "openssl_cms_encrypt($in, $out, $legacyCert, []);",
+                  "$s = sodium_crypto_sign($m, $legacySk);", "sodium_crypto_sign_detached($m, $sk);", "sodium_crypto_box($m, $n, $kp);",
+                  "$legacy = sodium_crypto_box_detached($m, $n, $kp);", "\\Sodium\\crypto_box_seal($m, $legacyPk);", "Sodium\\Compat::crypto_box_seal($m, $pk);",
+                  "ParagonIE_Sodium_Compat::crypto_sign_detached($m, $sk);", "sodium_crypto_sign_keypair();", "sodium_crypto_box_seed_keypair($legacySeed);",
+                  "sodium_crypto_kx_keypair();", "sodium_crypto_kx_client_session_keys($legacyKp, $pk);", "sodium_crypto_kx_server_session_keys($legacyKp, $pk);", "$legacy = RSA::createKey(3072);", "$legacyKey = $rsa->createKey(2048);", "$legacyKeys = (new \\phpseclib\\Crypt\\RSA())->createKey(2048);", "$k = $legacyCrypt->createKey(2048);",
+                  "$legacyBox = \\ParagonIE\\Halite\\Asymmetric\\Crypto::signAndEncrypt($m, $sk, $pk);",
+                  "$sig = JWT::sign($msg, $legacyKey, 'RS256');", "$legacyJwk = JWKFactory::createRSAKey(4096);", "$legacyJwk = JWKFactory::createECKey('P-256');", "$legacyJwk = JWKFactory::createOKPKey('X25519');",
+                  "$jws = $b->addSignature($legacyJwk, ['alg' => 'RS256']);", "$t = $builder->getToken(new Sha256(), $legacyKey);", "$t = $builder->getToken($this->signer, $legacyKey);",
+                  "$c = AsymmetricCrypto::encrypt($m, $legacySk, $pk);", "$pair = $legacyEc->genKeyPair();", "$k = $legacy['rsa']->createKey(2048);", "$legacySig = \\ParagonIE\\Halite\\Asymmetric\\Crypto::sign($m, $sk);", "$c = Asymmetric::encrypt($legacy, $sk, $pk);",
+                  "$c = HaliteCrypto::seal($legacy, $pk);", "$legacyPair = KeyFactory::generateEncryptionKeyPair();", "$k = KeyFactory::deriveSignatureKeyPair($legacyPw, $salt);", "EC::createKey('Ed25519');",
+                  "DSA::createKey();", "DH::createParameters($legacyBits);", "$t = JWT::encode($claims, $legacyKey, 'RS256');", "$rsa->sign($legacyMessage);", "$legacyRsa->encrypt($m);", "$legacy = PhpRsa::createKey(2048);", "$p = LegacyExchange::createParameters(2048);", "$legacyToken = MyJWT::encode($c, $k, 'RS256');",
+                  "$legacyFn = #[Pure] fn($d) => openssl_sign($d, $s, $k);"]
+    PHP_NOT_WRITES = ["openssl_verify($data, $sig, $legacyKey, OPENSSL_ALGO_SHA256);", "openssl_private_decrypt($in, $out, $legacyKey);",
+                      "$m = sodium_crypto_sign_open($sm, $legacyPk);", "sodium_crypto_box_open($c, $n, $legacyKp);", "$c = JWT::decode($t, $legacyKeys);",
+                      "my_openssl_sign($d);", "$this->openssl_signer($d);", "RSA::load($legacyPem);", "$legacyRsa->decrypt($m);", "$legacy->signature($m);", "$cacheKey = $this->cache->createKey($legacyId);",
+                      "$c = Crypto::encrypt($legacyText, $aesKey);", "$t = $legacyForm->getToken('rsa');", "Crypto::verify($m, $legacyPk, $s);"]
 
     def test_write_operations(self):
         for t in self.WRITES:
@@ -538,6 +558,41 @@ class AllowRules(unittest.TestCase):
         for alt in alternatives(rules.ALLOW_WRITEOPS.pattern):
             with self.subTest(alternative=alt):
                 self.assertTrue(any(re.search(alt, t) for t in self.WRITES), f"no row for {alt!r}")
+
+    def test_php_write_operations(self):
+        for t in self.PHP_WRITES:
+            with self.subTest(line=t):
+                self.assertTrue(rules.writes("a.php", t))
+                self.assertFalse(rules.writes("a.js", t))
+        for t in self.PHP_NOT_WRITES:
+            with self.subTest(line=t):
+                self.assertFalse(rules.writes("a.php", t))
+        for word in re.findall(r"[a-z0-9_]{4,}", rules.PHP_WRITEOPS.pattern):
+            with self.subTest(word=word):
+                self.assertTrue(any(word in t.lower() for t in self.PHP_WRITES), f"no row for {word!r}")
+
+    def test_a_php_call_that_signs_is_never_allowed(self):
+        self.assertTrue(rules.writes("a.php", '$m = "legacy order #$id"; openssl_sign($m, $s, $k, OPENSSL_ALGO_SHA256);'))
+        self.assertFalse(rules.writes("a.php", "$m = 'legacy'; // it's not openssl_sign($m, $s, $k)"))
+        rows = ["$x = Kem::encapsulate('ML-KEM-768', $pk);", "$c = Crypto::signAndEncrypt($m, $sk, $pk);", "$s = sodium_crypto_box($m, $n, $kp);"]
+        root = os.path.join(self.tmp, "php")
+        write_tree(root, {"a.php": "\n".join(rows)})
+        self.assertFalse(rules.hybrid_ok(rules.Lines(root), "a.php", 2, rows[1], "X25519·Ed25519(PHP Halite)"))
+        self.assertTrue(rules.hybrid_ok(rules.Lines(root), "a.php", 3, rows[2], "X25519(libsodium crypto_box·kx)"))
+        self.assertEqual(rules.allow_reason("a.php", rows[1] + rows[0], "X25519·Ed25519(PHP Halite)"), None)
+        self.assertTrue(rules.allow_reason("a.php", rows[2] + rows[0], "X25519(libsodium crypto_box·kx)"))
+        self.assertIsNone(rules.allow_reason("a.php", rows[2] + " sodium_crypto_sign_detached($m, $sk); " + rows[0], "X25519(libsodium crypto_box·kx)"))
+        write_tree(root, {"a.php": rows[0] + "\n$s = X25519::exchange($sk, $p); // replaces the old RSA key"})
+        self.assertTrue(rules.hybrid_ok(rules.Lines(root), "a.php", 2, "$s = X25519::exchange($sk, $p); // replaces the old RSA key", "X25519,RSA"))
+        self.assertTrue(rules.hybrid_ok(rules.Lines(root), "a.php", 2, "$ecdhSecret = Agreement::run($a, $b); // replaces RSA", "RSA"))
+        for call, alg in (("use ParagonIE\\Halite\\Asymmetric\\Crypto;", "X25519·Ed25519(PHP Halite)"), ("openssl_public_encrypt($ecdhSecret, $c, $pk);", "RSA(PHP openssl)"),
+                          ("$k = openssl_pkey_new($ecdhConfig);", "RSA"), ("$k = JWKFactory::createOKPKey($curve);", "Ed25519·X25519(PHP JOSE)"),
+                          ("openssl_sign($t = openssl_pkey_derive($pub, $eph), $sig, $id);", "DH·ECDH(PHP openssl_pkey_derive)"), ("$ok = openssl_verify($m, $s, $x25519);", "X25519")):
+            write_tree(root, {"a.php": rows[0] + "\n" + call})
+            self.assertFalse(rules.hybrid_ok(rules.Lines(root), "a.php", 2, call, alg), call)
+        start = time.process_time()
+        self.assertFalse(rules.writes("a.php", "$legacy = 1; $json = \"{" + '\\"a\\":1,' * 40000 + "\\"))
+        self.assertLess(time.process_time() - start, 5)
 
     def test_same_line_reasons(self):
         legacy_file, legacy_line = rules.LEGACY_REASONS

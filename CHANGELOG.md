@@ -10,6 +10,37 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [0.19.0] - 2027-01-01
+
+Tool 0.19.0 (new detection rules that can move a verdict, so MINOR), ruleset 18, evidence format 6 (unchanged), `tls_probe` 0.8.0 (unchanged).
+
+**Verdict impact (판정 영향): yes, for trees with PHP code.** None of the 47 golden cases moved. A PHP tree can get more rows, so a tree that passed with 0.18.0 can now fail, or with `ASK=1` ask for a look.
+
+| Tree | 0.18.0 | Now |
+|---|---|---|
+| A PHP `openssl_*` or `sodium_*` call that makes or uses a classical key by its function or its arguments, with no algorithm name on the line | no row | blocks |
+| PHP that uses RSA, DSA, DH or EC from phpseclib, or gives a classical algorithm to a JWT or JOSE library | a row only when the line had a name the generic rules know | blocks |
+| A PHP call whose algorithm depends on the key, such as `openssl_pkey_get_private` or `openssl_cms_encrypt` | no row | a "to check" row |
+| `composer.json` with a library for classical public-key cryptography | no row | a dependency row |
+| A PHP line with classical public-key cryptography and `legacy` in a name that signs, encrypts or makes a key through a call the rules list (`PHP_WRITEOPS` in `pqlite/rules.py`), or that has such a call in the next three lines, before another function starts | allowed by the rule for reading old data when the scanner saw it | blocks |
+
+On 179 PHP files with classical public-key cryptography, from 62 repositories that the rules had not been tested on, the share of files with no finding went from a weighted 18.8% to 9.5% (95% interval 0 to 19.9%), or from 27 files to 7. The limit set before the measurement was 2%, so **this release misses it**. Five of the seven files are in one repository: they use its own key class, and no line names an algorithm. The plan asked for 200 files. The share of files without such cryptography that were blocked stayed at 0.2%. An earlier version of these rules went from 10.5% to 2.6% on 75 files from 21 other repositories, and missed the limit too.
+
+### Added
+
+- Rules for PHP: OpenSSL and libsodium functions, phpseclib, JWT and JOSE libraries, and `composer.json` packages. DESIGN.md, "Coverage", lists them and says what they do not read.
+- PHP detection covers cryptographic SM2 names, public-key and signature OIDs, COSE signature lists, U2F and VAPID keys, BitWasp factories, PASETO Version1 to Version4, Ristretto255 point operations and more OpenSSL and sodium imports. Unversioned PASETO keys, SSH2 public-key authentication, GnuPG and certificate chain checks get a "to check" row. `openssl_x509_read`, `openssl_x509_parse` and `openssl_x509_export` alone give no row.
+- `pqproof inventory` with `PROFILE=kpqc` writes `tables/kcmvp.csv`, which puts each CBOM name next to the KCMVP tables printed in the draft NIS key management guideline. It changes no verdict and does not check whether a cryptographic module is validated.
+- A mapping to the draft NIS key management guideline (`mappings/nis-key-management-draft-2026.json`): of 14 items, PQ-Proof checks part of 5 and does not check 8, and 1 does not apply.
+
+### Changed
+
+- Items S1 and S3 of the NIS cryptography criteria mapping are now "partial" instead of "covered", and item K13 of the KISA guide mapping says more narrowly what is checked. The checks themselves did not change.
+
+### Fixed
+
+- A PHP attribute (`#[`) is read as code, not as the start of a comment, by `cbom-scan.sh` and by the check for lines that sign, encrypt or make a key.
+
 ## [0.18.0] - 2026-12-29
 
 Tool 0.18.0 (a new setting, and new file types that can move a verdict, so MINOR), ruleset 17, evidence format 6 (format 5 and older are still verified), `tls_probe` 0.8.0 (unchanged).

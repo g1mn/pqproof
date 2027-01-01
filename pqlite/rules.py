@@ -280,6 +280,10 @@ ALLOW_WRITEOPS = re.compile(WRITEOPS.pattern + r"|\.sign\s*\(|\bSign(?:PKCS1v15|
                             r"coincurve\.PrivateKey\s*\(|new\s+([A-Za-z_$][A-Za-z0-9_$]*\.)?(Wallet|HDNodeWallet|SigningKey)\s*\(|"
                             r"(ECPair\.fromPrivateKey|\.from_mnemonic|Keypair\.fromSecret|fromRawEd25519Seed|deriveKeypair|ECPairFactory)\s*\(|"
                             r"Keypair\.random\s*\(|accounts\.wallet\.(create|add)\s*\(|\.eth\.account\.decrypt\s*\(")
+# PHP names match in any case, and only in PHP files: other languages have calls of the same name.
+PHP_WRITEOPS = re.compile(r"((^|[^a-z0-9_])(openssl_(sign|seal|pkey_new|csr_new|csr_sign|public_encrypt|private_encrypt|spki_new|pkcs7_sign|pkcs7_encrypt|cms_sign|cms_encrypt)|(sodium_|sodium\\+(compat::)?|(paragonie_)?sodium_compat::)crypto_(sign|sign_detached|box|box_detached|box_seal|(sign|box|kx)_(seed_)?keypair|kx_(client|server)_session_keys)|"
+                          r"[a-z0-9_]+::create(key|parameters)|[a-z0-9_]*jwt::(encode|sign)|[a-z0-9_]*jwkfactory::create(rsa|ec|okp)key"
+                          r"|[a-z0-9_]*asymmetric(\\*crypto)?::(sign|encrypt|seal|signandencrypt)|[a-z0-9_]*crypto::(sign|seal|signandencrypt)|keyfactory::(generate|derive)(encryption|signature)keypair)|->\s*(sign|encrypt|addsignature|genkeypair)|(rsa|crypt)[^a-z_>-]*->\s*createkey)\s*\(|->\s*gettoken\s*\(\s*(new\s|\$[a-z0-9_>-]*signer)", re.I)
 HYBRID_LINE = re.compile(r"ML[-_]?KEM", re.I)
 HYBRID_PART = re.compile(r"(?i)x25519|ecdh|x448|secp\d+r|(?<!sec)p-?(?:256|384)(?!k(?![a-z]))")
 # secp256k1 (Bitcoin, Ethereum) is in no hybrid key-exchange group, so it never counts as the classical half.
@@ -418,6 +422,12 @@ class Lines:
 
 # '//', '#' and '<!--' start a comment only at line start or after whitespace or ';', so https:// is not cut.
 TAIL_COMMENT = re.compile(r"/\*.*?(?:\*/|$)|(?:^|(?<=[\s;]))(?://|#|<!--).*$")
+# "#[" starts an attribute in PHP, not a comment.
+PHP_TAIL_COMMENT = re.compile(TAIL_COMMENT.pattern.replace("|#|", r"|#(?!\[)|"))
+# a string that does not end on the line is taken to the end of it: a search from each quote in it would take quadratic time
+PHP_STRING = re.compile(r"""'(?:[^'\\]|\\.)*\\?(?:'|$)|"(?:[^"\\]|\\.)*\\?(?:"|$)""", re.S)
+PHP_SIGNS = re.compile(r"(?i)signandencrypt|crypto_sign|openssl_(?:sign|verify|seal|csr|spki|pkcs7|cms|public_|private_)|jwt::")
+PHP_KEYS = re.compile(r"(?i)openssl_(?:pkey_new|keytype)")
 
 
 def code_part(text):
@@ -495,6 +505,19 @@ def name_rule(path, text):
     return bool(LEGACY_FILE.search(path) or (text is not None and ALLOWLINE.search(code_part(text))))
 
 
+def writes(path, text):
+    php = path.lower().endswith(".php")
+    code = (PHP_TAIL_COMMENT if php else TAIL_COMMENT).sub(" ", text)
+    # a string such as "order #1" holds no comment, so the call after it counts
+    return bool(ALLOW_WRITEOPS.search(code) or php and (PHP_WRITEOPS.search(code) or PHP_WRITEOPS.search(PHP_TAIL_COMMENT.sub(" ", PHP_STRING.sub("''", text)))))
+
+
+def no_hybrid(path, alg, code):
+    """A line that signs, or one with RSA, is no classical half of a hybrid. The row of a PHP call says what the call does; the names of
+    any other row can come from the comment."""
+    return bool(HYB_NOT.search(code) or path.lower().endswith(".php") and (PHP_SIGNS.search(code) or ("(" in alg or "," not in alg and PHP_KEYS.search(code)) and HYB_NOT.search(alg)))
+
+
 def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
     """허용 규칙(이름 규칙·같은 줄 ML-KEM)의 사유, 아니면 None. 이름 규칙은 쓰기 경로가 아닐 때만 쓴다: 그 줄(주석 뺀 코드)에 새 키·서명·
     암호화가 있으면 안 되고(ALLOW_WRITEOPS, 모든 언어), lines·line 을 주면 아래 3줄도 본다(write_near, 허용 목록과 같은 창)."""
@@ -503,14 +526,14 @@ def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
     c = COMPOSITE.search(code_part(text))
     if c and c[1] != "44":
         return COMPOSITE_REASON
-    if not chain and name_rule(path, text) and not ALLOW_WRITEOPS.search(code_part(text)) \
+    if not chain and name_rule(path, text) and not writes(path, text) \
             and not (lines is not None and line and write_near(lines, path, line, text)):
         return LEGACY_REASONS[0] if LEGACY_FILE.search(path) else LEGACY_REASONS[1]
     if WRITEOPS.search(text):
         return None
     # ML-KEM must be in the code part: 'ECDH ... // ML-KEM-768 later' is not hybrid.
     code = code_part(text)
-    if use not in SIG_USES and not HYB_NOT.search(code) and not SECP256K1.search(f"{alg} {code}") \
+    if use not in SIG_USES and not no_hybrid(path, alg, code) and not SECP256K1.search(f"{alg} {code}") \
             and not (path.endswith(".rs") and RS_IMPORT_LINE.match(code)) and HYBRID_LINE.search(code) and HYBRID_PART.search(f"{alg} {code}"):
         return "같은 줄 ML-KEM(하이브리드)"
     return None
@@ -518,13 +541,13 @@ def allow_reason(path, text, alg, lines=None, line=None, use="", chain=False):
 
 def write_near(lines, path, line, text):
     """허용 목록 줄이 쓰기 경로인지: 그 줄과 아래 3줄(주석 뺀 코드, 다음 함수 머리 전까지)에 새 키·서명·암호화가 있는지."""
-    if text is not None and ALLOW_WRITEOPS.search(code_part(text)):
+    if text is not None and writes(path, text):
         return True
     for k in range(line + 1, line + 4) if line else ():
         t = lines.get(path, k)
         if t is None or FUNC_START.search(t):
             break
-        if not COMMENT_LINE.match(t) and ALLOW_WRITEOPS.search(code_part(t)):
+        if (not COMMENT_LINE.match(t) or t.lstrip().startswith("#[") and path.lower().endswith(".php")) and writes(path, t):
             return True
     return False
 
@@ -535,7 +558,7 @@ def hybrid_ok(lines, path, line, text, alg=""):
     if not line or text is None:
         return False
     code = code_part(text)
-    if COMMENT_LINE.match(text) or HYB_NOT.search(code) or SECP256K1.search(f"{alg} {code}") or imported_names(path, text, lines, line) \
+    if COMMENT_LINE.match(text) or no_hybrid(path, alg, code) or SECP256K1.search(f"{alg} {code}") or imported_names(path, text, lines, line) \
             or (path.endswith(".rs") and RS_IMPORT_LINE.match(code)):
         return False  # imports go to import_cover: a nearby MLKEM import must not make them hybrid
     kex, curve = HYB_KEX.search(f"{alg} {code}"), HYB_CURVE.search(f"{alg} {code}")

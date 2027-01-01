@@ -41,7 +41,7 @@ if HERE not in sys.path:
 from pqlite import allowlist as al  # noqa: E402
 from pqlite import cdx  # noqa: E402
 from pqlite import console as con  # noqa: E402
-from pqlite import impl  # noqa: E402
+from pqlite import impl, kcmvp  # noqa: E402
 from pqlite import receipt as rc  # noqa: E402
 from pqlite import questions  # noqa: E402
 from pqlite import rules  # noqa: E402
@@ -1617,6 +1617,9 @@ def inventory(tree, params, out=None, quiet=False):
     sys_art = sys_sha = None
     if sysdef is not None:
         sys_art, sys_sha = art.add("artifacts/systems.json", params.systems_raw)
+    kc = kcmvp.table(items) if params.profile == "kpqc" else None
+    if kc is not None:
+        art.add("tables/kcmvp.csv", csv_text(["위치", "용도·종류", "알고리즘", "KCMVP 표 대조", "사유"], kc))
     code, text = run_residue(params.residue or GENERIC_RESIDUE, root, tp_file, sd_file, params.scan_timeout, more_code(root, files, wide=params.ask))
     art.add("artifacts/residue.txt", text)
     parsed = parse_residue(text)
@@ -1640,6 +1643,12 @@ def inventory(tree, params, out=None, quiet=False):
         "note": "판정이 아니다. 한 트리의 지금 상태(인벤토리)이고 같은 규칙 묶음으로 센 수다. 전환 판정은 두 트리를 넣어 돌린다.",
         "artifacts": None}
     sys_lines = []
+    if kc is not None:
+        n = summary["kcmvp"] = kcmvp.tally(kc)
+        sys_lines.append(("KCMVP tables of the NIS key management guideline (draft, 2026-12; not a check of module validation): "
+                          + " · ".join(f"{kcmvp.EN[k]} {v}" for k, v in n.items()) + " (tables/kcmvp.csv)") if params.lang == "en" else
+                         ("KCMVP 검증대상 표 대조(국정원 키 관리 가이드라인 초안 2026-12, 암호모듈 검증 여부는 아님): "
+                          + " · ".join(f"{k} {v}" for k, v in n.items()) + " (tables/kcmvp.csv)"))
     if sysdef is not None:
         summary["systems"] = systems.record(sysdef, params.systems, sys_art, sys_sha,
                                             [(it["loc"], it["status"], it["reason"]) for it in items], [], [], with_tls=False,

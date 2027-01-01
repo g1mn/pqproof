@@ -77,6 +77,11 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 - A classical name that no rule can judge is counted and listed. With `ASK=1` it is a question, and the run stays undecided until someone answers it (ruleset 17, evidence format 6).
 - More file types are read as code, among them Vue, Svelte and `*.Dockerfile`.
 
+## 0.19.0
+
+- Rules for PHP: OpenSSL and libsodium functions, phpseclib, JWT and JOSE libraries, and `composer.json` (ruleset 18).
+- `pqproof inventory` with `PROFILE=kpqc` puts the names it found next to the KCMVP tables printed in the draft NIS key management guideline, and that guideline gets a mapping.
+
 ## KISA PQC migration guide (draft)
 
 The Ministry of Science and ICT and KISA posted a draft PQC migration guide for the private sector on [2026-12-09](https://www.kisa.or.kr/2060305/form?postSeq=15). `mappings/kisa-pqc-guide.json` maps 25 of its items, each quoting the draft and marked covered, partial or gap. 0.13.0 covers K23 (the certificate checked apart from the key exchange) and K24 (the negotiated method on a combined offer) and helps with K3 and K7, which stay partial; the site shows the table.
