@@ -909,8 +909,9 @@ scan_php_own() {
     i=$((i + 1)); phpmask "$ROOT/$f"
     phpwords | P=$f R=$TMP/own.r$i awk "$PHPWALK"'
       function cover(c, l,  i, j, n, u) {
-        n = tolower(class[c]); gsub(/design|assign|signal|signup|keyword|keyboard|monkey|[pv]ersa|concert/, "", n)
-        if (n !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl|25519|secp[0-9]|ecdh|diffie|sm2/) return
+        # by case, so that CodeSigner and NativeRsa stay
+        n = class[c]; gsub(/[Dd]esign|[Aa]ssign|[Ss]ignal|[Ss]ignup|[Kk]eyword|[Kk]eyboard|[Mm]onkey|[PVpv]ersa|[Cc]oncert/, " ", n)
+        if (tolower(n) !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl|25519|secp[0-9]|ecdh|diffie|sm2/) return
         if (!(c in first)) first[c] = l
         for (i = 1; i <= rows[l]; i++) {
           n = split(uses[l, i], u, "·")
@@ -1646,8 +1647,10 @@ selftest() {
   # the arguments of the call can hold a key phrase or a password
   ck "$H/own/Split.php:3" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7 · \`KeyPair::fromMnemonic()\`"
   ck "$H/own/Split.php:9" "X25519(PHP 클래스 PrivateKey)" 미확인 확인 "own/More.php:8 · \`PrivateKey::fromPem()\`"
+  ck "$H/own/Split.php:12" "Ed25519(PHP 클래스 CommonKey)" 미확인 확인 "own/More.php:11"
+  ck "$H/own/Split.php:11" "Ed25519(PHP 클래스 CodeSigner)" 미확인 확인 "own/More.php:10"
   ck "$H/own/Split.php:7" "Ed25519(PHP 클래스 SignBox)" 미확인 확인 "own/More.php:6"  # line 6 has a row of its own
-  for i in Send.php:6 Send.php:7 Send.php:8 Send.php:11 Near.php:4 Lines.php:5 Blocks.php:7 Blocks.php:11 Blocks.php:14 Split.php:8 Split.php:10 Other.php; do none "$H/own/$i"; done
+  for i in Send.php:6 Send.php:7 Send.php:8 Send.php:11 Near.php:4 Lines.php:5 Blocks.php:7 Blocks.php:11 Blocks.php:14 Split.php:8 Split.php:10 Split.php:13 Other.php; do none "$H/own/$i"; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
   for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done

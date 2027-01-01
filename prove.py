@@ -555,8 +555,12 @@ def redact(text):
 
 
 def note_of(item):
-    """The note of a CBOM row without secrets, and how many were masked. The excerpt of a caller row holds names only, and PrivateKey:: in it looks like private_key: to redact()."""
-    return (item["note"], 0) if item.get("caller") else redact(item["note"])
+    """The note of a CBOM row without secrets, and how many were masked, counting those the scanner masked. In a caller row
+    the :: of PrivateKey::load() is set aside, because redact() would read it as private_key: and a value."""
+    note = item["note"].replace("::", "\0\0") if item.get("caller") else item["note"]
+    pre = redact(note.replace(MASK, "x" * 8))[1] if MASK in note else 0
+    text, n = redact(note)
+    return text.replace("\0\0", "::") if item.get("caller") else text, max(n, pre)
 
 
 def cbom_csv(items, with_system=False):
@@ -564,9 +568,8 @@ def cbom_csv(items, with_system=False):
     먼저 가린 값(***)도 가린 곳으로 센다(교차 리뷰 X33). with_system: SYSTEMS 를 줬을 때만 시스템 칸을 더한다(안 주면 표가 예전과 같다)."""
     rows, masked = [], 0
     for i in sorted(items, key=lambda x: (-RANK[x["status"]], x["loc"], x["tool"])):
-        pre = redact(i["note"].replace(MASK, "x" * 8))[1] if MASK in i["note"] else 0
         note, n = note_of(i)
-        masked += max(n, pre)
+        masked += n
         rows.append([i["loc"], i["source"], i["use"], i["alg"], i["threat"], STATUS_LABEL[i["status"]], i["reason"], note]
                     + ([i.get("system", "")] if with_system else []))
     return csv_text(["위치", "출처", "용도·종류", "알고리즘", "양자 위협", "판정", "허용·참고 사유", "비고"]
