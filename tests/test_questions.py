@@ -158,8 +158,10 @@ class Settle(unittest.TestCase):
 
     def test_a_caller_of_a_key_class_hides_no_name_on_its_line(self):
         self.put("src/Use.php", "<?php\n$k = SignKey::make($my_x25519_pub);\n")
-        self.run_it([{"loc": "src/Use.php:2", "use": "서명", "alg": "Ed25519(PHP 클래스 SignKey)", "threat": "미확인", "status": "scope", "caller": True}], scope="kex")
-        self.assertIn(("src/Use.php:2", "unasked"), [(x["loc"], x["status"]) for x in self.items])
+        row = {"loc": "src/Use.php:2", "use": "서명", "alg": "Ed25519(PHP 클래스 SignKey)", "threat": "미확인", "status": "scope", "caller": True}
+        for more in [], [{"loc": "src/Use.php:2", "status": "info", "tool": "scan.py"}]:
+            self.run_it([row, *more], scope="kex")
+            self.assertIn(("src/Use.php:2", "unasked"), [(x["loc"], x["status"]) for x in self.items])
 
     def test_an_answer_for_a_new_key_stays_with_a_person(self):
         self.put("a.py", "x = rsa.generate_private_key(65537, 2048)\n")
