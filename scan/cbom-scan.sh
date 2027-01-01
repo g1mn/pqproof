@@ -909,7 +909,8 @@ scan_php_own() {
     i=$((i + 1)); phpmask "$ROOT/$f"
     phpwords | P=$f R=$TMP/own.r$i awk "$PHPWALK"'
       function cover(c, l,  i, j, n, u) {
-        if (tolower(class[c]) !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl/) return
+        n = tolower(class[c]); gsub(/design|assign|keyword|keyboard/, "", n)
+        if (n !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl/) return
         if (!(c in first)) first[c] = l
         for (i = 1; i <= rows[l]; i++) {
           n = split(uses[l, i], u, "·")
@@ -951,7 +952,7 @@ scan_php_own() {
         if (substr(w, 1, 1) == "\\") w = substr(w, 2)
         else if (substr(w, 1, 10) == "namespace\\") w = ns substr(w, 11)
         else { i = index(w, "\\"); h = i ? substr(w, 1, i - 1) : w; w = (h in alias) ? alias[h] (i ? substr(w, i) : "") : ns w }
-        if ((w in own) && !(w in done) && !(l in used)) { done[w] = used[l] = 1; print ENVIRON["P"] ":" l "\034" own[w] "\034" txt } }
+        if ((w in own) && !((w, l) in done)) { done[w, l] = 1; print w "\034" ENVIRON["P"] "\034" l "\034" own[w] "\034" txt } }
       function ref(w) { return named(substr(w, 1, 1) == "\\" ? substr(w, 2) : w) }
       function on(x, w,  b) {
         if (isnew) { isnew = 0; if (ref(w)) call(w, NR, "new " x) }
@@ -960,7 +961,9 @@ scan_php_own() {
         else if (w == "(" && back(2) == ":" && back(3) == ":" && named(b) && ref(back(4)) && !(back(5) == ">" && back(6) == "-"))
           call(back(4), L[(k - 4) % 8], X[(k - 4) % 8] "::" X[(k - 1) % 8] "()") }
       BEGIN { while ((getline x < ENVIRON["OWN"]) > 0) { i = index(x, "\034"); own[substr(x, 1, i - 1)] = substr(x, i + 1) } }' || lost
-  done < "$TMP/own.callers" | awk -F '\034' 'FILENAME == ARGV[1] { seen[$0] = 1; next } !($1 in seen) { seen[$1] = 1; print }' "$SEEN" - |
+  done < "$TMP/own.callers" |
+  # one row per class and file, at its first call on a line without a row
+  awk -F '\034' 'FILENAME == ARGV[1] { seen[$0] = 1; next } { loc = $2 ":" $3 } !(loc in seen) && !(($1, $2) in done) { seen[loc] = done[$1, $2] = 1; print loc "\034" $4 "\034" $5 "\034" $6 "\034" $7 "\034" $8 }' "$SEEN" - |
   while IFS=$FS read -r loc name use alg at txt; do
     flag_of "${loc%:*}" "$txt"
     add "$loc" "$use" "$alg(PHP 클래스 $name)" 미확인 확인 "이 클래스를 바꾸면 함께 바뀌는지 확인" "$(note "$FL" "이 저장소의 클래스 ${name}의 암호: $at" "$(snip "$txt")")"
@@ -1642,7 +1645,8 @@ selftest() {
   ck "$H/own/Blocks.php:4" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7"; ck "$H/own/Blocks.php:6" "Ed25519(PHP 클래스 SignBox)" 미확인 확인 "own/More.php:6"
   # the arguments of the call can hold a key phrase or a password
   ck "$H/own/Split.php:3" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7 · \`KeyPair::fromMnemonic()\`"
-  for i in Send.php:6 Send.php:7 Send.php:8 Send.php:11 Near.php:4 Lines.php:5 Blocks.php:7 Blocks.php:11 Blocks.php:14 Other.php; do none "$H/own/$i"; done
+  ck "$H/own/Split.php:7" "Ed25519(PHP 클래스 SignBox)" 미확인 확인 "own/More.php:6"  # line 6 has a row of its own
+  for i in Send.php:6 Send.php:7 Send.php:8 Send.php:11 Near.php:4 Lines.php:5 Blocks.php:7 Blocks.php:11 Blocks.php:14 Split.php:8 Other.php; do none "$H/own/$i"; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
   for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done

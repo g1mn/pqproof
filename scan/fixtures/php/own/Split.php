@@ -3,3 +3,6 @@ namespace Acme\Wallet\Crypto;
 $k = $old ?:KeyPair
     ::fromMnemonic
     ('legal winner thank year');
+$s = new SignBox(openssl_pkey_get_details($pem));
+$t = new SignBox($pem);
+$u = new DesignBoard($pem);
