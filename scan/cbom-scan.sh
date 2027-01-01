@@ -868,6 +868,60 @@ scan_php_more() {
     esac
   done
 }
+# A class of the scanned tree that calls classical cryptography hides the algorithm from the files that use it: $key->sign() names nothing.
+# The class itself blocks already, so its callers are listed for a person (확인) and do not change the verdict.
+# ponytail: one step and by class name only (new X, X::f()); a key that arrives as an argument or a subclass needs type inference.
+scan_php_own() {
+  local f rows names loc name alg at txt own=$TMP/own.classes aka=$TMP/own.use
+  awk -F '\t' '$5 == "쇼어로 깨짐" && $8 !~ /^(테스트·예제 · )?(주석|일반 패턴)/ && $2 ~ /\.[Pp][Hh][Pp]:[0-9]+$/ {
+      p = $2; n = $2; sub(/:[0-9]+$/, "", p); sub(/^.*:/, "", n); a = $4; sub(/\(.*/, "", a)
+      if (!(p in r)) o[++c] = p
+      r[p] = r[p] "\035" n "=" a }
+    END { for (i = 1; i <= c; i++) print o[i] "\034" r[o[i]] }' "$ROWS" > "$TMP/own.rows" || lost
+  while IFS=$FS read -r f rows; do
+    phpmask "$ROOT/$f"
+    P=$f R=$rows awk '
+      { gsub(/[\t\r]/, " "); m = tolower($0) }
+      match(m, /(^|[;{}]|<[?]php) *namespace +[a-z_][a-z0-9_\\]*/) { ns = substr(m, RSTART, RLENGTH); sub(/^.*namespace +/, "", ns); ns = ns "\\" }
+      match(m, /(^|[^a-z0-9_$>:\\])class +[a-z_][a-z0-9_]*/) && substr(m, 1, RSTART) !~ /new *$/ {
+        w = substr($0, RSTART, RLENGTH); sub(/^.* /, "", w); if (tolower(w) !~ /^(extends|implements)$/) { at[++c] = NR; class[c] = w; full[c] = tolower(ns w) } }
+      END {
+        n = split(ENVIRON["R"], r, "\035")
+        for (i = 2; i <= n; i++) { e = index(r[i], "="); l = substr(r[i], 1, e - 1) + 0; a = substr(r[i], e + 1)
+          for (k = c; k > 0 && at[k] > l; k--);
+          if (!k || tolower(class[k]) !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl/) continue
+          if (!(k in first)) first[k] = l
+          if (index("·" algs[k] "·", "·" a "·") == 0 && ++many[k] <= 3) algs[k] = (algs[k] == "" ? "" : algs[k] "·") a }
+        for (k = 1; k <= c; k++) if (k in first) print full[k] "\034" class[k] "\034" algs[k] "\034" ENVIRON["P"] ":" first[k] }' "$PHPM" || lost
+  done < "$TMP/own.rows" | awk -F '\034' '!s[$1]++' > "$own"
+  [ -s "$own" ] || return 0
+  names=$(cut -d "$FS" -f 2 "$own" | tr 'A-Z' 'a-z' | sort -u | paste -s -d '|' -)
+  GL -il $PHP -e "(^|[^A-Za-z0-9_])($names)([^A-Za-z0-9_]|\$)" | R="$ROOT/" awk -F '\034' 'FNR == NR { skip[ENVIRON["R"] $1] = 1; next } !($0 in skip)' "$TMP/own.rows" - |
+  while IFS= read -r f; do
+    phpmask "$f"; php_use < "$PHPM" > "$aka"
+    P="${f#"$ROOT"/}" OWN=$own AKA=$aka M=$PHPM awk '
+      function call(n,  h, t, i) {
+        gsub(/ /, "", n)
+        if (substr(n, 1, 1) == "\\") n = substr(n, 2)
+        else { i = index(n, "\\"); h = i ? substr(n, 1, i - 1) : n; t = i ? substr(n, i) : ""; n = (h in alias) ? alias[h] t : ns n }
+        if (n in own && !done[n]++) print ENVIRON["P"] ":" NR "\034" own[n] "\034" $0
+      }
+      BEGIN {
+        while ((getline x < ENVIRON["OWN"]) > 0) { i = index(x, "\034"); own[substr(x, 1, i - 1)] = substr(x, i + 1) }
+        while ((getline x < ENVIRON["AKA"]) > 0) { split(tolower(x), u, "\t"); alias[u[1]] = u[2] }
+      }
+      { if ((getline m < ENVIRON["M"]) != 1) exit 2
+        m = tolower(m); gsub(/[\t\r]/, " ", m) }
+      match(m, /(^|[;{}]|<[?]php) *namespace +[a-z_][a-z0-9_\\]*/) { ns = substr(m, RSTART, RLENGTH); sub(/^.*namespace +/, "", ns); ns = ns "\\" }
+      index(m, "::") { n = split(m, part, "::"); for (i = 1; i < n; i++) if (part[i + 1] ~ /^ *[a-z_][a-z0-9_]* *\(/ && match(part[i], /(^|[^a-z0-9_$\\>])\\?[a-z_][a-z0-9_\\]* *$/)) { w = substr(part[i], RSTART, RLENGTH); sub(/^[^a-z0-9_\\]/, "", w); call(w) } }
+      index(m, "new ") { n = split(m, part, /(^|[^a-z0-9_$>:])new +/); for (i = 2; i <= n; i++) if (match(part[i], /^\\?[a-z_][a-z0-9_\\]*/)) call(substr(part[i], 1, RLENGTH)) }
+    ' < "$f" || lost
+  done | awk -F '\034' 'FILENAME == ARGV[1] { seen[$0] = 1; next } !($1 in seen) { seen[$1] = 1; print }' "$SEEN" - |
+  while IFS=$FS read -r loc name alg at txt; do
+    flag_of "${loc%:*}" "$txt"
+    add "$loc" 서명·키교환 "$alg(PHP 클래스 $name)" 미확인 확인 "이 클래스를 바꾸면 함께 바뀌는지 확인" "$(note "$FL" "이 저장소의 클래스 ${name}의 암호: $at" "$(snip "$txt")")"
+  done
+}
 scan_phpnames() {
   G $PHP -e 'OPENSSL_KEYTYPE_(RSA|DSA|DH|EC|X25519|ED25519|X448|ED448)([^A-Za-z0-9_]|$)' | each auto '' '' h_phptype
   FN="${Q}((RS|PS|ES)(256|384|512)|ES256K|EdDSA)${Q}"; G $PHP -e "$FN" | each 서명 'JWT @' "${Q}((RS|PS|ES)(256|384|512)K?|EdDSA)${Q}" h_phpname
@@ -1380,7 +1434,7 @@ scan() {
   SKIPL=$TMP/skip; skip_dirs "$ROOT" > "$SKIPL" || exit 2
   PRUNE="-mindepth 1 ( -type d ( $SK_PRUNEX ) ) -prune -o"
   GX=""; for x in $SK_PRUNEL; do GX="$GX --exclude-dir=$x"; done
-  scan_keys; scan_embedded; scan_ssh; scan_tls; scan_code; KEEP=1; FIRST=1; scan_generic; scan_phpnames; scan_phplib; scan_php; FIRST=""; scan_generic; scan_phpnames; scan_phplib; scan_php; scan_php_more
+  scan_keys; scan_embedded; scan_ssh; scan_tls; scan_code; KEEP=1; FIRST=1; scan_generic; scan_phpnames; scan_phplib; scan_php; FIRST=""; scan_generic; scan_phpnames; scan_phplib; scan_php; scan_php_more; scan_php_own
   local a l; for a in "$@"; do
     if [ -f "$a" ]; then while IFS= read -r l; do l=$(trim "${l%%#*}"); [ -n "$l" ] && probe "$l"; done < "$a"; else probe "$a"; fi; done
   pair_keys
