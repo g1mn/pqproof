@@ -255,7 +255,9 @@ def settle(items, lines, scope, ask, allow, stopped=frozenset(), answered=frozen
     own_name = (rules.COMPOSITE_REASON, rules.UNRESOLVED_KEY, rules.UNRESOLVED_API)
     composite = {it["loc"] for it in items if it["reason"] in own_name} - {
         it["loc"] for it in items if it["reason"] not in own_name and it["status"] in ("block", "explain", "review", "allow")}
-    rows = sweep(lines, {loc for loc, s in state.items() if s in ("block", "explain", "review", "allow", "scope")} - composite | set(answered), composite)
+    # A caller of a key class says nothing about the names on its line, in scope or not.
+    callers = {it["loc"] for it in items if rules.OWN_CLASS.search(it["alg"])} - {it["loc"] for it in items if not rules.OWN_CLASS.search(it["alg"])}
+    rows = sweep(lines, {loc for loc, s in state.items() if s in ("block", "explain", "review", "allow", "scope")} - composite - callers | set(answered), composite)
     asked, tests = {}, [x for x in rows if x[4] == "use"]
     for path, line, got, text, st in rows:
         it = {"loc": f"{path}:{line}" if line else path, "tool": TOOL, "use": "이름" if line else "파일", "alg": ",".join(got)[:80], "threat": "쇼어로 깨짐" if st != "unread" else "미확인",
