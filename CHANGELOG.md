@@ -14,7 +14,7 @@ Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `rec
 
 Tool 0.20.0 (new rows that can change the counts, so MINOR), ruleset 19, evidence format 6 (unchanged), `tls_probe` 0.8.0 (unchanged).
 
-**Verdict impact (판정 영향): yes, in the counts only, for trees with PHP code.** None of the 47 golden cases moved. The number of "to check" rows can grow (with `SCOPE=kex`, "out of scope" rows for signature classes). The new rows never block, fail or ask, so PASS, FAIL and the exit code stay as they were with 0.19.0.
+**Verdict impact (판정 영향): yes, in the counts only, for trees with PHP code.** None of the 47 golden cases moved. The number of "to check" rows can grow (with `SCOPE=kex`, "out of scope" rows for classes that do no key exchange). The new rows never block, fail or ask, so PASS, FAIL and the exit code stay as they were with 0.19.0.
 
 | Tree | 0.19.0 | Now |
 |---|---|---|
