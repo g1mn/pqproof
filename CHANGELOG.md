@@ -10,19 +10,17 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
-## [Unreleased]
-
 ## [0.20.0] - 2027-01-03
 
 Tool 0.20.0 (new rows that can change the counts, so MINOR), ruleset 19, evidence format 6 (unchanged), `tls_probe` 0.8.0 (unchanged).
 
-**Verdict impact (판정 영향): yes, in the counts only, for trees with PHP code.** None of the 47 golden cases moved. The number of "to check" rows can grow. The new rows never block, fail or ask, so PASS, FAIL and the exit code stay as they were with 0.19.0.
+**Verdict impact (판정 영향): yes, in the counts only, for trees with PHP code.** None of the 47 golden cases moved. The number of "to check" rows can grow (with `SCOPE=kex`, "out of scope" rows for signature classes). The new rows never block, fail or ask, so PASS, FAIL and the exit code stay as they were with 0.19.0.
 
 | Tree | 0.19.0 | Now |
 |---|---|---|
-| A PHP file that calls a key class of its own project (`new KeyPair(...)`, `KeyPair::random()`), when the rules found classical public-key cryptography in that class | no row for the calling file | a "to check" row that names the class and where it is defined |
+| A PHP file that calls a key class of its own project (`new KeyPair(...)`, `KeyPair::random()`), when the rules found classical public-key cryptography in that class | no row for this call | a "to check" row that names the class and where it is defined |
 
-285 public PHP repositories that the rules had not been tested on were scanned once with 0.19.0 and once with these rules. 135 of the sampled files use classical public-key cryptography. 0.20.0 gave no finding for 2 of them, a weighted 1.5% (95% interval 0 to 3.3%), and 0.19.0 for 3, a weighted 2.1%. The limit set before the measurement was 2%, so **this release meets it, on a sample that is too small**: the plan asked for 200 files, and the interval reaches above the limit. The gain over 0.19.0 is one file, and its new row is a "to check" row. The repositories are not those of the 0.19.0 measurement, so 9.5% there and 1.5% here are not a before and after. The share of files without such cryptography that were blocked stayed at 0.5%. Other languages were not measured again.
+285 public PHP repositories that the rules had not been tested on were scanned once with 0.19.0 and once with these rules. 135 of the sampled files use classical public-key cryptography. 0.20.0 gave no finding for 2 of them, a weighted 1.5% (95% interval 0 to 3.3%), and 0.19.0 for 3, a weighted 2.1%. The limit set before the measurement was 2%, so **this release meets it, on a sample that is too small**: the plan asked for 200 files, and the interval reaches above the limit. The gain over 0.19.0 is one file, and its new row is a "to check" row: counting that file as missed, 0.20.0 would be at 2.1% too. The repositories are not those of the 0.19.0 measurement, so 9.5% there and 1.5% here are not a before and after. The share of files without such cryptography that were blocked stayed at 0.5%, and five such files got a new "to check" row (a weighted 0.08%). Other languages were not measured again.
 
 ### Added
 

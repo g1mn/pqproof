@@ -84,7 +84,7 @@ The four gaps in the NIS and NSR draft mappings (posted 2026-11-16) that a migra
 
 ## 0.20.0
 
-- A PHP file that calls a key class of its own project gets a "to check" row next to the class (ruleset 19).
+- PHP files that directly call a recognized key class of their own project get a "to check" row (ruleset 19).
 
 ## KISA PQC migration guide (draft)
 
