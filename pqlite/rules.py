@@ -305,6 +305,8 @@ RANK = {"block": 10, "explain": 9, "review": 8, "allow": 7, "attached": 6, "unas
 UNRESOLVED_USE = re.compile(r"개인키|공개키|인증서|키스토어")
 UNRESOLVED_ALG = re.compile(r"파싱 실패|열지 못함|암호화된 PKCS#8|형식 미확인|읽기 권한 없음|알고리즘 미확인")
 UNRESOLVED_KEY = "열지 못한 키 자료(알고리즘을 모름, 사람이 확인)"
+# The advice of a row of scan_php_own(). No other column will do: the scanned code can write the same text into an algorithm or a note and so drop a question.
+CALLER_ADVICE = "이 클래스를 바꾸면 함께 바뀌는지 확인"
 UNRESOLVED_API = "알고리즘 이름을 못 읽은 공개키 API(변수·잇기·설정 값, 사람이 확인)"
 STATUS_LABEL = {"block": "막음", "explain": "설명 필요", "review": "검토 필요", "allow": "허용", "attached": "함께 알림", "unasked": "확인 안 함", "comment": "주석·테스트", "check": "확인", "scope": "범위 밖",
                 "info": "참고"}
@@ -754,7 +756,7 @@ def merge_cbom(cbom_rows, scan_rows, lines, terminator, scope="all", allow=None)
         else:
             status = "info"
         items.append({"loc": loc, "tool": "cbom-scan", "use": r.get("용도", ""), "alg": alg, "threat": threat,
-                      "status": status, "reason": reason or "", "note": note})
+                      "status": status, "reason": reason or "", "note": note, "caller": r.get("권장 대체") == CALLER_ADVICE})
     for r in scan_rows:
         loc = f"{r.path}:{r.line}"
         reason = None

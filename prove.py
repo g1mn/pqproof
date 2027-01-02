@@ -554,14 +554,22 @@ def redact(text):
     return text, n
 
 
+def note_of(item):
+    """The note of a CBOM row without secrets, and how many were masked, counting those the scanner masked. In a caller row
+    the :: of PrivateKey::load() is set aside, because redact() would read it as private_key: and a value."""
+    note = item["note"].replace("::", "\0\0") if item.get("caller") else item["note"]
+    pre = redact(note.replace(MASK, "x" * 8))[1] if MASK in note else 0
+    text, n = redact(note)
+    return text.replace("\0\0", "::") if item.get("caller") else text, max(n, pre)
+
+
 def cbom_csv(items, with_system=False):
     """CBOM 표 CSV 와 비고 칸에서 가린 곳 수. 비고 칸의 발췌는 redact() 를 거친다. 규칙 묶음 2부터 cbom-scan.sh 가 발췌에서
     먼저 가린 값(***)도 가린 곳으로 센다(교차 리뷰 X33). with_system: SYSTEMS 를 줬을 때만 시스템 칸을 더한다(안 주면 표가 예전과 같다)."""
     rows, masked = [], 0
     for i in sorted(items, key=lambda x: (-RANK[x["status"]], x["loc"], x["tool"])):
-        pre = redact(i["note"].replace(MASK, "x" * 8))[1] if MASK in i["note"] else 0
-        note, n = redact(i["note"])
-        masked += max(n, pre)
+        note, n = note_of(i)
+        masked += n
         rows.append([i["loc"], i["source"], i["use"], i["alg"], i["threat"], STATUS_LABEL[i["status"]], i["reason"], note]
                     + ([i.get("system", "")] if with_system else []))
     return csv_text(["위치", "출처", "용도·종류", "알고리즘", "양자 위협", "판정", "허용·참고 사유", "비고"]
@@ -570,7 +578,7 @@ def cbom_csv(items, with_system=False):
 
 def write_cdx(art, path, items, meta):
     """CBOM 항목을 CycloneDX 1.7 JSON 으로도 쓴다(0.7.0, pqlite/cdx.py). 비고 칸은 cbom_csv 와 같이 redact() 를 거친다."""
-    return art.add_json(path, cdx.build([{k: no_nul(v) for k, v in dict(i, note=redact(i["note"])[0]).items()} for i in items], meta))
+    return art.add_json(path, cdx.build([{k: no_nul(v) for k, v in dict(i, note=note_of(i)[0]).items()} for i in items], meta))
 
 
 def run_residue(script, root, test_paths=None, skip_dirs=None, timeout=None, code=b""):
@@ -947,9 +955,9 @@ def report_md(r, fixed_items, ev):
     for k in traced:
         del left[k]
     rows = []
-    for loc in sorted(left, key=lambda k: (-RANK[left[k]["status"]], k))[:12]:
+    for loc in sorted(left, key=lambda k: (-RANK[left[k]["status"]], bool(left[k].get("caller")), k))[:12]:
         it = left[loc]
-        why = it["reason"] or redact(it["note"])[0][:90]
+        why = it["reason"] or note_of(it)[0][:90]
         todo = {"allow": "폐기 조건·시점을 정한다", "review": "쓰기 경로: 고치거나 사유를 사람이 확인"}.get(it["status"],
                                                                                           "사람이 확인: 고전이면 고친다")
         rows.append([f"{it['alg'] or it['use']} ({STATUS_LABEL[it['status']]})", f"`{loc}`", why, todo])

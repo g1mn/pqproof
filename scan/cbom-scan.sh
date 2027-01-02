@@ -102,7 +102,7 @@ O=${OPENSSL:-}; KT=${KEYTOOL:-}
 SK=$(command -v ssh-keygen); TO=$(command -v timeout || command -v gtimeout)
 MLKEM=0; "$O" list -kem-algorithms 2>/dev/null | grep -qi 'ml-kem' && MLKEM=1
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/cbom.XXXXXX") || exit 2
-trap 'set +f; printf "%s\0" "$TMP"/php.* | xargs -0 rm -f 2>/dev/null; rm -f "$TMP"/* 2>/dev/null; rmdir "$TMP" 2>/dev/null' EXIT
+trap 'set +f; printf "%s\0" "$TMP"/php.* "$TMP"/own.r* | xargs -0 rm -f 2>/dev/null; rm -f "$TMP"/* 2>/dev/null; rmdir "$TMP" 2>/dev/null' EXIT
 ROWS=$TMP/rows; SEEN=$TMP/seen; : > "$ROWS" && : > "$SEEN" || exit 2
 # add() runs in pipeline subshells, so a failed write reaches the main shell as a signal
 WERR=0; trap 'WERR=1' USR1; TMPID=$(ls -di "$TMP"); ROWSID=$(ls -i "$ROWS"); SEENID=$(ls -i "$SEEN")
@@ -868,6 +868,108 @@ scan_php_more() {
     esac
   done
 }
+# A class of the scanned tree that calls classical cryptography hides the algorithm from the files that use it: $key->sign() names nothing.
+# The class itself blocks already, so its callers are listed for a person (확인) and do not change the verdict.
+# ponytail: one step and by class name only (new X, X::f()); a key that arrives as an argument or a subclass needs type inference.
+# PHPWALK reads the output of phpwords(), the code view of phpmask() with a blank on both sides of each mark, word by word, keeps ns, alias[] and depth, and hands the other words to on(). back(i) is the word i before.
+# sed, because gsub() of the awk of macOS takes time that grows with the square of the line length
+phpwords() { tr '\r' ' ' < "$PHPM" | LC_ALL=C sed "s_[][(){};:,.=<>?!+*/%&|^~@\"'\`#-]_ & _g"; }
+PHPWALK='
+  function back(i) { return W[(k - i) % 8] }
+  function named(w) { return w !~ /^[0-9]/ && index("(){}[];:,.=<>?!+*/%&|^~@\"\047`#-$\\", substr(w, 1, 1)) == 0 }
+  function starts(  b) { b = back(1); return b == "" || b == ";" || b == "{" || b == "}" || b == "php" || b == "?" }
+  function bind(  n, s) {
+    if (cur != "" && !off) { s = pre cur; sub(/^\\/, "", s); n = as; if (n == "") { n = s; sub(/^.*\\/, "", n) }; alias[n] = s }
+    cur = as = ""; off = kind }
+  function head(w) {
+    if (inuse) {
+      if (w == ";" || w == "(") { bind(); inuse = 0 }
+      else if (w == "{") { pre = cur; cur = ""; group = 1 }
+      else if (w == "," || w == "}") bind()
+      else if (cur == "" && (w == "function" || w == "const")) { off = 1; if (!group) kind = 1 }
+      else if (w == "as") isas = 1
+      else if (isas) { as = w; isas = 0 }
+      else cur = cur w
+      return 1 }
+    if (inns) { if (w == "{") nsdepth = ++depth; else if (w == ";") nsdepth = depth; else { ns = w "\\"; return 1 }; inns = 0; return 1 }
+    if (w == "namespace" && starts()) { inns = 1; ns = ""; split("", alias); return 1 }
+    if (w == "use" && depth == nsdepth && starts()) { inuse = 1; pre = cur = as = ""; off = kind = group = isas = 0; return 1 }
+    if (w == "{") depth++; else if (w == "}") depth--
+    return 0 }
+  BEGIN { k = 8; depth = nsdepth = 0 }
+  { line(); n = split($0, word, " ")
+    for (i = 1; i <= n; i++) { x = word[i]; w = tolower(x); if (!head(w)) on(x, w); W[k % 8] = w; X[k % 8] = x; L[k % 8] = NR; k++ } }'
+scan_php_own() {
+  local f i=0 loc name use alg at txt own=$TMP/own.classes
+  D=$TMP/own.r awk -F '\t' '$5 == "쇼어로 깨짐" && $8 !~ /^(테스트·예제 · )?(주석|일반 패턴)/ && $2 ~ /\.[Pp][Hh][Pp]:[0-9]+$/ {
+      p = $2; l = $2; sub(/:[0-9]+$/, "", p); sub(/^.*:/, "", l); a = $4; sub(/\(.*/, "", a)
+      if (!(p in id)) { id[p] = ++c; print p }
+      o = ENVIRON["D"] id[p]; print l "\034" $3 "\034" a >> o; close(o) }' "$ROWS" > "$TMP/own.files" || lost
+  while IFS= read -r f; do
+    i=$((i + 1)); phpmask "$ROOT/$f"
+    phpwords | P=$f R=$TMP/own.r$i awk "$PHPWALK"'
+      function cover(c, l,  i, j, n, u) {
+        # by case, so that CodeSigner and NativeRsa stay
+        n = class[c]; gsub(/[Dd]esign|[Aa]ssign|[Ss]ignal|[Ss]ignup|[Kk]eyword|[Kk]eyboard|[Mm]onkey|[PVpv]ersa|[Cc]oncert/, " ", n)
+        if (tolower(n) !~ /key|sign|crypt|cert|jw[stke]|rsa|ecdsa|ed25519|cipher|verif|acme|webauthn|openssl|25519|secp[0-9]|ecdh|diffie|sm2/) return
+        if (!(c in first)) first[c] = l
+        for (i = 1; i <= rows[l]; i++) {
+          n = split(uses[l, i], u, "·")
+          for (j = 1; j <= n; j++) if (index("·" use[c] "·", "·" u[j] "·") == 0) use[c] = use[c] (use[c] == "" ? "" : "·") u[j]
+          if (index("·" alg[c] "·", "·" algs[l, i] "·") == 0 && ++many[c] <= 3) alg[c] = alg[c] (alg[c] == "" ? "" : "·") algs[l, i] } }
+      function line(  c) { if (NR in rows) for (c = now; c; c = up[c]) cover(c, NR) }
+      function on(x, w,  b) {
+        if (isclass) { isclass = 0; if (named(w) && w != "extends" && w != "implements") { pend = ++classes; class[pend] = x; full[pend] = ns w } }
+        b = back(1)
+        if ((w == "class" || w == "trait" || w == "enum") && b != "new" && !(b == "readonly" && back(2) == "new") && b != ":" && b != ">" && b != "function") isclass = 1
+        else if (w == "{" && pend) { up[pend] = now; now = pend; at[depth] = pend; pend = 0; if (NR in rows) cover(now, NR) }
+        else if (w == "}" && ((depth + 1) in at)) { now = up[at[depth + 1]]; delete at[depth + 1] } }
+      BEGIN { while ((getline r < ENVIRON["R"]) > 0) { split(r, v, "\034"); l = v[1] + 0; j = ++rows[l]; uses[l, j] = v[2]; algs[l, j] = v[3] } }
+      END { for (c = 1; c <= classes; c++) if (c in first) print full[c] "\034" class[c] "\034" use[c] "\034" alg[c] "\034" ENVIRON["P"] ":" first[c] }' || lost
+  done < "$TMP/own.files" | awk -F '\034' '!s[$1]++' > "$own" || lost
+  [ -s "$own" ] || return 0
+  # a word lookup, not one pattern of all names: BSD grep needs minutes for a few hundred names and runs out of memory at a few thousand
+  GL -il $PHP -e 'new|::' | R="$ROOT/" OWN=$own SKIP=$TMP/own.files awk '
+    BEGIN {
+      while ((getline x < ENVIRON["OWN"]) > 0) { split(tolower(x), v, "\034"); name[v[2]] = 1 }
+      while ((getline x < ENVIRON["SKIP"]) > 0) skip[ENVIRON["R"] x] = 1
+    }
+    # the name counts on a line that could call or import it: $this->key and "the key" in a comment are everywhere
+    !($0 in skip) { f = $0; tag = hit = after = 0; last = ""
+      while (!(tag && hit) && (getline x < f) > 0) {
+        if (index(x, "<?")) tag = 1
+        if (hit) continue
+        x = tolower(x); y = (x ~ /^[ \t\r]*::/) ? last " " x : x; last = x
+        if (after || index(y, "::") || y ~ /(^|[^a-z0-9_$])(new|use|as)([^a-z0-9_]|$)/) {
+          n = split(y, v, /[][(){};:,.=<?!+*\/%&|^~@`#\\ \t\r]+/)  # a word in quotes keeps them and is no name
+          for (i = 1; i <= n; i++) { w = v[i]; if (substr(w, 1, 1) == ">") w = substr(w, 2); if (w in name) { hit = 1; break } } }
+        after = (x ~ /(^|[^a-z0-9_$])new[ \t\r]*$/) }
+      close(f); if (tag && hit) print f }' > "$TMP/own.callers" || lost
+  while IFS= read -r f; do
+    phpmask "$f"
+    phpwords | P="${f#"$ROOT"/}" OWN=$own awk "$PHPWALK"'
+      function line() {}
+      function call(w, l, txt,  i, h) {
+        if (substr(w, 1, 1) == "\\") w = substr(w, 2)
+        else if (substr(w, 1, 10) == "namespace\\") w = ns substr(w, 11)
+        else { i = index(w, "\\"); h = i ? substr(w, 1, i - 1) : w; w = (h in alias) ? alias[h] (i ? substr(w, i) : "") : ns w }
+        if ((w in own) && !((w, l) in done)) { done[w, l] = 1; print w "\034" ENVIRON["P"] "\034" l "\034" own[w] "\034" txt } }
+      function ref(w) { return named(substr(w, 1, 1) == "\\" ? substr(w, 2) : w) }
+      function on(x, w,  b) {
+        if (isnew) { isnew = 0; if (ref(w)) call(w, NR, "new " x) }
+        b = back(1)
+        if (w == "new") isnew = !(b == ">" && back(2) == "-") && !(b == ":" && back(2) == ":") && b != "function"
+        else if (w == "(" && back(2) == ":" && back(3) == ":" && named(b) && ref(back(4)) && !(back(5) == ">" && back(6) == "-"))
+          call(back(4), L[(k - 4) % 8], X[(k - 4) % 8] "::" X[(k - 1) % 8] "()") }
+      BEGIN { while ((getline x < ENVIRON["OWN"]) > 0) { i = index(x, "\034"); own[substr(x, 1, i - 1)] = substr(x, i + 1) } }' || lost
+  done < "$TMP/own.callers" |
+  # one row per class and file, at its first call on a line without a row
+  { awk -F '\034' 'FILENAME == ARGV[1] { seen[$0] = 1; next } { loc = $2 ":" $3 } !(loc in seen) && !(($1, $2) in done) { seen[loc] = done[$1, $2] = 1; print loc "\034" $4 "\034" $5 "\034" $6 "\034" $7 "\034" $8 }' "$SEEN" - || lost; } |
+  while IFS=$FS read -r loc name use alg at txt; do
+    flag_of "${loc%:*}" "$txt"
+    add "$loc" "$use" "$alg(PHP 클래스 $name)" 미확인 확인 "이 클래스를 바꾸면 함께 바뀌는지 확인" "$(note "$FL" "이 저장소의 클래스 ${name}의 암호: $at" "\`${txt:0:90}\`")"  # names only, and snip() would mask PrivateKey::
+  done
+}
 scan_phpnames() {
   G $PHP -e 'OPENSSL_KEYTYPE_(RSA|DSA|DH|EC|X25519|ED25519|X448|ED448)([^A-Za-z0-9_]|$)' | each auto '' '' h_phptype
   FN="${Q}((RS|PS|ES)(256|384|512)|ES256K|EdDSA)${Q}"; G $PHP -e "$FN" | each 서명 'JWT @' "${Q}((RS|PS|ES)(256|384|512)K?|EdDSA)${Q}" h_phpname
@@ -1380,7 +1482,7 @@ scan() {
   SKIPL=$TMP/skip; skip_dirs "$ROOT" > "$SKIPL" || exit 2
   PRUNE="-mindepth 1 ( -type d ( $SK_PRUNEX ) ) -prune -o"
   GX=""; for x in $SK_PRUNEL; do GX="$GX --exclude-dir=$x"; done
-  scan_keys; scan_embedded; scan_ssh; scan_tls; scan_code; KEEP=1; FIRST=1; scan_generic; scan_phpnames; scan_phplib; scan_php; FIRST=""; scan_generic; scan_phpnames; scan_phplib; scan_php; scan_php_more
+  scan_keys; scan_embedded; scan_ssh; scan_tls; scan_code; KEEP=1; FIRST=1; scan_generic; scan_phpnames; scan_phplib; scan_php; FIRST=""; scan_generic; scan_phpnames; scan_phplib; scan_php; scan_php_more; scan_php_own
   local a l; for a in "$@"; do
     if [ -f "$a" ]; then while IFS= read -r l; do l=$(trim "${l%%#*}"); [ -n "$l" ] && probe "$l"; done < "$a"; else probe "$a"; fi; done
   pair_keys
@@ -1540,6 +1642,15 @@ selftest() {
   none $H/study.php:2; none $H/study.php:4; ck $H/forms.php:18 VAPID "쇼어로 깨짐" P2; ck $H/forms.php:22 "ES256(COSE -7)" "쇼어로 깨짐" P2; none $H/forms.php:23
   for i in 24 25; do ck "$H/forms.php:$i" "EC SM2" "쇼어로 깨짐"; done; ck $H/forms.php:26 VAPID "쇼어로 깨짐" P2; for i in 27 28 31; do none "$H/forms.php:$i"; done; for i in 32 33 34; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done; ck $H/forms.php:35 VAPID "쇼어로 깨짐" P2
   ck $H/typed.php:2 "EC SM2" "쇼어로 깨짐" P1; for i in 2 5 8 9; do none "$H/closed.php:$i"; done; ck $H/closed.php:11 VAPID "쇼어로 깨짐" P2; none $H/deck.php:2; none $H/deck.php:4; none $H/deck.php:5; none $H/deck.php:7; ck $H/parent.php:2 "EC SM2" "쇼어로 깨짐" P1; ck $H/parent.php:10 "Ed25519(PHP sodium)" "쇼어로 깨짐" P2; for i in encrypter orfail container; do ck "$H/$i.php:2" "EC SM2" "쇼어로 깨짐" P1; done; none $H/exception.php:2; for i in 29 30; do ck "$H/forms.php:$i" "ES256(COSE -7)" "쇼어로 깨짐" P2; done
+  for i in Send.php:9 Near.php:3 Full.php:2 Lines.php:4; do ck "$H/own/$i" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7"; done
+  ck "$H/own/Blocks.php:4" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7"; ck "$H/own/Blocks.php:6" "Ed25519(PHP 클래스 SignBox)" 미확인 확인 "own/More.php:6"
+  # the arguments of the call can hold a key phrase or a password
+  ck "$H/own/Split.php:3" "Ed25519(PHP 클래스 KeyPair)" 미확인 확인 "own/KeyPair.php:7 · \`KeyPair::fromMnemonic()\`"
+  ck "$H/own/Split.php:9" "X25519(PHP 클래스 PrivateKey)" 미확인 확인 "own/More.php:8 · \`PrivateKey::fromPem()\`"
+  ck "$H/own/Split.php:12" "Ed25519(PHP 클래스 CommonKey)" 미확인 확인 "own/More.php:11"
+  ck "$H/own/Split.php:11" "Ed25519(PHP 클래스 CodeSigner)" 미확인 확인 "own/More.php:10"
+  ck "$H/own/Split.php:7" "Ed25519(PHP 클래스 SignBox)" 미확인 확인 "own/More.php:6"  # line 6 has a row of its own
+  for i in Send.php:6 Send.php:7 Send.php:8 Send.php:11 Near.php:4 Lines.php:5 Blocks.php:7 Blocks.php:11 Blocks.php:14 Split.php:8 Split.php:10 Split.php:13 Other.php; do none "$H/own/$i"; done
   for i in 2 3 4; do ck "$H/smcontext.php:$i" "EC SM2" "쇼어로 깨짐" P1; done
   for i in 5 6 7 8; do none "$H/smcontext.php:$i"; done
   for i in 2 5 6 7 8 10 17 18; do ck "$H/smclasses.php:$i" "EC SM2" "쇼어로 깨짐" P1; done

@@ -86,6 +86,25 @@ KEEP_CASES = [
 ]
 
 
+class CallerRows(unittest.TestCase):
+    def test_a_caller_row_hides_secrets_but_not_its_call(self):
+        token = "gh" + "p_" + "ABCDEFGHIJKL"
+        note = f"src/token=EXAMPLE/Key.php:7 · `PrivateKey::{token}()`"
+        got, n = prove.note_of({"note": note, "caller": True})
+        self.assertEqual(n, 2)
+        self.assertIn("`PrivateKey::***", got)
+        self.assertNotIn("EXAMPLE", got)
+        self.assertNotIn(token, got)
+        kept = "src/***/Key.php:7 · `PrivateKey::load()`"
+        self.assertEqual(prove.note_of({"note": kept, "caller": True}), (kept, 0))
+
+    def test_only_a_caller_row_keeps_its_excerpt(self):
+        note = "`PrivateKey::fromPem()`"
+        self.assertEqual(prove.note_of({"note": note, "caller": True}), (note, 0))
+        for item in {"note": note, "caller": False}, {"note": note}:
+            self.assertEqual(prove.note_of(item)[1], 1)
+
+
 @unittest.skipUnless(shutil.which("awk"), "awk 없음")
 class ScannerMaskAgrees(unittest.TestCase):
     """cbom-scan.sh·residue.sh 의 awk 가림(MASKFN, 두 파일에 같은 글)이 prove.py REDACT 와 같은 값을 가리고 같은 값을 남긴다."""

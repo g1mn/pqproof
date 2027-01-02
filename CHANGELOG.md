@@ -10,6 +10,22 @@ Each release has a **Verdict impact (판정 영향)** line. It says whether the 
 
 Every run records `tool_version`, `ruleset_version` and `ruleset_sha256` in `receipt.json`, so a receipt from years ago still names the rules that judged it. `--verify` keeps reading older evidence formats.
 
+## [0.20.0] - 2027-01-03
+
+Tool 0.20.0 (new rows that can change the counts, so MINOR), ruleset 19, evidence format 6 (unchanged), `tls_probe` 0.8.0 (unchanged).
+
+**Verdict impact (판정 영향): yes, in the counts only, for trees with PHP code.** None of the 47 golden cases moved. The number of "to check" rows can grow (with `SCOPE=kex`, "out of scope" rows for classes that do no key exchange). The new rows never block, fail or ask, so PASS, FAIL and the exit code stay as they were with 0.19.0.
+
+| Tree | 0.19.0 | Now |
+|---|---|---|
+| A PHP file that calls a key class of its own project (`new KeyPair(...)`, `KeyPair::random()`), when the rules found classical public-key cryptography in that class | no row for this call | a "to check" row that names the class and where it is defined |
+
+435 public PHP repositories that the rules had not been tested on were scanned once with 0.19.0 and once with these rules. 211 of the sampled files use classical public-key cryptography. 0.20.0 gave no finding for 3 of them, a weighted 2.9% (95% interval 0 to 7.5%), and 0.19.0 for 4, a weighted 3.3%. The limit set before the measurement was 2%, so **this release does not meet it**. The first 285 repositories gave 1.5% on 135 files, fewer than the 200 planned, so 150 more were added after that result was known; on those 150 alone 1 of 76 files was missed, a weighted 5.7% (0 to 19.0%). The gain over 0.19.0 is one file, and its new row is a "to check" row: counting that file as missed, 0.20.0 would be at 3.3% too. The repositories are not those of the 0.19.0 measurement, so 9.5% there and 2.9% here are not a before and after. The share of files without such cryptography that were blocked stayed at 0.4%, and eleven such files got a new "to check" row (a weighted 0.08%). Other languages were not measured again.
+
+### Added
+
+- PHP files that use a key class of their own project are listed, so the work that follows from changing the class is visible. DESIGN.md, "Coverage", says which calls are followed and which are not.
+
 ## [0.19.0] - 2027-01-01
 
 Tool 0.19.0 (new detection rules that can move a verdict, so MINOR), ruleset 18, evidence format 6 (unchanged), `tls_probe` 0.8.0 (unchanged).

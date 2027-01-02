@@ -225,7 +225,8 @@ def settle(items, lines, scope, ask, allow, stopped=frozenset(), answered=frozen
             guess, check = it["status"] == "allow" and it["reason"] in GUESSES, it["status"] == "check" and it["use"] != "base-image"
             if not guess and not check:
                 continue
-            if check and is_prose(lines, path):
+            # The class blocks or has its entry in the allowlist, so a question for each of its callers would ask the same again.
+            if check and (is_prose(lines, path) or it.get("caller")):
                 continue
             if check and ("테스트·예제" in rules.cbom_flags(it["note"]) or scanmod.is_test(path) or line and not in_code(lines, path, line, lines.get(path, line) or "")):
                 it["status"] = "comment"
@@ -242,7 +243,8 @@ def settle(items, lines, scope, ask, allow, stopped=frozenset(), answered=frozen
             al.answer(e, it["loc"], "review" if write else "allowed")
     state = {}
     for it in items:
-        if rules.RANK[it["status"]] > rules.RANK.get(state.get(it["loc"]), 0):
+        # A caller of a key class says nothing about the names on its line, in scope or not.
+        if not it.get("caller") and rules.RANK[it["status"]] > rules.RANK.get(state.get(it["loc"]), 0):
             state[it["loc"]] = it["status"]
     paths = lambda *want: {rules.split_loc(loc)[0] for loc, s in state.items() if s in want}  # noqa: E731
     left = set(stopped) if scope == "all" else set()
